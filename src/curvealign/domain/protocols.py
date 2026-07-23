@@ -1,0 +1,82 @@
+"""Ports used by the domain and application layers."""
+
+from typing import Protocol
+
+from curvealign.domain.models import (
+    CoreTopology,
+    RankedCore,
+    VoltageSample,
+    VoltageSensor,
+)
+
+
+class CurveOptimizerBackend(Protocol):
+    """Read, write, and verify per-core Curve Optimizer offsets."""
+
+    def get_offsets(self) -> dict[int, int]:
+        """Return offsets keyed by physical core identifier."""
+        ...
+
+    def set_offsets(self, offsets: dict[int, int]) -> None:
+        """Apply offsets after validating every signed value."""
+        ...
+
+    def set_all_offsets(self, offset: int) -> None:
+        """Apply one offset to every physical core."""
+        ...
+
+    def verify_offsets(self, expected: dict[int, int]) -> None:
+        """Raise when read-back values differ from expected values."""
+        ...
+
+    def get_enabled_core_mapping(self) -> CoreTopology:
+        """Return the physical/logical CPU mapping."""
+        ...
+
+
+class VoltageProvider(Protocol):
+    """Provide fresh voltage observations."""
+
+    def initialize(self) -> None:
+        """Initialize the provider."""
+        ...
+
+    def enumerate_voltage_sensors(self) -> list[VoltageSensor]:
+        """Return available voltage sensors."""
+        ...
+
+    def select_sensor(self, sensor_id: str) -> None:
+        """Select one sensor for reads."""
+        ...
+
+    def read_voltage(self) -> VoltageSample:
+        """Return one fresh voltage sample."""
+        ...
+
+    def close(self) -> None:
+        """Release provider resources."""
+        ...
+
+
+class CoreRankingProvider(Protocol):
+    """Provide verified physical-core quality order."""
+
+    def get_ranked_physical_cores(self) -> list[RankedCore]:
+        """Return every physical core in best-to-worst order."""
+        ...
+
+
+class WorkloadController(Protocol):
+    """Run a pinned light workload."""
+
+    def start(self, logical_cpu_id: int) -> None:
+        """Start or retarget the workload."""
+        ...
+
+    def stop(self) -> None:
+        """Stop the workload gracefully."""
+        ...
+
+    def is_running(self) -> bool:
+        """Return whether the workload process is healthy."""
+        ...

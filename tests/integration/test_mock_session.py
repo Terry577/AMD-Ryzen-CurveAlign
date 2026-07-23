@@ -1,0 +1,25 @@
+import csv
+import json
+
+from curvealign.tools.mock_run import EXPECTED_OFFSETS, run_mock
+
+
+def test_required_eight_core_mock_flow_and_reports(tmp_path) -> None:
+    assert run_mock(tmp_path) == EXPECTED_OFFSETS
+
+    report = json.loads((tmp_path / "curvealign-report.json").read_text(encoding="utf-8"))
+    calculated = {item["physical_core_id"]: item["offset"] for item in report["results"]}
+    assert calculated == EXPECTED_OFFSETS
+    assert report["configuration"]["boost_override_mhz"] == 0
+    assert report["configuration"]["minimum_offset"] == -50
+    assert report["session"]["status"] == "completed"
+    assert all(item["measurements"] for item in report["results"])
+
+    with (tmp_path / "curvealign-results.csv").open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 8
+    assert {int(row["physical_core_id"]): int(row["calculated_offset"]) for row in rows} == (
+        EXPECTED_OFFSETS
+    )
+    assert (tmp_path / "curvealign-candidates.csv").stat().st_size > 0
+    assert (tmp_path / "curvealign-samples.csv").stat().st_size > 0
