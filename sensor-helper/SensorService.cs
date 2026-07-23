@@ -6,7 +6,8 @@ internal sealed class SensorService : IDisposable
 {
     private readonly Computer _computer = new()
     {
-        IsCpuEnabled = true
+        IsCpuEnabled = true,
+        IsMotherboardEnabled = true
     };
 
     private bool _open;
@@ -30,7 +31,7 @@ internal sealed class SensorService : IDisposable
         EnsureOpen();
         Refresh();
         var sensors = new List<(IHardware Hardware, ISensor Sensor)>();
-        foreach (var hardware in CpuHardware())
+        foreach (var hardware in VoltageHardware())
         {
             CollectVoltageSensors(hardware, sensors);
         }
@@ -53,7 +54,7 @@ internal sealed class SensorService : IDisposable
     public void Refresh()
     {
         EnsureOpen();
-        foreach (var hardware in CpuHardware())
+        foreach (var hardware in VoltageHardware())
         {
             UpdateRecursive(hardware);
         }
@@ -70,9 +71,12 @@ internal sealed class SensorService : IDisposable
         }
     }
 
-    private IEnumerable<IHardware> CpuHardware()
+    private IEnumerable<IHardware> VoltageHardware()
     {
-        return _computer.Hardware.Where(hardware => hardware.HardwareType == HardwareType.Cpu);
+        return _computer.Hardware.Where(
+            hardware =>
+                hardware.HardwareType == HardwareType.Cpu
+                || hardware.HardwareType == HardwareType.Motherboard);
     }
 
     private static void UpdateRecursive(IHardware hardware)

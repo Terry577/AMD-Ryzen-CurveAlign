@@ -166,7 +166,11 @@ internal static class Program
     private static bool IsVoltageCandidate(string sensorName)
     {
         return CandidateTerms.Any(
-            term => sensorName.Contains(term, StringComparison.OrdinalIgnoreCase));
+            term => sensorName.Contains(term, StringComparison.OrdinalIgnoreCase))
+            || (
+                sensorName.Contains("Core", StringComparison.OrdinalIgnoreCase)
+                && sensorName.Contains("VID", StringComparison.OrdinalIgnoreCase)
+            );
     }
 
     private static string? ReadOption(IReadOnlyList<string> args, string option)
