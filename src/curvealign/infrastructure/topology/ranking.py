@@ -76,6 +76,7 @@ class ManualCoreRankingProvider:
             )
             + "\n",
             encoding="utf-8",
+            newline="\n",
         )
 
 

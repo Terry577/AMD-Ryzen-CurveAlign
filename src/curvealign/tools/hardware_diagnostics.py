@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import shutil
 from dataclasses import asdict, is_dataclass
 from datetime import datetime
 from enum import Enum
@@ -120,6 +121,36 @@ def _write_not_tested_response(output: Path) -> None:
     )
 
 
+def _copy_sensor_response(output: Path, source: Path) -> dict[str, Any]:
+    """Copy a previously completed read-only A-E response report."""
+    required = ("sensor-response.csv", "sensor-response-summary.json")
+    missing = [name for name in required if not (source / name).is_file()]
+    if missing:
+        raise ValueError("sensor response directory is missing: " + ", ".join(sorted(missing)))
+    for name in required:
+        shutil.copy2(source / name, output / name)
+    try:
+        payload = json.loads((source / "sensor-response-summary.json").read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        raise ValueError("sensor response summary is not valid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("sensor response summary must be a JSON object")
+    return payload
+
+
+def _refresh_status_with_dynamic_response(
+    benchmark_status: DiagnosticStatus,
+    response_summary: dict[str, Any],
+) -> DiagnosticStatus:
+    """Use a completed dynamic response only to resolve an inconclusive idle probe."""
+    if (
+        benchmark_status is DiagnosticStatus.UNVERIFIED
+        and response_summary.get("status") == DiagnosticStatus.PASS.value
+    ):
+        return DiagnosticStatus.PASS
+    return benchmark_status
+
+
 def main() -> int:
     """Command-line entry point."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -143,7 +174,19 @@ def main() -> int:
     parser.add_argument("--interval-ms", type=int, default=150)
     parser.add_argument("--manual-ranking")
     parser.add_argument("--ranking-notes", default="")
-    parser.add_argument("--hwinfo-csv", type=Path)
+    hwinfo_group = parser.add_mutually_exclusive_group()
+    hwinfo_group.add_argument("--hwinfo-csv", type=Path)
+    hwinfo_group.add_argument(
+        "--hwinfo-manual-confirmed",
+        action="store_true",
+        help="Record an explicit qualitative user confirmation without CSV metrics.",
+    )
+    parser.add_argument("--hwinfo-manual-notes", default="")
+    parser.add_argument(
+        "--sensor-response-dir",
+        type=Path,
+        help="Reuse an existing read-only A-E sensor-response report directory.",
+    )
     parser.add_argument(
         "--output",
         type=Path,
@@ -164,6 +207,7 @@ def main() -> int:
             "CPU model",
             "Physical core count",
             "SMT mapping",
+            "SMU/Windows cross-mapping",
             "SMU CLI read",
             "CO parsing",
             "Voltage sensor candidates",
@@ -209,13 +253,15 @@ def main() -> int:
         mapping_valid = len(unique_logical) == topology.logical_processor_count and all(
             core.logical_processors for core in topology.physical_cores
         )
-        checks["SMT mapping"] = (
-            DiagnosticStatus.UNVERIFIED if mapping_valid else DiagnosticStatus.FAIL
-        )
+        checks["SMT mapping"] = DiagnosticStatus.PASS if mapping_valid else DiagnosticStatus.FAIL
+        checks["SMU/Windows cross-mapping"] = DiagnosticStatus.UNVERIFIED
         details["SMT mapping"] = (
             f"{len(topology.physical_cores)} physical, "
-            f"{topology.logical_processor_count} logical; Windows native mapping parsed, "
-            "ryzen-smu-cli cross-mapping remains UNVERIFIED"
+            f"{topology.logical_processor_count} logical; Windows native mapping parsed"
+        )
+        details["SMU/Windows cross-mapping"] = (
+            "ryzen-smu-cli 0.1.x does not expose a complete Windows SMT mapping; "
+            "informational and non-blocking for this read-only Phase 0 scope"
         )
     except OSError as exc:
         details["SMT mapping"] = str(exc)
@@ -252,7 +298,7 @@ def main() -> int:
                     ],
                     "ryzen_smu_cli_logical_index": None,
                     "ryzen_smu_cli_physical_mapping": None,
-                    "mapping_confidence": "UNVERIFIED",
+                    "mapping_confidence": "UNVERIFIED_NON_BLOCKING",
                 }
             )
     topology_payload["smu_mapping_comparison"] = mapping_comparison
@@ -289,7 +335,8 @@ def main() -> int:
             checks["150 ms polling"] = benchmark.polling_status
             checks["Underlying refresh speed"] = benchmark.refresh_status
             details["Underlying refresh speed"] = (
-                f"likely {benchmark.likely_refresh_interval_ms} ms; heuristic only"
+                f"idle value-change estimate {benchmark.likely_refresh_interval_ms} ms; "
+                "heuristic only"
             )
         except (CurveAlignError, OSError, ValueError) as exc:
             checks["150 ms polling"] = DiagnosticStatus.FAIL
@@ -323,7 +370,35 @@ def main() -> int:
             if hwinfo_summary.possibly_different_sensor_type
             else DiagnosticStatus.PASS
         )
-    _write_not_tested_response(output)
+    elif args.hwinfo_manual_confirmed:
+        checks["HWiNFO trend agreement"] = DiagnosticStatus.PASS
+        details["HWiNFO trend agreement"] = (
+            "User manually confirmed similar voltage level and trend; "
+            "qualitative only, no CSV error metrics"
+        )
+        _write_json(
+            output / "hwinfo-comparison.json",
+            {
+                "status": DiagnosticStatus.PASS.value,
+                "method": "manual_qualitative_confirmation",
+                "notes": args.hwinfo_manual_notes,
+                "quantitative_metrics": DiagnosticStatus.NOT_TESTED.value,
+            },
+        )
+    if args.sensor_response_dir is None:
+        _write_not_tested_response(output)
+    else:
+        response_summary = _copy_sensor_response(output, args.sensor_response_dir)
+        resolved_refresh = _refresh_status_with_dynamic_response(
+            checks["Underlying refresh speed"],
+            response_summary,
+        )
+        if resolved_refresh is not checks["Underlying refresh speed"]:
+            checks["Underlying refresh speed"] = resolved_refresh
+            idle_estimate = details.get("Underlying refresh speed", "unavailable")
+            details["Underlying refresh speed"] = (
+                f"{idle_estimate}; accepted with completed A-E dynamic response PASS"
+            )
 
     if topology is not None:
         try:

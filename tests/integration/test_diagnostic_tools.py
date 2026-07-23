@@ -1,6 +1,7 @@
 import csv
 import sys
 import time
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
@@ -296,6 +297,21 @@ def test_unified_hardware_diagnostics_happy_read_only_path(tmp_path) -> None:
         is_amd=True,
     )
     output = tmp_path / "diagnostics"
+    response = tmp_path / "response"
+    response.mkdir()
+    (response / "sensor-response.csv").write_text("sample\n", encoding="utf-8")
+    (response / "sensor-response-summary.json").write_text(
+        '{"status": "PASS"}\n',
+        encoding="utf-8",
+    )
+    idle_refresh_unverified = replace(
+        hardware_diagnostics.analyze_sensor_samples(
+            benchmark_samples(),
+            target_interval_ms=150,
+        ),
+        likely_refresh_interval_ms=590.0,
+        refresh_status=DiagnosticStatus.UNVERIFIED,
+    )
     argv = [
         "hardware_diagnostics",
         "--smu-exe",
@@ -306,6 +322,11 @@ def test_unified_hardware_diagnostics_happy_read_only_path(tmp_path) -> None:
         "candidate",
         "--duration",
         "1",
+        "--hwinfo-manual-confirmed",
+        "--hwinfo-manual-notes",
+        "User visually confirmed the trend.",
+        "--sensor-response-dir",
+        str(response),
         "--output",
         str(output),
     ]
@@ -325,6 +346,11 @@ def test_unified_hardware_diagnostics_happy_read_only_path(tmp_path) -> None:
         patch.object(hardware_diagnostics, "SensorHelperClient", Helper),
         patch.object(
             hardware_diagnostics,
+            "analyze_sensor_samples",
+            return_value=idle_refresh_unverified,
+        ),
+        patch.object(
+            hardware_diagnostics,
             "run_all_logical_workload_probe",
             return_value=all_logical_workload_result(),
         ),
@@ -336,7 +362,39 @@ def test_unified_hardware_diagnostics_happy_read_only_path(tmp_path) -> None:
     assert (report / "system.json").exists()
     assert (report / "cpu-topology.json").exists()
     assert (report / "smu-readonly.json").exists()
-    assert "PHASE_0_INCOMPLETE" in (report / "diagnostics-summary.md").read_text(encoding="utf-8")
+    summary = (report / "diagnostics-summary.md").read_text(encoding="utf-8")
+    assert "| SMT mapping | PASS |" in summary
+    assert "| SMU/Windows cross-mapping | UNVERIFIED |" in summary
+    assert "| HWiNFO trend agreement | PASS |" in summary
+    assert "| Underlying refresh speed | PASS |" in summary
+    assert "accepted with completed A-E dynamic response PASS" in summary
+    assert (report / "sensor-response.csv").read_text(encoding="utf-8") == "sample\n"
+    assert "PHASE_0_INCOMPLETE" in summary
+
+
+def test_dynamic_response_only_resolves_unverified_refresh() -> None:
+    response = {"status": "PASS"}
+    assert (
+        hardware_diagnostics._refresh_status_with_dynamic_response(
+            DiagnosticStatus.UNVERIFIED,
+            response,
+        )
+        is DiagnosticStatus.PASS
+    )
+    assert (
+        hardware_diagnostics._refresh_status_with_dynamic_response(
+            DiagnosticStatus.FAIL,
+            response,
+        )
+        is DiagnosticStatus.FAIL
+    )
+    assert (
+        hardware_diagnostics._refresh_status_with_dynamic_response(
+            DiagnosticStatus.UNVERIFIED,
+            {"status": "FAIL"},
+        )
+        is DiagnosticStatus.UNVERIFIED
+    )
 
 
 def test_sensor_response_cli_runs_all_five_mock_stages(tmp_path) -> None:

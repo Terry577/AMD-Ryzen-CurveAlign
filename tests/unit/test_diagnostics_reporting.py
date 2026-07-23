@@ -9,6 +9,8 @@ from curvealign.diagnostics.reporting import (
 def test_phase_zero_pass_requires_every_critical_pass() -> None:
     passed = dict.fromkeys(CHECK_ORDER, DiagnosticStatus.PASS)
     assert phase_conclusion(passed) is PhaseConclusion.PASS
+    passed["SMU/Windows cross-mapping"] = DiagnosticStatus.UNVERIFIED
+    assert phase_conclusion(passed) is PhaseConclusion.PASS
     passed["Underlying refresh speed"] = DiagnosticStatus.UNVERIFIED
     assert phase_conclusion(passed) is PhaseConclusion.INCOMPLETE
     passed["Underlying refresh speed"] = DiagnosticStatus.FAIL

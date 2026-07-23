@@ -12,3 +12,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-23 |  | Add Windows SMU read-only prerequisites |
 | 2026-07-23 |  | Validate staggered all-thread light load |
 | 2026-07-23 |  | Record user-confirmed core ranking |
+| 2026-07-23 |  | Close Phase 0 hardware diagnostics |
