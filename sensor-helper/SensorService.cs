@@ -11,6 +11,8 @@ internal sealed class SensorService : IDisposable
 
     private bool _open;
 
+    public long UpdateSequence { get; private set; }
+
     public void Open()
     {
         if (_open)
@@ -55,6 +57,8 @@ internal sealed class SensorService : IDisposable
         {
             UpdateRecursive(hardware);
         }
+
+        UpdateSequence++;
     }
 
     public void Dispose()

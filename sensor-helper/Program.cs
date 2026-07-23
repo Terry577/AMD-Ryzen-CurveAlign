@@ -5,6 +5,20 @@ namespace CurveAlign.SensorHelper;
 
 internal static class Program
 {
+    private static readonly string[] CandidateTerms =
+    [
+        "Core VID",
+        "CPU Core",
+        "Vcore",
+        "VDDCR",
+        "SVI2",
+        "SVI3",
+        "TFN",
+        "CPU VDD",
+        "SoC",
+        "Effective VID"
+    ];
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false
@@ -30,6 +44,7 @@ internal static class Program
             {
                 var sensorId = ReadOption(args, "--sensor-id");
                 var intervalText = ReadOption(args, "--interval-ms") ?? "150";
+                var durationText = ReadOption(args, "--duration-ms") ?? "0";
                 if (sensorId is null)
                 {
                     return WriteError("INVALID_ARGUMENT", "--sensor-id is required.");
@@ -40,12 +55,18 @@ internal static class Program
                     return WriteError("INVALID_ARGUMENT", "--interval-ms must be at least 10.");
                 }
 
-                return await Stream(sensorId, intervalMs, cancellation.Token);
+                if (!int.TryParse(durationText, out var durationMs) || durationMs < 0)
+                {
+                    return WriteError("INVALID_ARGUMENT", "--duration-ms cannot be negative.");
+                }
+
+                return await Stream(sensorId, intervalMs, durationMs, cancellation.Token);
             }
 
             return WriteError(
                 "INVALID_ARGUMENT",
-                "Usage: enumerate | stream --sensor-id <id> [--interval-ms 150]");
+                "Usage: enumerate | stream --sensor-id <id> [--interval-ms 150] "
+                + "[--duration-ms 30000]");
         }
         catch (OperationCanceledException)
         {
@@ -66,11 +87,18 @@ internal static class Program
             WriteJson(
                 new SensorDescription(
                     "sensor",
+                    hardware.Identifier.ToString(),
                     sensor.Identifier.ToString(),
                     hardware.Name,
+                    hardware.HardwareType.ToString(),
                     sensor.Name,
                     sensor.SensorType.ToString(),
-                    sensor.Value));
+                    sensor.Value,
+                    sensor.Min,
+                    sensor.Max,
+                    hardware.Parent?.Identifier.ToString(),
+                    service.UpdateSequence,
+                    IsVoltageCandidate(sensor.Name)));
         }
 
         return 0;
@@ -79,8 +107,17 @@ internal static class Program
     private static async Task<int> Stream(
         string sensorId,
         int intervalMs,
+        int durationMs,
         CancellationToken cancellationToken)
     {
+        using var durationCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken);
+        if (durationMs > 0)
+        {
+            durationCancellation.CancelAfter(durationMs);
+        }
+
+        var effectiveToken = durationCancellation.Token;
         using var service = new SensorService();
         service.Open();
         var (_, sensor) = service.FindVoltageSensor(sensorId);
@@ -88,7 +125,7 @@ internal static class Program
         long sequence = 0;
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(intervalMs));
 
-        while (!cancellationToken.IsCancellationRequested)
+        while (!effectiveToken.IsCancellationRequested)
         {
             service.Refresh();
             var value = sensor.Value;
@@ -109,9 +146,10 @@ internal static class Program
                     sensorId,
                     value.Value,
                     sequence,
+                    service.UpdateSequence,
                     changed));
 
-            if (!await timer.WaitForNextTickAsync(cancellationToken))
+            if (!await timer.WaitForNextTickAsync(effectiveToken))
             {
                 break;
             }
@@ -123,6 +161,12 @@ internal static class Program
     private static long MonotonicNanoseconds()
     {
         return checked((long)(Stopwatch.GetTimestamp() * (1_000_000_000.0 / Stopwatch.Frequency)));
+    }
+
+    private static bool IsVoltageCandidate(string sensorName)
+    {
+        return CandidateTerms.Any(
+            term => sensorName.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string? ReadOption(IReadOnlyList<string> args, string option)
