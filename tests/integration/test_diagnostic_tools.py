@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from curvealign.diagnostics.models import (
+    AllLogicalWorkloadProbeResult,
+    AllLogicalWorkloadSummary,
     CpuUsageSnapshot,
     DiagnosticStatus,
     LogicalProcessorLocation,
@@ -107,6 +109,51 @@ def workload_result() -> WorkloadProbeResult:
     )
 
 
+def all_logical_workload_result() -> AllLogicalWorkloadProbeResult:
+    cycles_by_logical_cpu = {
+        logical_id: tuple(
+            WorkloadCycle(
+                sequence=index + 1,
+                started_ns=index * 100_000_000,
+                ended_ns=(index + 1) * 100_000_000,
+                busy_ns=5_000_000,
+                sleep_ns=95_000_000,
+                observed_group=0,
+                observed_processor_number=logical_id,
+                affinity_held=True,
+            )
+            for index in range(4)
+        )
+        for logical_id in range(16)
+    }
+    summary = AllLogicalWorkloadSummary(
+        target_load_percent_per_logical=5.0,
+        logical_processor_count=16,
+        per_logical_busy_ratio_percent=dict.fromkeys(range(16), 5.0),
+        per_logical_baseline_usage_percent=dict.fromkeys(range(16), 0.0),
+        per_logical_mean_usage_percent=dict.fromkeys(range(16), 5.0),
+        per_logical_load_delta_percent=dict.fromkeys(range(16), 5.0),
+        mean_busy_ratio_percent=5.0,
+        p95_busy_ratio_percent=5.0,
+        mean_baseline_usage_percent=0.0,
+        mean_usage_percent=5.0,
+        mean_load_delta_percent=5.0,
+        minimum_mean_usage_percent=5.0,
+        maximum_mean_usage_percent=5.0,
+        mean_period_ms=100.0,
+        p95_period_ms=100.0,
+        affinity_held=True,
+        migration_count=0,
+        status=DiagnosticStatus.PASS,
+    )
+    return AllLogicalWorkloadProbeResult(
+        cycles_by_logical_cpu=cycles_by_logical_cpu,
+        baseline_cpu_usage=(CpuUsageSnapshot(0, tuple([0.0] * 16)),),
+        cpu_usage=(CpuUsageSnapshot(1, tuple([5.0] * 16)),),
+        summary=summary,
+    )
+
+
 def test_sensor_benchmark_cli_writes_reports(tmp_path) -> None:
     class Client:
         def __init__(self, _path):
@@ -191,6 +238,29 @@ def test_workload_probe_cli_uses_first_thread_and_override(tmp_path) -> None:
     assert (output / "workload-summary.json").exists()
 
 
+def test_workload_probe_cli_defaults_to_all_logical_processors(tmp_path) -> None:
+    output = tmp_path / "all-workload"
+    argv = [
+        "workload_probe",
+        "--duration",
+        "1",
+        "--output",
+        str(output),
+    ]
+    with (
+        patch.object(sys, "argv", argv),
+        patch.object(workload_probe, "collect_windows_topology", return_value=topology()),
+        patch.object(
+            workload_probe,
+            "run_all_logical_workload_probe",
+            return_value=all_logical_workload_result(),
+        ) as run,
+    ):
+        assert workload_probe.main() == 0
+    assert len(run.call_args.args[0]) == 16
+    assert (output / "workload-summary.json").exists()
+
+
 def test_unified_hardware_diagnostics_happy_read_only_path(tmp_path) -> None:
     class Helper:
         def __init__(self, _path):
@@ -255,8 +325,8 @@ def test_unified_hardware_diagnostics_happy_read_only_path(tmp_path) -> None:
         patch.object(hardware_diagnostics, "SensorHelperClient", Helper),
         patch.object(
             hardware_diagnostics,
-            "run_workload_probe",
-            return_value=workload_result(),
+            "run_all_logical_workload_probe",
+            return_value=all_logical_workload_result(),
         ),
     ):
         assert hardware_diagnostics.main() == 0
@@ -312,11 +382,12 @@ def test_sensor_response_cli_runs_all_five_mock_stages(tmp_path) -> None:
 
     def workload(*_args, **_kwargs):
         original_sleep(0.01)
-        result = workload_result()
-        return WorkloadProbeResult(
-            result.cycles,
-            (CpuUsageSnapshot(time.perf_counter_ns(), tuple([5.0] * 16)),),
-            result.summary,
+        result = all_logical_workload_result()
+        return AllLogicalWorkloadProbeResult(
+            cycles_by_logical_cpu=result.cycles_by_logical_cpu,
+            baseline_cpu_usage=(CpuUsageSnapshot(time.perf_counter_ns(), tuple([0.0] * 16)),),
+            cpu_usage=(CpuUsageSnapshot(time.perf_counter_ns(), tuple([5.0] * 16)),),
+            summary=result.summary,
         )
 
     output = tmp_path / "response"
@@ -324,8 +395,6 @@ def test_sensor_response_cli_runs_all_five_mock_stages(tmp_path) -> None:
         "sensor_response_probe",
         "--sensor-id",
         "candidate",
-        "--physical-core",
-        "0",
         "--output",
         str(output),
     ]
@@ -345,7 +414,7 @@ def test_sensor_response_cli_runs_all_five_mock_stages(tmp_path) -> None:
         patch.object(sensor_response_probe, "_sample_idle", side_effect=idle),
         patch.object(
             sensor_response_probe,
-            "run_workload_probe",
+            "run_all_logical_workload_probe",
             side_effect=workload,
         ),
         patch.object(sensor_response_probe.time, "sleep", lambda _seconds: None),

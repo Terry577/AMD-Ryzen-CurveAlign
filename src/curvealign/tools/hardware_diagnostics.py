@@ -17,7 +17,9 @@ from curvealign.diagnostics.hwinfo import (
     load_hwinfo_csv,
 )
 from curvealign.diagnostics.models import (
+    AllLogicalWorkloadProbeResult,
     DiagnosticStatus,
+    LogicalProcessorLocation,
     WindowsTopologySnapshot,
     WorkloadProbeResult,
 )
@@ -36,7 +38,10 @@ from curvealign.infrastructure.topology.ranking import (
     parse_manual_ranking,
 )
 from curvealign.infrastructure.topology.windows_native import collect_windows_topology
-from curvealign.infrastructure.workload.light_load import run_workload_probe
+from curvealign.infrastructure.workload.light_load import (
+    run_all_logical_workload_probe,
+    run_workload_probe,
+)
 from curvealign.tools.sensor_benchmark import write_sensor_benchmark
 from curvealign.tools.smu_probe import collect_probe
 
@@ -67,23 +72,37 @@ def _topology_to_core_topology(snapshot: WindowsTopologySnapshot) -> CoreTopolog
     )
 
 
-def _write_workload(output: Path, result: WorkloadProbeResult) -> None:
+def _write_workload(
+    output: Path,
+    result: AllLogicalWorkloadProbeResult | WorkloadProbeResult,
+) -> None:
     with (output / "workload-probe.csv").open("w", newline="", encoding="utf-8") as handle:
-        fieldnames = [
-            "sequence",
-            "started_ns",
-            "ended_ns",
-            "busy_ns",
-            "sleep_ns",
-            "observed_group",
-            "observed_processor_number",
-            "affinity_held",
-        ]
-        writer = csv.DictWriter(handle, fieldnames=fieldnames)
-        writer.writeheader()
-        for cycle in result.cycles:
-            writer.writerow(asdict(cycle))
+        if isinstance(result, AllLogicalWorkloadProbeResult):
+            first_cycles = next(iter(result.cycles_by_logical_cpu.values()))
+            fieldnames = ["logical_processor_id", *asdict(first_cycles[0]).keys()]
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            for logical_id, cycles in result.cycles_by_logical_cpu.items():
+                for cycle in cycles:
+                    writer.writerow({"logical_processor_id": logical_id, **asdict(cycle)})
+        else:
+            fieldnames = list(asdict(result.cycles[0]))
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
+            writer.writeheader()
+            for cycle in result.cycles:
+                writer.writerow(asdict(cycle))
     _write_json(output / "workload-summary.json", result.summary)
+
+
+def _all_logical_targets(
+    topology: WindowsTopologySnapshot,
+) -> tuple[LogicalProcessorLocation, ...]:
+    return tuple(
+        sorted(
+            (logical for core in topology.physical_cores for logical in core.logical_processors),
+            key=lambda logical: logical.global_id,
+        )
+    )
 
 
 def _write_not_tested_response(output: Path) -> None:
@@ -115,7 +134,11 @@ def main() -> int:
         default=Path("sensor-helper/bin/Release/net8.0-windows/CurveAlign.SensorHelper.exe"),
     )
     parser.add_argument("--sensor-id")
-    parser.add_argument("--physical-core", type=int, default=0)
+    parser.add_argument(
+        "--physical-core",
+        type=int,
+        help="Use legacy single-core workload mode; omit for all logical processors.",
+    )
     parser.add_argument("--duration", type=float, default=30.0)
     parser.add_argument("--interval-ms", type=int, default=150)
     parser.add_argument("--manual-ranking")
@@ -304,14 +327,27 @@ def main() -> int:
 
     if topology is not None:
         try:
-            core = topology.physical_cores[args.physical_core]
-            target = core.logical_processors[0]
-            workload = run_workload_probe(
-                target,
-                sibling_global_ids=tuple(item.global_id for item in core.logical_processors),
-                load_percent=5.0,
-                duration_seconds=args.duration,
-            )
+            workload: AllLogicalWorkloadProbeResult | WorkloadProbeResult
+            if args.physical_core is None:
+                workload = run_all_logical_workload_probe(
+                    _all_logical_targets(topology),
+                    load_percent=5.0,
+                    duration_seconds=args.duration,
+                )
+                details["5% core workload"] = (
+                    f"{workload.summary.logical_processor_count} logical processors, "
+                    f"{workload.summary.mean_busy_ratio_percent:.3f}% mean busy ratio"
+                )
+            else:
+                core = topology.physical_cores[args.physical_core]
+                target = core.logical_processors[0]
+                workload = run_workload_probe(
+                    target,
+                    sibling_global_ids=tuple(item.global_id for item in core.logical_processors),
+                    load_percent=5.0,
+                    duration_seconds=args.duration,
+                )
+                details["5% core workload"] = f"legacy physical core {args.physical_core} mode"
             _write_workload(output, workload)
             checks["5% core workload"] = workload.summary.status
             checks["Affinity stability"] = (
