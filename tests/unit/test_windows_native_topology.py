@@ -99,7 +99,10 @@ def test_parse_cpu_set_efficiency_and_scheduling_class() -> None:
 
 
 def test_real_collection_rejects_non_windows() -> None:
-    with pytest.raises(OSError, match="only available on Windows"):
+    with (
+        patch.object(windows_native.os, "name", "posix"),
+        pytest.raises(OSError, match="only available on Windows"),
+    ):
         windows_native.collect_windows_topology()
 
 

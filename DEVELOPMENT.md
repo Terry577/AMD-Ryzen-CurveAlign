@@ -9,3 +9,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-23 |  | Initialize CurveAlign phase 0 |
 | 2026-07-23 |  | Add Phase 0 hardware diagnostics |
 | 2026-07-23 |  | Validate motherboard Vcore under all-thread light load |
+| 2026-07-23 |  | Add Windows SMU read-only prerequisites |

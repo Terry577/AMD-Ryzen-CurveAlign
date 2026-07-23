@@ -5,7 +5,8 @@ from curvealign.diagnostics import system
 
 
 def test_non_windows_snapshot_is_explicitly_unsupported() -> None:
-    snapshot = system.collect_system_snapshot()
+    with patch.object(system.os, "name", "posix"):
+        snapshot = system.collect_system_snapshot()
     assert not snapshot.is_windows
     assert not snapshot.windows_supported
     assert not snapshot.is_administrator

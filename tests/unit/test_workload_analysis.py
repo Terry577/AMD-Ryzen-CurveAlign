@@ -1,4 +1,5 @@
 import queue
+from unittest.mock import patch
 
 import pytest
 
@@ -76,17 +77,18 @@ def test_workload_without_cpu_counter_is_unverified() -> None:
 
 def test_real_affinity_and_probe_reject_non_windows() -> None:
     target = LogicalProcessorLocation(0, 0, 0)
-    with pytest.raises(OSError):
-        light_load.set_current_thread_affinity(target)
-    with pytest.raises(OSError):
-        light_load.current_processor_location()
-    with pytest.raises(OSError):
-        light_load.run_workload_probe(
-            target,
-            sibling_global_ids=(0,),
-            load_percent=5,
-            duration_seconds=1,
-        )
+    with patch.object(light_load.os, "name", "posix"):
+        with pytest.raises(OSError):
+            light_load.set_current_thread_affinity(target)
+        with pytest.raises(OSError):
+            light_load.current_processor_location()
+        with pytest.raises(OSError):
+            light_load.run_workload_probe(
+                target,
+                sibling_global_ids=(0,),
+                load_percent=5,
+                duration_seconds=1,
+            )
 
 
 def test_worker_closed_loop_emits_cycles(monkeypatch) -> None:
