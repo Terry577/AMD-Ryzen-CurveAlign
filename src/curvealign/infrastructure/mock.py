@@ -198,6 +198,10 @@ class MockVoltageProvider:
             provider="mock",
         )
 
+    def prepare_measurement_window(self) -> int:
+        """The deterministic provider never buffers samples."""
+        return 0
+
     def close(self) -> None:
         """Close the provider."""
         self._initialized = False

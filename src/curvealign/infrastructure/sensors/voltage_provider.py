@@ -155,6 +155,20 @@ class SensorHelperVoltageProvider:
             )
         raise MeasurementError("Sensor Helper failed repeatedly")
 
+    def prepare_measurement_window(self) -> int:
+        """Drop readings queued before the current CO layout finished settling."""
+        discarded = 0
+        while True:
+            try:
+                item = self._received.get_nowait()
+            except queue.Empty:
+                break
+            if item is None:
+                self._received.put(None)
+                break
+            discarded += 1
+        return discarded
+
     def close_stream(self) -> None:
         """Stop the active stream without disabling future initialization."""
         process = self._process

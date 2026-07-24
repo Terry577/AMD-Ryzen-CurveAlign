@@ -25,23 +25,29 @@ is marked `参考` in the UI and remains at CO `0`.
 
 For every non-reference physical core:
 
-1. Set that core to `0` and every other core to the selected negative floor.
-2. If its stored CO=0 baseline already matches `Vref`, return `0`.
-3. Otherwise test every signed candidate `0, -1, …, selected floor`.
-4. After settling, collect a timestamped sample window.
+1. Before every candidate, set the selected reference core to `0`, set every other core
+   to the selected negative floor, verify the full layout, and measure a fresh local
+   `Vref`.
+2. Set the target core to the candidate and every other core—including the reference
+   core—to the selected negative floor, then verify the full layout.
+3. Test every signed candidate `0, -1, …, selected floor`.
+4. After settling, discard sensor readings queued before the current layout became
+   stable, then collect a timestamped sample window.
 5. Reject a window whose population standard deviation exceeds 6 mV; retry up to three
    times.
-6. Compare its median with `Vref` using the configured tolerance.
+6. Compare its median with the freshly paired `Vref` using the configured tolerance.
 7. Stop on a tolerance match, a crossing, cancellation/failure, or the selected floor.
 8. On a crossing, select the smaller absolute voltage error. On an exact tie, select the
    value closer to zero.
-9. If a fresh CO=0 measurement is already below `Vref` beyond tolerance, stop at `0`
-   rather than applying a negative value that would move it farther away.
+9. If a fresh CO=0 measurement is already below its freshly paired `Vref` beyond
+   tolerance, report `MEASUREMENT_UNSTABLE` at `0` rather than silently treating the
+   core as aligned or applying a negative value that would move it farther away.
 10. If the selected floor remains above `Vref + tolerance`, return `LIMIT_REACHED`,
     `matched=false`.
 
 Every handled exit stops the workload and attempts to write and verify zero on every
-core. Final suggestions are exported but not applied.
+core. Every successfully verified complete CO layout is written to the session log.
+Final suggestions are exported but not applied.
 
 The deterministic mock uses:
 

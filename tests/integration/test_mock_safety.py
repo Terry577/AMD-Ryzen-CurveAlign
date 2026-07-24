@@ -164,9 +164,54 @@ def test_fresh_zero_below_reference_never_searches_more_negative() -> None:
     result = session.results[1]
 
     assert result.calculated_offset == 0
-    assert result.status.value == "nearest_match"
+    assert result.status.value == "measurement_unstable"
     assert [measurement.offset for measurement in result.measurements] == [0]
     assert backend.get_offsets() == {0: 0, 1: 0}
+
+
+def test_paired_reference_refresh_tracks_run_wide_voltage_drift() -> None:
+    class DriftingVoltageProvider(MockVoltageProvider):
+        def read_voltage(self) -> VoltageSample:
+            sample = super().read_voltage()
+            if self._sample_index > 12:
+                return replace(sample, voltage_v=sample.voltage_v - 0.100)
+            return sample
+
+    topology = CoreTopology({0: (0,), 1: (1,), 2: (2,)})
+    backend = MockCurveOptimizerBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = DriftingVoltageProvider(backend, workload, {0: 0, 1: -10, 2: -15})
+    events: list[tuple[str, dict[str, object]]] = []
+    engine = AlignmentEngine(
+        backend=backend,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1, 2]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 3, 3, False),
+        algorithm=AlgorithmSettings(
+            minimum_offset=-20,
+            settle_time_seconds=0,
+            sample_window_seconds=0.1,
+            minimum_valid_samples=2,
+        ),
+        settle=lambda _seconds: None,
+        event_callback=lambda event, payload: events.append((event, payload)),
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert [result.calculated_offset for result in session.results] == [0, -10, -15]
+    refreshed = [
+        float(payload["voltage_v"]) for event, payload in events if event == "reference_refreshed"
+    ]
+    assert len(refreshed) == sum(len(result.measurements) for result in session.results[1:])
+    assert max(refreshed) < session.reference_voltage_v - 0.090
+    verified_layouts = [
+        payload["offsets"] for event, payload in events if event == "layout_verified"
+    ]
+    assert {0: -20, 1: -10, 2: -20} in verified_layouts
+    assert {0: -20, 1: -20, 2: -15} in verified_layouts
+    assert backend.get_offsets() == {0: 0, 1: 0, 2: 0}
 
 
 def test_unstable_windows_retry_then_abort_and_restore() -> None:

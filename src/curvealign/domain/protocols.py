@@ -53,6 +53,10 @@ class VoltageProvider(Protocol):
         """Return one fresh voltage sample."""
         ...
 
+    def prepare_measurement_window(self) -> int:
+        """Discard samples captured before the next post-settle window."""
+        ...
+
     def close(self) -> None:
         """Release provider resources."""
         ...

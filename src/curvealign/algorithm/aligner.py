@@ -174,41 +174,32 @@ class AlignmentEngine:
 
             for completed_index, ranked_core in enumerate(ranking, start=1):
                 self._cancellation.raise_if_cancelled()
-                self._emit(
-                    "core_started",
-                    core_id=ranked_core.physical_core_id,
-                    rank=ranked_core.rank,
-                    total_cores=len(ranking),
-                )
-                self._workload.start(ranked_core.logical_cpu_ids[0])
-                baseline_measurement = self._with_reference(
-                    baseline_measurements[ranked_core.physical_core_id],
-                    reference_v,
-                )
                 if ranked_core.physical_core_id == reference_core.physical_core_id:
+                    self._emit(
+                        "core_started",
+                        core_id=ranked_core.physical_core_id,
+                        rank=ranked_core.rank,
+                        total_cores=len(ranking),
+                    )
                     result = self._zero_offset_result(
                         ranked_core,
                         reference_measurement,
                     )
-                elif is_voltage_match(
-                    baseline_measurement.representative_voltage_v,
-                    reference_v,
-                    self._algorithm.voltage_tolerance_v,
-                ):
-                    self._transition(SessionState.TESTING_CORE)
-                    result = self._zero_offset_result(
-                        ranked_core,
-                        baseline_measurement,
-                    )
-                    self._transition(SessionState.SAVING_RESULT)
                 else:
-                    baseline = dict.fromkeys(
-                        topology.physical_core_ids,
-                        self._algorithm.minimum_offset,
+                    self._emit(
+                        "core_started",
+                        core_id=ranked_core.physical_core_id,
+                        rank=ranked_core.rank,
+                        total_cores=len(ranking),
                     )
-                    baseline[ranked_core.physical_core_id] = 0
+                    self._workload.start(ranked_core.logical_cpu_ids[0])
                     self._transition(SessionState.TESTING_CORE)
-                    result = self._align_core(ranked_core, baseline, reference_v)
+                    result = self._align_core(
+                        ranked_core,
+                        reference_core,
+                        topology.physical_core_ids,
+                        reference_v,
+                    )
                     self._transition(SessionState.SAVING_RESULT)
                 results.append(result)
                 self._emit(
@@ -290,15 +281,47 @@ class AlignmentEngine:
     def _align_core(
         self,
         ranked_core: RankedCore,
-        baseline: dict[int, int],
-        reference_v: float,
+        reference_core: RankedCore,
+        physical_core_ids: tuple[int, ...],
+        initial_reference_v: float,
     ) -> CoreAlignmentResult:
         measurements: list[CandidateMeasurement] = []
         selected: CandidateMeasurement | None = None
         status = MatchStatus.FAILED
+        candidate_baseline = dict.fromkeys(
+            physical_core_ids,
+            self._algorithm.minimum_offset,
+        )
+        reference_layout = dict(candidate_baseline)
+        reference_layout[reference_core.physical_core_id] = 0
 
         for offset in candidate_offsets(self._algorithm.minimum_offset):
             self._cancellation.raise_if_cancelled()
+            self._transition(SessionState.MEASURING_REFERENCE)
+            self._workload.start(reference_core.logical_cpu_ids[0])
+            self._emit(
+                "reference_refresh_started",
+                reference_core_id=reference_core.physical_core_id,
+                target_core_id=ranked_core.physical_core_id,
+                offset=offset,
+            )
+            self._write_and_verify(reference_layout)
+            self._wait(self._algorithm.settle_time_seconds)
+            refreshed_reference = self._measure_candidate(
+                reference_core.physical_core_id,
+                0,
+                initial_reference_v,
+            )
+            reference_v = refreshed_reference.representative_voltage_v
+            self._emit(
+                "reference_refreshed",
+                reference_core_id=reference_core.physical_core_id,
+                target_core_id=ranked_core.physical_core_id,
+                offset=offset,
+                voltage_v=reference_v,
+            )
+
+            self._workload.start(ranked_core.logical_cpu_ids[0])
             self._emit(
                 "candidate_started",
                 core_id=ranked_core.physical_core_id,
@@ -306,7 +329,7 @@ class AlignmentEngine:
                 reference_voltage_v=reference_v,
             )
             self._transition(SessionState.APPLYING_CANDIDATE)
-            candidate_layout = dict(baseline)
+            candidate_layout = dict(candidate_baseline)
             candidate_layout[ranked_core.physical_core_id] = offset
             self._write_and_verify(candidate_layout)
             self._transition(SessionState.SETTLING)
@@ -326,7 +349,7 @@ class AlignmentEngine:
                 < reference_v - self._algorithm.voltage_tolerance_v
             ):
                 selected = measurement
-                status = MatchStatus.NEAREST_MATCH
+                status = MatchStatus.MEASUREMENT_UNSTABLE
                 break
             if is_voltage_match(
                 measurement.representative_voltage_v,
@@ -363,8 +386,8 @@ class AlignmentEngine:
             is_silver_core=ranked_core.is_silver_core,
             calculated_offset=selected.offset,
             measured_voltage_v=selected.representative_voltage_v,
-            reference_voltage_v=reference_v,
-            voltage_delta_v=selected.representative_voltage_v - reference_v,
+            reference_voltage_v=selected.reference_voltage_v,
+            voltage_delta_v=(selected.representative_voltage_v - selected.reference_voltage_v),
             matched=matched,
             status=status,
             measurements=tuple(measurements),
@@ -386,6 +409,9 @@ class AlignmentEngine:
         statistics = None
         samples: tuple[VoltageSample, ...] = ()
         for attempt in range(self._algorithm.measurement_retry_count + 1):
+            discarded = self._voltage_provider.prepare_measurement_window()
+            if discarded:
+                self._emit("stale_samples_discarded", count=discarded)
             collected: list[VoltageSample] = []
             for sample_index in range(sample_count):
                 self._cancellation.raise_if_cancelled()
@@ -457,6 +483,10 @@ class AlignmentEngine:
             try:
                 self._backend.set_offsets(validated)
                 self._backend.verify_offsets(validated)
+                self._emit(
+                    "layout_verified",
+                    offsets=dict(sorted(validated.items())),
+                )
                 return
             except BackendError as exc:
                 last_error = exc

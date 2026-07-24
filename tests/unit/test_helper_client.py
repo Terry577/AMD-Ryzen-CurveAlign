@@ -8,6 +8,7 @@ import pytest
 
 from curvealign.domain.errors import MeasurementError
 from curvealign.infrastructure.sensors.helper_client import SensorHelperClient
+from curvealign.infrastructure.sensors.voltage_provider import SensorHelperVoltageProvider
 
 
 def sensor_line(sensor_id: str = "/cpu/voltage/0") -> str:
@@ -113,3 +114,16 @@ def test_helper_crash_and_stream_argument_validation(tmp_path) -> None:
     with patch("subprocess.Popen", side_effect=OSError("start failed")):
         with pytest.raises(MeasurementError, match="could not start"):
             client.stream("id", duration_seconds=0.1, interval_ms=150)
+
+
+def test_measurement_window_discards_queued_pre_settle_samples(tmp_path) -> None:
+    provider = SensorHelperVoltageProvider(helper_path(tmp_path))
+    provider._received.put((1, voltage_line(1)))
+    provider._received.put((2, voltage_line(2)))
+
+    assert provider.prepare_measurement_window() == 2
+    assert provider._received.empty()
+
+    provider._received.put(None)
+    assert provider.prepare_measurement_window() == 0
+    assert provider._received.get_nowait() is None

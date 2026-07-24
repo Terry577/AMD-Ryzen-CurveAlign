@@ -37,6 +37,9 @@ class ConstantVoltageProvider:
             provider="constant-test",
         )
 
+    def prepare_measurement_window(self) -> int:
+        return 0
+
     def close(self) -> None:
         self.ready = False
         self.closed = True

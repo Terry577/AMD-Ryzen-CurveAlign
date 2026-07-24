@@ -2,6 +2,19 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.4 - 2026-07-24
+
+Refreshed the reference and full layout for each candidate, discarded stale samples and stopped on implausible starting voltages. The reference strategy later changed in v0.1.7.
+
+<details>
+<summary>Original English retrospective, which grouped these changes differently</summary>
+
+- Fixed candidate layouts so only the current core changes while every other core remains
+  at the selected negative floor.
+- Added full-layout read-back verification before sampling.
+
+</details>
+
 ## v0.1.3 - 2026-07-24
 
 Added external light-load support while keeping offset layouts, measurements, search and recovery unchanged.

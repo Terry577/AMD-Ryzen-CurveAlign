@@ -29,11 +29,16 @@ _ALLOWED: dict[SessionState, frozenset[SessionState]] = {
         {SessionState.MEASURING_REFERENCE, SessionState.TESTING_CORE, SessionState.RESTORING_ZERO}
     ),
     SessionState.MEASURING_REFERENCE: frozenset(
-        {SessionState.SAVING_RESULT, SessionState.RESTORING_ZERO}
+        {
+            SessionState.APPLYING_CANDIDATE,
+            SessionState.SAVING_RESULT,
+            SessionState.RESTORING_ZERO,
+        }
     ),
     SessionState.TESTING_CORE: frozenset(
         {
             SessionState.APPLYING_CANDIDATE,
+            SessionState.MEASURING_REFERENCE,
             SessionState.SAVING_RESULT,
             SessionState.RESTORING_ZERO,
         }
@@ -46,6 +51,7 @@ _ALLOWED: dict[SessionState, frozenset[SessionState]] = {
     SessionState.EVALUATING: frozenset(
         {
             SessionState.APPLYING_CANDIDATE,
+            SessionState.MEASURING_REFERENCE,
             SessionState.SAVING_RESULT,
             SessionState.RESTORING_ZERO,
         }
