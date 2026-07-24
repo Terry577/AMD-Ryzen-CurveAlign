@@ -32,7 +32,11 @@ _ALLOWED: dict[SessionState, frozenset[SessionState]] = {
         {SessionState.SAVING_RESULT, SessionState.RESTORING_ZERO}
     ),
     SessionState.TESTING_CORE: frozenset(
-        {SessionState.APPLYING_CANDIDATE, SessionState.RESTORING_ZERO}
+        {
+            SessionState.APPLYING_CANDIDATE,
+            SessionState.SAVING_RESULT,
+            SessionState.RESTORING_ZERO,
+        }
     ),
     SessionState.APPLYING_CANDIDATE: frozenset(
         {SessionState.SETTLING, SessionState.RESTORING_ZERO}

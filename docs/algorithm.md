@@ -1,25 +1,45 @@
 # Voltage-alignment algorithm
 
-CurveAlign 0.1 ranks physical cores best to worst. Rank 1 is Gold, rank 2 is Silver.
-With a pinned 5% light workload, Gold remains at CO `0` and every other core is temporarily
-set to the user-selected negative search floor; the median stable Gold voltage is `Vref`.
+CurveAlign ranks physical cores best to worst. Rank 1 remains labelled Gold and rank 2
+Silver, but ranking determines scan order rather than forcing Gold to be the voltage
+reference. One persistent, staggered light-load worker runs on every logical processor
+throughout the measurement session.
 
-For every remaining physical core:
+## Pass 1: select a measured reference
+
+For every physical core in ranking order:
+
+1. Set the current core to CO `0` and every other core to the user-selected negative
+   search floor.
+2. Wait for settling and collect two complete timestamped voltage windows.
+3. Combine both windows and use their median as that core's comparable CO=0 baseline.
+
+Gold is the initial reference candidate. A later core replaces it only when that core's
+baseline is lower by more than the configured voltage tolerance. Differences inside the
+tolerance preserve the earlier ranking and prevent reference flapping. The selected core
+is marked `参考` in the UI and remains at CO `0`.
+
+## Pass 2: align every other core
+
+For every non-reference physical core:
 
 1. Set that core to `0` and every other core to the selected negative floor.
-2. Test every signed candidate `0, -1, …, selected floor`.
-3. After settling, collect a timestamped sample window.
-4. Reject a window whose population standard deviation exceeds 6 mV; retry up to three
+2. If its stored CO=0 baseline already matches `Vref`, return `0`.
+3. Otherwise test every signed candidate `0, -1, …, selected floor`.
+4. After settling, collect a timestamped sample window.
+5. Reject a window whose population standard deviation exceeds 6 mV; retry up to three
    times.
-5. Compare its median with `Vref` using the configured ±3 mV tolerance.
-6. Stop on a tolerance match, a crossing, cancellation/failure, or the selected floor.
-7. On a crossing, select the smaller absolute voltage error. On an exact tie, select the
+6. Compare its median with `Vref` using the configured tolerance.
+7. Stop on a tolerance match, a crossing, cancellation/failure, or the selected floor.
+8. On a crossing, select the smaller absolute voltage error. On an exact tie, select the
    value closer to zero.
-8. If the selected floor remains above `Vref + tolerance`, return `LIMIT_REACHED`,
-   `matched=false`.
+9. If a fresh CO=0 measurement is already below `Vref` beyond tolerance, stop at `0`
+   rather than applying a negative value that would move it farther away.
+10. If the selected floor remains above `Vref + tolerance`, return `LIMIT_REACHED`,
+    `matched=false`.
 
-Gold always returns `0`. Every handled exit stops the workload and attempts to write and
-verify zero on every core. Final suggestions are exported but not applied.
+Every handled exit stops the workload and attempts to write and verify zero on every
+core. Final suggestions are exported but not applied.
 
 The deterministic mock uses:
 

@@ -29,3 +29,9 @@ def test_invalid_transition_is_rejected() -> None:
     machine = SessionStateMachine()
     with pytest.raises(InvalidStateTransitionError):
         machine.transition(SessionState.COMPLETED)
+
+
+def test_zero_candidate_can_be_saved_without_applying_negative_offset() -> None:
+    machine = SessionStateMachine(state=SessionState.TESTING_CORE)
+    machine.transition(SessionState.SAVING_RESULT)
+    assert machine.state is SessionState.SAVING_RESULT

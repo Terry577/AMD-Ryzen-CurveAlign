@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from curvealign.algorithm.aligner import AlignmentEngine
@@ -9,7 +11,7 @@ from curvealign.domain.errors import (
     MeasurementError,
     MeasurementUnstableError,
 )
-from curvealign.domain.models import CoreTopology, CpuInfo
+from curvealign.domain.models import CoreTopology, CpuInfo, VoltageSample
 from curvealign.infrastructure.mock import (
     MockCoreRankingProvider,
     MockCurveOptimizerBackend,
@@ -62,6 +64,108 @@ def test_limit_reached_never_writes_below_user_floor() -> None:
     assert result.status.value == "limit_reached"
     assert result.matched is False
     assert all(offset >= -12 for write in backend.write_history for offset in write.values())
+    assert backend.get_offsets() == {0: 0, 1: 0}
+
+
+def test_lower_silver_baseline_becomes_reference_and_gold_is_aligned() -> None:
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: -10, 1: 0})
+    engine = AlignmentEngine(
+        backend=backend,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        algorithm=AlgorithmSettings(minimum_offset=-15),
+        settle=lambda _seconds: None,
+    )
+
+    session = engine.run("mock/core-voltage")
+    by_core = {result.physical_core_id: result for result in session.results}
+
+    assert session.reference_core_id == 1
+    assert session.reference_voltage_v == pytest.approx(1.225, abs=0.0001)
+    assert by_core[0].calculated_offset == -10
+    assert by_core[0].is_gold_core is True
+    assert by_core[1].calculated_offset == 0
+    assert by_core[1].is_silver_core is True
+    assert len(by_core[1].measurements[0].samples) >= 2 * 8
+    assert backend.get_offsets() == {0: 0, 1: 0}
+
+
+def test_baseline_difference_within_tolerance_preserves_ranked_reference() -> None:
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(
+        backend,
+        workload,
+        {0: -2, 1: 0},
+        volts_per_step=0.001,
+    )
+    engine = AlignmentEngine(
+        backend=backend,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        algorithm=AlgorithmSettings(minimum_offset=-5, voltage_tolerance_v=0.003),
+        settle=lambda _seconds: None,
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert session.reference_core_id == 0
+    assert [result.calculated_offset for result in session.results] == [0, 0]
+    assert backend.get_offsets() == {0: 0, 1: 0}
+
+
+def test_fresh_zero_below_reference_never_searches_more_negative() -> None:
+    class DroppingVoltageProvider(MockVoltageProvider):
+        def __init__(
+            self,
+            backend: MockCurveOptimizerBackend,
+            workload: MockWorkloadController,
+        ) -> None:
+            super().__init__(backend, workload, {0: 0, 1: -3})
+            self._test_workload = workload
+            self._per_core_samples = {0: 0, 1: 0}
+
+        def read_voltage(self) -> VoltageSample:
+            sample = super().read_voltage()
+            core_id = self._test_workload.current_physical_core_id
+            assert core_id is not None
+            self._per_core_samples[core_id] += 1
+            if core_id == 1 and self._per_core_samples[core_id] > 4:
+                return replace(sample, voltage_v=sample.voltage_v - 0.024)
+            return sample
+
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = DroppingVoltageProvider(backend, workload)
+    engine = AlignmentEngine(
+        backend=backend,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        algorithm=AlgorithmSettings(
+            minimum_offset=-10,
+            sample_window_seconds=0.1,
+            minimum_valid_samples=2,
+        ),
+        settle=lambda _seconds: None,
+    )
+
+    session = engine.run("mock/core-voltage")
+    result = session.results[1]
+
+    assert result.calculated_offset == 0
+    assert result.status.value == "nearest_match"
+    assert [measurement.offset for measurement in result.measurements] == [0]
     assert backend.get_offsets() == {0: 0, 1: 0}
 
 

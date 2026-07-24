@@ -2,6 +2,18 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.2 - 2026-07-24
+
+Compared zero-offset baselines across all cores and selected the measured reference instead of assuming the nominal first-ranked core.
+
+<details>
+<summary>Original English retrospective, which grouped these changes differently</summary>
+
+- Added the Windows Sensor Helper bridge and unified JSON diagnostics without requiring
+  Windows Python at runtime.
+
+</details>
+
 ## v0.1.1 - 2026-07-24
 
 Made the negative CO floor configurable from −1 to −50, defaulting to −30. The same floor is used for the baseline and candidate layouts.

@@ -41,10 +41,12 @@ class CoreTableModel(QAbstractTableModel):
             {
                 "rank": rank,
                 "core": core_id,
+                "base_type": ("金核心" if rank == 1 else "银核心" if rank == 2 else "普通"),
                 "type": "金核心" if rank == 1 else "银核心" if rank == 2 else "普通",
                 "current_co": 0,
                 "testing_co": "—",
                 "voltage": "—",
+                "voltage_value": None,
                 "reference": "—",
                 "delta": "—",
                 "result_co": "—",
@@ -81,7 +83,7 @@ class CoreTableModel(QAbstractTableModel):
             status = str(row["status"])
             if status in {"已匹配", "最接近", "已完成"}:
                 return QColor("#55d187")
-            if status in {"测试中", "恢复中"}:
+            if status in {"测试中", "基线完成", "恢复中"}:
                 return QColor("#65a9ff")
             if status in {"达到下限", "已停止"}:
                 return QColor("#f0ad4e")
@@ -125,11 +127,38 @@ class CoreTableModel(QAbstractTableModel):
 
     def update_voltage(self, core_id: int, voltage: float, reference: float) -> None:
         row = self._row_for_core(core_id)
+        row["voltage_value"] = voltage
         row["voltage"] = f"{voltage:.4f} V"
         if reference > 0:
             row["reference"] = f"{reference:.4f} V"
             row["delta"] = f"{(voltage - reference) * 1000:+.1f} mV"
         self._emit_row(row)
+
+    def complete_baseline(self, core_id: int, voltage: float) -> None:
+        """Show the completed CO=0 baseline before reference selection."""
+        row = self._row_for_core(core_id)
+        row["current_co"] = 0
+        row["testing_co"] = 0
+        row["voltage_value"] = voltage
+        row["voltage"] = f"{voltage:.4f} V"
+        row["status"] = "基线完成"
+        self._emit_row(row)
+
+    def mark_reference_core(self, core_id: int, reference: float) -> None:
+        """Preserve quality labels while marking the measured voltage reference."""
+        for row in self._rows:
+            row["type"] = row["base_type"]
+            if row["core"] == core_id:
+                row["type"] = f"{row['base_type']} · 参考"
+            row["reference"] = f"{reference:.4f} V"
+            voltage = row["voltage_value"]
+            if isinstance(voltage, float):
+                row["delta"] = f"{(voltage - reference) * 1000:+.1f} mV"
+        if self._rows:
+            self.dataChanged.emit(
+                self.index(0, 0),
+                self.index(len(self._rows) - 1, len(self.COLUMNS) - 1),
+            )
 
     def complete_core(self, core_id: int, offset: int, status: str) -> None:
         row = self._row_for_core(core_id)
@@ -150,7 +179,7 @@ class CoreTableModel(QAbstractTableModel):
         if not self._rows:
             return
         for row in self._rows:
-            if row["status"] in {"等待", "测试中"}:
+            if row["status"] in {"等待", "测试中", "基线完成"}:
                 row["status"] = status
         self.dataChanged.emit(
             self.index(0, 0),
