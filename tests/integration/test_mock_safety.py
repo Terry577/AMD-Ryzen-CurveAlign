@@ -169,18 +169,11 @@ def test_fresh_zero_below_reference_never_searches_more_negative() -> None:
     assert backend.get_offsets() == {0: 0, 1: 0}
 
 
-def test_paired_reference_refresh_tracks_run_wide_voltage_drift() -> None:
-    class DriftingVoltageProvider(MockVoltageProvider):
-        def read_voltage(self) -> VoltageSample:
-            sample = super().read_voltage()
-            if self._sample_index > 12:
-                return replace(sample, voltage_v=sample.voltage_v - 0.100)
-            return sample
-
+def test_double_window_reference_is_locked_for_every_core() -> None:
     topology = CoreTopology({0: (0,), 1: (1,), 2: (2,)})
     backend = MockCurveOptimizerBackend(topology)
     workload = MockWorkloadController(topology)
-    voltage = DriftingVoltageProvider(backend, workload, {0: 0, 1: -10, 2: -15})
+    voltage = MockVoltageProvider(backend, workload, {0: 0, 1: -10, 2: -15})
     events: list[tuple[str, dict[str, object]]] = []
     engine = AlignmentEngine(
         backend=backend,
@@ -201,11 +194,20 @@ def test_paired_reference_refresh_tracks_run_wide_voltage_drift() -> None:
     session = engine.run("mock/core-voltage")
 
     assert [result.calculated_offset for result in session.results] == [0, -10, -15]
-    refreshed = [
-        float(payload["voltage_v"]) for event, payload in events if event == "reference_refreshed"
-    ]
-    assert len(refreshed) == len(session.results) - 1
-    assert max(refreshed) < session.reference_voltage_v - 0.090
+    assert all(
+        result.reference_voltage_v == session.reference_voltage_v for result in session.results
+    )
+    assert not any(event == "reference_refreshed" for event, _payload in events)
+    reference_result = next(
+        result for result in session.results if result.physical_core_id == session.reference_core_id
+    )
+    assert reference_result.measurements[0].statistics.sample_count == 4
+    assert all(
+        measurement.statistics.sample_count == 2
+        for result in session.results
+        if result.physical_core_id != session.reference_core_id
+        for measurement in result.measurements
+    )
     verified_layouts = [
         payload["offsets"] for event, payload in events if event == "layout_verified"
     ]

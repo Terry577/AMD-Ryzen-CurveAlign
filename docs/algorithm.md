@@ -20,16 +20,15 @@ For every physical core in ranking order:
 Gold is the initial reference candidate. A later core replaces it only when that core's
 baseline is lower by more than the configured voltage tolerance. Differences inside the
 tolerance preserve the earlier ranking and prevent reference flapping. The selected core
-is marked `参考` in the UI and remains at CO `0`.
+is marked `参考` in the UI. Its two combined baseline windows—about six seconds with
+default settings—become the single locked `Vref` for the rest of the run.
 
 ## Pass 2: align every other core
 
 For every non-reference physical core:
 
-1. Before searching each target core, set the selected reference core to `0`, set every
-   other core to the selected negative floor, verify the full layout, and measure one
-   fresh local `Vref`. Reuse this fixed `Vref` for that target core's complete candidate
-   sequence.
+1. Reuse the single `Vref` locked from Pass 1 for every target core and every candidate.
+   The reference is not remeasured during Pass 2.
 2. Set the target core to the candidate and every other core—including the reference
    core—to the selected negative floor, then verify the full layout.
 3. Test every signed candidate `0, -1, …, selected floor`.
@@ -37,13 +36,13 @@ For every non-reference physical core:
    stable, then collect a timestamped sample window.
 5. Reject a window whose population standard deviation exceeds 6 mV; retry up to three
    times.
-6. Remove the lowest and highest 10% of samples. Compare the central 80% mean with that
-   target core's fixed `Vref` using the configured tolerance. This estimator smooths
+6. Remove the lowest and highest 10% of samples. Compare the central 80% mean with the
+   run-wide locked `Vref` using the configured tolerance. This estimator smooths
    quantized sensor steps while excluding short spikes better than a raw mean.
 7. Stop on a tolerance match, a crossing, cancellation/failure, or the selected floor.
 8. On a crossing, select the smaller absolute voltage error. On an exact tie, select the
    value closer to zero.
-9. If a fresh CO=0 measurement is already below the target core's fixed `Vref` beyond
+9. If a fresh CO=0 measurement is already below the locked `Vref` beyond
    tolerance, report `MEASUREMENT_UNSTABLE` at `0` rather than silently treating the
    core as aligned or applying a negative value that would move it farther away.
 10. If the selected floor remains above `Vref + tolerance`, return `LIMIT_REACHED`,

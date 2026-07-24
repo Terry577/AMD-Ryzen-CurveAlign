@@ -169,6 +169,9 @@ class AlignmentEngine:
                 core_id=reference_core.physical_core_id,
                 voltage_v=reference_v,
                 original_rank=reference_core.rank,
+                measurement_windows=2,
+                sample_count=reference_measurement.statistics.sample_count,
+                estimator="10_percent_trimmed_mean",
             )
             self._transition(SessionState.SAVING_RESULT)
 
@@ -196,7 +199,6 @@ class AlignmentEngine:
                     self._transition(SessionState.TESTING_CORE)
                     result = self._align_core(
                         ranked_core,
-                        reference_core,
                         topology.physical_core_ids,
                         reference_v,
                     )
@@ -281,9 +283,8 @@ class AlignmentEngine:
     def _align_core(
         self,
         ranked_core: RankedCore,
-        reference_core: RankedCore,
         physical_core_ids: tuple[int, ...],
-        initial_reference_v: float,
+        reference_v: float,
     ) -> CoreAlignmentResult:
         measurements: list[CandidateMeasurement] = []
         selected: CandidateMeasurement | None = None
@@ -291,37 +292,6 @@ class AlignmentEngine:
         candidate_baseline = dict.fromkeys(
             physical_core_ids,
             self._algorithm.minimum_offset,
-        )
-        reference_layout = dict(candidate_baseline)
-        reference_layout[reference_core.physical_core_id] = 0
-
-        self._cancellation.raise_if_cancelled()
-        self._transition(SessionState.MEASURING_REFERENCE)
-        self._workload.start(reference_core.logical_cpu_ids[0])
-        self._emit(
-            "reference_refresh_started",
-            reference_core_id=reference_core.physical_core_id,
-            target_core_id=ranked_core.physical_core_id,
-            offset=0,
-        )
-        self._write_and_verify(reference_layout)
-        self._wait(self._algorithm.settle_time_seconds)
-        refreshed_reference = self._measure_candidate(
-            reference_core.physical_core_id,
-            0,
-            initial_reference_v,
-        )
-        reference_v = refreshed_reference.representative_voltage_v
-        self._emit(
-            "reference_refreshed",
-            reference_core_id=reference_core.physical_core_id,
-            target_core_id=ranked_core.physical_core_id,
-            offset=0,
-            voltage_v=reference_v,
-            mean_voltage_v=refreshed_reference.statistics.mean_v,
-            median_voltage_v=refreshed_reference.statistics.median_v,
-            trimmed_mean_voltage_v=refreshed_reference.statistics.trimmed_mean_v,
-            stddev_voltage_v=refreshed_reference.statistics.stddev_v,
         )
 
         self._workload.start(ranked_core.logical_cpu_ids[0])

@@ -2,6 +2,19 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.7 - 2026-07-24
+
+Locked the global reference using two longer windows and reused it across the remaining cores and candidates.
+
+<details>
+<summary>Original English retrospective, which grouped these changes differently</summary>
+
+- Cached the reference measurement instead of remeasuring the reference core for every
+  one-step candidate.
+- Switched the UI to a simple white background and black text.
+
+</details>
+
 ## v0.1.6 - 2026-07-24
 
 Used a 10% trimmed mean alongside raw samples and statistics. The table shows the verified live offset layout and the zeros restored at the end.

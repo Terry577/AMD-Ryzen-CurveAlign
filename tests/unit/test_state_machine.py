@@ -37,9 +37,8 @@ def test_zero_candidate_can_be_saved_without_applying_negative_offset() -> None:
     assert machine.state is SessionState.SAVING_RESULT
 
 
-def test_each_core_can_refresh_reference_before_candidate_search() -> None:
+def test_candidate_search_reuses_locked_reference() -> None:
     machine = SessionStateMachine(state=SessionState.TESTING_CORE)
-    machine.transition(SessionState.MEASURING_REFERENCE)
     machine.transition(SessionState.APPLYING_CANDIDATE)
     machine.transition(SessionState.SETTLING)
     machine.transition(SessionState.SAMPLING)
