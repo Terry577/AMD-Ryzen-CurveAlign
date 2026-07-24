@@ -42,6 +42,7 @@ class AlgorithmSettings(BaseModel):
     minimum_valid_samples: int = Field(MIN_VALID_SAMPLES, ge=2)
     maximum_sample_stddev_v: float = Field(MAX_SAMPLE_STDDEV_V, gt=0.0)
     measurement_retry_count: int = Field(MEASUREMENT_RETRY_COUNT, ge=0)
+    use_measured_ranking: bool = False
 
     @model_validator(mode="after")
     def preserve_v01_safety_limits(self) -> "AlgorithmSettings":

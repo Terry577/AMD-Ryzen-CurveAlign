@@ -2,6 +2,19 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.8 - 2026-07-24
+
+Added measured ranking and inherited starting offsets with a retry from zero on overshoot. Displayed the selected candidate consistently after each core.
+
+<details>
+<summary>Original English retrospective, which grouped these changes differently</summary>
+
+- Locked the first measured reference voltage for the full alignment run.
+- Added longer reference sampling and robust voltage estimation.
+- Made the table show the complete active CO layout during each candidate.
+
+</details>
+
 ## v0.1.7 - 2026-07-24
 
 Locked the global reference using two longer windows and reused it across the remaining cores and candidates.

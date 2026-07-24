@@ -23,6 +23,11 @@ tolerance preserve the earlier ranking and prevent reference flapping. The selec
 is marked `参考` in the UI. Its two combined baseline windows—about six seconds with
 default settings—become the single locked `Vref` for the rest of the run.
 
+When **measured-voltage ranking** is enabled, Pass 1 instead sorts every core by its
+measured CO=0 baseline from low to high. Exact ties preserve the user's input order. The
+sorted cores receive new Gold, Silver, and ordinary labels, and the lowest-voltage core
+becomes the locked reference.
+
 ## Pass 2: align every other core
 
 For every non-reference physical core:
@@ -47,6 +52,12 @@ For every non-reference physical core:
    core as aligned or applying a negative value that would move it farther away.
 10. If the selected floor remains above `Vref + tolerance`, return `LIMIT_REACHED`,
     `matched=false`.
+
+With measured-voltage ranking enabled, the first non-reference core starts at `0`.
+Every later core starts at the preceding measured rank's selected result CO. If that
+inherited start is already below `Vref` beyond tolerance, CurveAlign rejects the shortcut
+and safely restarts that core from `0`; it never continues farther negative from a known
+overshoot.
 
 Every handled exit stops the workload and attempts to write and verify zero on every
 core. Every successfully verified complete CO layout is written to the session log.

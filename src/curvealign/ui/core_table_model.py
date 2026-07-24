@@ -137,6 +137,22 @@ class CoreTableModel(QAbstractTableModel):
         row["status"] = "基线完成"
         self._emit_row(row)
 
+    def apply_measured_ranking(self, ranking: list[int]) -> None:
+        """Reorder existing rows while preserving their measured baseline data."""
+        if len(ranking) != len(self._rows) or set(ranking) != {
+            int(row["core"]) for row in self._rows
+        }:
+            raise ValueError("measured ranking must contain every displayed core")
+        by_core = {int(row["core"]): row for row in self._rows}
+        self.beginResetModel()
+        self._rows = [by_core[core_id] for core_id in ranking]
+        for rank, row in enumerate(self._rows, start=1):
+            base_type = "实测金核心" if rank == 1 else "实测银核心" if rank == 2 else "普通"
+            row["rank"] = rank
+            row["base_type"] = base_type
+            row["type"] = base_type
+        self.endResetModel()
+
     def mark_reference_core(self, core_id: int, reference: float) -> None:
         """Preserve quality labels while marking the measured voltage reference."""
         for row in self._rows:
@@ -153,8 +169,20 @@ class CoreTableModel(QAbstractTableModel):
                 self.index(len(self._rows) - 1, len(self.COLUMNS) - 1),
             )
 
-    def complete_core(self, core_id: int, offset: int, status: str) -> None:
+    def complete_core(
+        self,
+        core_id: int,
+        offset: int,
+        status: str,
+        measured_voltage_v: float,
+        reference_voltage_v: float,
+    ) -> None:
         row = self._row_for_core(core_id)
+        row["testing_co"] = offset
+        row["voltage_value"] = measured_voltage_v
+        row["voltage"] = f"{measured_voltage_v:.4f} V"
+        row["reference"] = f"{reference_voltage_v:.4f} V"
+        row["delta"] = f"{(measured_voltage_v - reference_voltage_v) * 1000:+.1f} mV"
         row["result_co"] = offset
         row["status"] = {
             "matched": "已匹配",

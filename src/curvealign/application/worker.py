@@ -22,11 +22,12 @@ class AlignmentWorker(QObject):
     state_changed = Signal(str)
     core_started = Signal(int, int, int)
     baseline_completed = Signal(int, float, int, int)
+    ranking_updated = Signal(object)
     reference_selected = Signal(int, float, int)
     layout_verified = Signal(object)
     candidate_started = Signal(int, int, float)
     voltage_updated = Signal(int, int, float, float, int, int)
-    core_completed = Signal(int, int, str, int, int)
+    core_completed = Signal(int, int, str, float, float, float, int, int)
     progress_updated = Signal(int)
     restore_started = Signal()
     restore_completed = Signal(bool)
@@ -78,6 +79,8 @@ class AlignmentWorker(QObject):
                 int(cast(Any, payload["scanned_cores"])),
                 int(cast(Any, payload["total_cores"])),
             )
+        elif event == "ranking_updated":
+            self.ranking_updated.emit(list(cast(list[int], payload["ranking"])))
         elif event == "reference_selected":
             self.reference_selected.emit(
                 int(cast(Any, payload["core_id"])),
@@ -102,6 +105,9 @@ class AlignmentWorker(QObject):
                 int(cast(Any, payload["core_id"])),
                 int(cast(Any, payload["result_offset"])),
                 str(payload["status"]),
+                float(cast(Any, payload["measured_voltage_v"])),
+                float(cast(Any, payload["reference_voltage_v"])),
+                float(cast(Any, payload["voltage_delta_v"])),
                 completed,
                 total,
             )

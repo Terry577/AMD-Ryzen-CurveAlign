@@ -36,9 +36,16 @@ def validate_offsets(offsets: Mapping[int, int]) -> dict[int, int]:
 
 def candidate_offsets(
     minimum_offset: int = DEFAULT_SEARCH_MINIMUM_OFFSET,
+    *,
+    start_offset: int = MAX_CO_OFFSET,
 ) -> Iterator[int]:
-    """Yield the linear search sequence from zero through a negative floor."""
-    validated = validate_co_offset(minimum_offset)
-    if validated >= 0:
+    """Yield a descending linear search from a validated start through the floor."""
+    validated_minimum = validate_co_offset(minimum_offset)
+    validated_start = validate_co_offset(start_offset)
+    if validated_minimum >= 0:
         raise OffsetOutOfRangeError("CO search minimum must be a negative integer")
-    yield from range(MAX_CO_OFFSET, validated - 1, OFFSET_STEP)
+    if validated_start < validated_minimum:
+        raise OffsetOutOfRangeError(
+            f"CO search start {validated_start} is below minimum {validated_minimum}"
+        )
+    yield from range(validated_start, validated_minimum - 1, OFFSET_STEP)

@@ -216,6 +216,88 @@ def test_double_window_reference_is_locked_for_every_core() -> None:
     assert backend.get_offsets() == {0: 0, 1: 0, 2: 0}
 
 
+def test_measured_ranking_reorders_cores_and_inherits_previous_result_offset() -> None:
+    topology = CoreTopology({0: (0,), 1: (1,), 2: (2,), 3: (3,)})
+    backend = MockCurveOptimizerBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: -10, 1: 0, 2: -5, 3: -15})
+    events: list[tuple[str, dict[str, object]]] = []
+    engine = AlignmentEngine(
+        backend=backend,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [3, 0, 2, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 4, 4, False),
+        algorithm=AlgorithmSettings(
+            minimum_offset=-20,
+            settle_time_seconds=0,
+            sample_window_seconds=0.1,
+            minimum_valid_samples=2,
+            use_measured_ranking=True,
+        ),
+        settle=lambda _seconds: None,
+        event_callback=lambda event, payload: events.append((event, payload)),
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert session.core_ranking == (1, 2, 0, 3)
+    assert [result.calculated_offset for result in session.results] == [0, -5, -10, -15]
+    assert [result.quality_rank for result in session.results] == [1, 2, 3, 4]
+    assert [result.measurements[0].offset for result in session.results[1:]] == [0, -5, -10]
+    assert sum(len(result.measurements) for result in session.results[1:]) == 18
+    ranking_events = [payload["ranking"] for event, payload in events if event == "ranking_updated"]
+    assert ranking_events == [[1, 2, 0, 3]]
+    assert backend.get_offsets() == {0: 0, 1: 0, 2: 0, 3: 0}
+
+
+def test_inherited_start_falls_back_to_zero_when_it_is_already_too_negative() -> None:
+    class DifferentSlopesVoltageProvider(MockVoltageProvider):
+        def read_voltage(self) -> VoltageSample:
+            sample = super().read_voltage()
+            core_id = workload.current_physical_core_id
+            assert core_id is not None
+            offset = backend.get_offsets()[core_id]
+            baseline_add = {0: 0.0, 1: 0.020, 2: 0.025}[core_id]
+            slope = {0: 0.004, 1: 0.004, 2: 0.010}[core_id]
+            return replace(
+                sample,
+                voltage_v=sample.voltage_v + baseline_add + (slope - 0.004) * offset,
+            )
+
+    topology = CoreTopology({0: (0,), 1: (1,), 2: (2,)})
+    backend = MockCurveOptimizerBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = DifferentSlopesVoltageProvider(backend, workload, {0: 0, 1: 0, 2: 0})
+    events: list[tuple[str, dict[str, object]]] = []
+    engine = AlignmentEngine(
+        backend=backend,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1, 2]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 3, 3, False),
+        algorithm=AlgorithmSettings(
+            minimum_offset=-10,
+            settle_time_seconds=0,
+            sample_window_seconds=0.1,
+            minimum_valid_samples=2,
+            use_measured_ranking=True,
+        ),
+        settle=lambda _seconds: None,
+        event_callback=lambda event, payload: events.append((event, payload)),
+    )
+
+    session = engine.run("mock/core-voltage")
+    third = session.results[2]
+
+    assert session.core_ranking == (0, 1, 2)
+    assert session.results[1].calculated_offset == -5
+    assert [measurement.offset for measurement in third.measurements[:3]] == [-5, 0, -1]
+    assert third.calculated_offset in {-2, -3}
+    assert any(event == "inherited_start_rejected" for event, _payload in events)
+    assert backend.get_offsets() == {0: 0, 1: 0, 2: 0}
+
+
 def test_unstable_windows_retry_then_abort_and_restore() -> None:
     topology = CoreTopology({0: (0,), 1: (1,)})
     backend = MockCurveOptimizerBackend(topology)
