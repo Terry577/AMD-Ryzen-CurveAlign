@@ -19,16 +19,16 @@ class CoreTableModel(QAbstractTableModel):
     """Compact mutable table updated only through GUI-thread slots."""
 
     COLUMNS = (
-        ("rank", "Rank"),
-        ("core", "Core"),
-        ("type", "Type"),
-        ("current_co", "Current CO"),
-        ("testing_co", "Testing CO"),
-        ("voltage", "Measured Voltage"),
-        ("reference", "Reference Voltage"),
-        ("delta", "Delta"),
-        ("result_co", "Result CO"),
-        ("status", "Status"),
+        ("rank", "排名"),
+        ("core", "核心"),
+        ("type", "类型"),
+        ("current_co", "当前 CO"),
+        ("testing_co", "测试 CO"),
+        ("voltage", "测量电压"),
+        ("reference", "参考电压"),
+        ("delta", "电压差"),
+        ("result_co", "结果 CO"),
+        ("status", "状态"),
     )
 
     def __init__(self) -> None:
@@ -41,14 +41,14 @@ class CoreTableModel(QAbstractTableModel):
             {
                 "rank": rank,
                 "core": core_id,
-                "type": "Gold" if rank == 1 else "Silver" if rank == 2 else "Normal",
+                "type": "金核心" if rank == 1 else "银核心" if rank == 2 else "普通",
                 "current_co": 0,
                 "testing_co": "—",
                 "voltage": "—",
                 "reference": "—",
                 "delta": "—",
                 "result_co": "—",
-                "status": "Waiting",
+                "status": "等待",
             }
             for rank, core_id in enumerate(ranking, start=1)
         ]
@@ -79,13 +79,13 @@ class CoreTableModel(QAbstractTableModel):
             return row[key]
         if role == Qt.ItemDataRole.ForegroundRole:
             status = str(row["status"])
-            if status in {"Matched", "Nearest", "Completed"}:
+            if status in {"已匹配", "最接近", "已完成"}:
                 return QColor("#55d187")
-            if status in {"Testing", "Restoring"}:
+            if status in {"测试中", "恢复中"}:
                 return QColor("#65a9ff")
-            if status in {"Limit Reached", "Stopped"}:
+            if status in {"达到下限", "已停止"}:
                 return QColor("#f0ad4e")
-            if status == "Failed":
+            if status == "失败":
                 return QColor("#ff6b6b")
             return QColor("#9ba7b4")
         if role == Qt.ItemDataRole.TextAlignmentRole:
@@ -108,7 +108,7 @@ class CoreTableModel(QAbstractTableModel):
         row = self._row_for_core(core_id)
         row["current_co"] = offset
         row["testing_co"] = offset
-        row["status"] = "Testing"
+        row["status"] = "测试中"
         self._emit_row(row)
 
     def set_current_offsets(self, offsets: list[int]) -> None:
@@ -136,18 +136,21 @@ class CoreTableModel(QAbstractTableModel):
         row["current_co"] = 0
         row["result_co"] = offset
         row["status"] = {
-            "matched": "Matched",
-            "nearest_match": "Nearest",
-            "limit_reached": "Limit Reached",
-            "cancelled": "Stopped",
-        }.get(status, status.replace("_", " ").title())
+            "matched": "已匹配",
+            "nearest_match": "最接近",
+            "limit_reached": "达到下限",
+            "measurement_unstable": "测量不稳定",
+            "sensor_failure": "传感器失败",
+            "cancelled": "已停止",
+            "failed": "失败",
+        }.get(status, status)
         self._emit_row(row)
 
     def mark_all(self, status: str) -> None:
         if not self._rows:
             return
         for row in self._rows:
-            if row["status"] in {"Waiting", "Testing"}:
+            if row["status"] in {"等待", "测试中"}:
                 row["status"] = status
         self.dataChanged.emit(
             self.index(0, 0),

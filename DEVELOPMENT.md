@@ -14,3 +14,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-23 |  | Record user-confirmed core ranking |
 | 2026-07-23 |  | Close Phase 0 hardware diagnostics |
 | 2026-07-24 |  | Complete CurveAlign v0.1 desktop workflow |
+| 2026-07-24 | `arca/v0.1.0` | Localize CurveAlign desktop UI in Chinese |
