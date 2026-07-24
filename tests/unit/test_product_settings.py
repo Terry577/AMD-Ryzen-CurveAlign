@@ -19,6 +19,7 @@ def test_product_settings_round_trip_without_confirmation_phrase(tmp_path) -> No
         selected_sensor_name="Vcore",
         core_ranking=[3, 1, 2, 4, 5, 0, 7, 6],
         minimum_co_offset=-20,
+        use_internal_workload=False,
         hardware_mode_enabled=True,
     )
     save_product_settings(path, settings)
@@ -26,6 +27,7 @@ def test_product_settings_round_trip_without_confirmation_phrase(tmp_path) -> No
     assert loaded == settings
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert "I UNDERSTAND" not in json.dumps(payload)
+    assert payload["use_internal_workload"] is False
     assert load_product_settings(tmp_path / "missing.json") == ProductSettings()
 
 

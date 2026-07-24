@@ -133,3 +133,22 @@ class AllLogicalWorkloadController:
     def is_running(self) -> bool:
         """Return true only while every configured worker is alive."""
         return bool(self._processes) and self.active_worker_count == len(self._targets)
+
+
+class ExternalWorkloadController:
+    """Leave load generation entirely to user-managed external software."""
+
+    def __init__(self) -> None:
+        self._session_active = False
+
+    def start(self, _logical_cpu_id: int) -> None:
+        """Mark the measurement session active without starting any process."""
+        self._session_active = True
+
+    def stop(self) -> None:
+        """End local bookkeeping without touching the external workload."""
+        self._session_active = False
+
+    def is_running(self) -> bool:
+        """Allow measurement while external load health remains unverifiable."""
+        return self._session_active

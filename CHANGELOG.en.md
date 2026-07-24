@@ -2,6 +2,18 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.3 - 2026-07-24
+
+Added external light-load support while keeping offset layouts, measurements, search and recovery unchanged.
+
+<details>
+<summary>Original English retrospective, which grouped these changes differently</summary>
+
+- Added the first usable PySide6 product flow with real Sensor Helper sampling and strict
+  hardware confirmation.
+
+</details>
+
 ## v0.1.2 - 2026-07-24
 
 Compared zero-offset baselines across all cores and selected the measured reference instead of assuming the nominal first-ranked core.

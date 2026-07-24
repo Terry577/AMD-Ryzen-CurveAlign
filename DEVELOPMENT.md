@@ -17,3 +17,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-24 | `arca/v0.1.0` | Localize CurveAlign desktop UI in Chinese |
 | 2026-07-24 | `arca/v0.1.1` | Make negative CO search floor configurable |
 | 2026-07-24 | `arca/v0.1.2` | Select voltage reference from measured core baselines |
+| 2026-07-24 | `arca/v0.1.3` | Add external workload mode |

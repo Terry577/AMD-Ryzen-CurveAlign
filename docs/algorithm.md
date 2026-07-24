@@ -2,8 +2,10 @@
 
 CurveAlign ranks physical cores best to worst. Rank 1 remains labelled Gold and rank 2
 Silver, but ranking determines scan order rather than forcing Gold to be the voltage
-reference. One persistent, staggered light-load worker runs on every logical processor
-throughout the measurement session.
+reference. By default, one persistent, staggered light-load worker runs on every logical
+processor throughout the measurement session. Hardware Mode can instead use an external,
+user-managed workload; this changes only load ownership, not the CO layouts, sampling,
+reference selection, search, or restoration algorithm.
 
 ## Pass 1: select a measured reference
 

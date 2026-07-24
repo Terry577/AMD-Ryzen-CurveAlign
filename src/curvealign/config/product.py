@@ -24,6 +24,7 @@ class ProductSettings(BaseModel):
     sample_window_seconds: float = Field(3.0, gt=0.0, le=120.0)
     voltage_tolerance_v: float = Field(0.003, gt=0.0, le=0.100)
     per_logical_load_percent: float = Field(5.0, gt=0.0, le=100.0)
+    use_internal_workload: bool = True
     minimum_co_offset: int = Field(
         DEFAULT_SEARCH_MINIMUM_OFFSET,
         ge=MIN_CO_OFFSET,
