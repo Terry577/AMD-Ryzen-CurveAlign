@@ -14,7 +14,8 @@ For every physical core in ranking order:
 1. Set the current core to CO `0` and every other core to the user-selected negative
    search floor.
 2. Wait for settling and collect two complete timestamped voltage windows.
-3. Combine both windows and use their median as that core's comparable CO=0 baseline.
+3. Combine both windows, remove the lowest and highest 10% of samples, and use the mean
+   of the central 80% as that core's comparable CO=0 baseline.
 
 Gold is the initial reference candidate. A later core replaces it only when that core's
 baseline is lower by more than the configured voltage tolerance. Differences inside the
@@ -36,7 +37,9 @@ For every non-reference physical core:
    stable, then collect a timestamped sample window.
 5. Reject a window whose population standard deviation exceeds 6 mV; retry up to three
    times.
-6. Compare its median with that target core's fixed `Vref` using the configured tolerance.
+6. Remove the lowest and highest 10% of samples. Compare the central 80% mean with that
+   target core's fixed `Vref` using the configured tolerance. This estimator smooths
+   quantized sensor steps while excluding short spikes better than a raw mean.
 7. Stop on a tolerance match, a crossing, cancellation/failure, or the selected floor.
 8. On a crossing, select the smaller absolute voltage error. On an exact tie, select the
    value closer to zero.

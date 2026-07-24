@@ -8,6 +8,16 @@ from itertools import pairwise
 from curvealign.domain.errors import MeasurementError, MeasurementUnstableError
 from curvealign.domain.models import VoltageSample, VoltageStatistics
 
+TRIM_FRACTION = 0.10
+
+
+def _trimmed_mean(values: Sequence[float]) -> float:
+    """Average the central distribution after removing 10% from each tail."""
+    ordered = sorted(values)
+    trim_count = math.floor(len(ordered) * TRIM_FRACTION)
+    central = ordered[trim_count : len(ordered) - trim_count] if trim_count else ordered
+    return statistics.fmean(central)
+
 
 def calculate_voltage_statistics(
     samples: Sequence[VoltageSample],
@@ -41,6 +51,7 @@ def calculate_voltage_statistics(
         maximum_v=max(values),
         mean_v=statistics.fmean(values),
         median_v=statistics.median(values),
+        trimmed_mean_v=_trimmed_mean(values),
         stddev_v=stddev_v,
         average_interval_ms=statistics.fmean(intervals_ms),
         maximum_interval_ms=max(intervals_ms),

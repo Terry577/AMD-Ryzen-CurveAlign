@@ -2,6 +2,18 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.6 - 2026-07-24
+
+Used a 10% trimmed mean alongside raw samples and statistics. The table shows the verified live offset layout and the zeros restored at the end.
+
+<details>
+<summary>Original English retrospective, which grouped these changes differently</summary>
+
+- Added external-workload mode so users can run their own light load while CurveAlign
+  continues CO writes and voltage sampling.
+
+</details>
+
 ## v0.1.5 - 2026-07-24
 
 Measured the reference once per target core to shorten the search. Simplified the interface to black text on a white background.

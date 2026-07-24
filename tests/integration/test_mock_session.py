@@ -14,6 +14,11 @@ def test_required_eight_core_mock_flow_and_reports(tmp_path) -> None:
     assert report["configuration"]["minimum_offset"] == -30
     assert report["session"]["status"] == "completed"
     assert all(item["measurements"] for item in report["results"])
+    assert all(
+        "trimmed_mean_v" in measurement["statistics"]
+        for item in report["results"]
+        for measurement in item["measurements"]
+    )
 
     with (tmp_path / "results.csv").open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
@@ -22,5 +27,8 @@ def test_required_eight_core_mock_flow_and_reports(tmp_path) -> None:
         EXPECTED_OFFSETS
     )
     assert report["session"]["restored_all_cores_to_zero"] is True
-    assert (tmp_path / "candidates.csv").stat().st_size > 0
+    with (tmp_path / "candidates.csv").open(newline="", encoding="utf-8") as handle:
+        candidates = list(csv.DictReader(handle))
+    assert candidates
+    assert "trimmed_mean_voltage_v" in candidates[0]
     assert (tmp_path / "samples.csv").stat().st_size > 0

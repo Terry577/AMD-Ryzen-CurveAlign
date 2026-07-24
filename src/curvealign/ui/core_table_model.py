@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from PySide6.QtCore import (
@@ -99,22 +100,23 @@ class CoreTableModel(QAbstractTableModel):
 
     def mark_testing(self, core_id: int, offset: int) -> None:
         row = self._row_for_core(core_id)
-        row["current_co"] = offset
         row["testing_co"] = offset
         row["status"] = "测试中"
         self._emit_row(row)
 
-    def set_current_offsets(self, offsets: list[int]) -> None:
-        """Update current CO values in physical-core ID order."""
-        by_core = {core_id: offset for core_id, offset in enumerate(offsets)}
+    def set_current_offsets(self, offsets: Mapping[int, int]) -> None:
+        """Display the complete CO layout that hardware just verified."""
         for row in self._rows:
-            if row["core"] in by_core:
-                row["current_co"] = by_core[row["core"]]
+            if row["core"] in offsets:
+                row["current_co"] = offsets[row["core"]]
         if self._rows:
             self.dataChanged.emit(
                 self.index(0, 0),
                 self.index(len(self._rows) - 1, len(self.COLUMNS) - 1),
             )
+
+    def set_all_current_offsets(self, offset: int) -> None:
+        self.set_current_offsets({int(row["core"]): offset for row in self._rows})
 
     def update_voltage(self, core_id: int, voltage: float, reference: float) -> None:
         row = self._row_for_core(core_id)
@@ -153,7 +155,6 @@ class CoreTableModel(QAbstractTableModel):
 
     def complete_core(self, core_id: int, offset: int, status: str) -> None:
         row = self._row_for_core(core_id)
-        row["current_co"] = 0
         row["result_co"] = offset
         row["status"] = {
             "matched": "已匹配",

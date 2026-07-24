@@ -78,6 +78,7 @@ class VoltageStatistics:
     maximum_v: float
     mean_v: float
     median_v: float
+    trimmed_mean_v: float
     stddev_v: float
     average_interval_ms: float
     maximum_interval_ms: float

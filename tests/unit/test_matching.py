@@ -7,7 +7,7 @@ from curvealign.algorithm.matching import (
 )
 from curvealign.domain.models import CandidateMeasurement, VoltageStatistics
 
-STATS = VoltageStatistics(15, 1.2, 1.3, 1.25, 1.25, 0.001, 150.0, 151.0)
+STATS = VoltageStatistics(15, 1.2, 1.3, 1.25, 1.25, 1.25, 0.001, 150.0, 151.0)
 
 
 def measurement(offset: int, voltage: float, reference: float = 1.225) -> CandidateMeasurement:

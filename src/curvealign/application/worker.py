@@ -25,6 +25,7 @@ class AlignmentWorker(QObject):
     reference_selected = Signal(int, float, int)
     reference_refresh_started = Signal(int, int, int)
     reference_refreshed = Signal(int, int, int, float)
+    layout_verified = Signal(object)
     candidate_started = Signal(int, int, float)
     voltage_updated = Signal(int, int, float, float, int, int)
     core_completed = Signal(int, int, str, int, int)
@@ -98,6 +99,8 @@ class AlignmentWorker(QObject):
                 int(cast(Any, payload["offset"])),
                 float(cast(Any, payload["voltage_v"])),
             )
+        elif event == "layout_verified":
+            self.layout_verified.emit(dict(cast(dict[int, int], payload["offsets"])))
         elif event == "voltage_updated":
             self.voltage_updated.emit(
                 int(cast(Any, payload["core_id"])),

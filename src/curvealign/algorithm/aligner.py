@@ -318,6 +318,10 @@ class AlignmentEngine:
             target_core_id=ranked_core.physical_core_id,
             offset=0,
             voltage_v=reference_v,
+            mean_voltage_v=refreshed_reference.statistics.mean_v,
+            median_voltage_v=refreshed_reference.statistics.median_v,
+            trimmed_mean_voltage_v=refreshed_reference.statistics.trimmed_mean_v,
+            stddev_voltage_v=refreshed_reference.statistics.stddev_v,
         )
 
         self._workload.start(ranked_core.logical_cpu_ids[0])
@@ -442,7 +446,7 @@ class AlignmentEngine:
                 self._wait(self._algorithm.settle_time_seconds)
         if statistics is None:
             raise RuntimeError("measurement retry loop ended without statistics")
-        representative = statistics.median_v
+        representative = statistics.trimmed_mean_v
         return CandidateMeasurement(
             physical_core_id=physical_core_id,
             offset=offset,
@@ -464,7 +468,7 @@ class AlignmentEngine:
             minimum_valid_samples=self._algorithm.minimum_valid_samples * 2,
             maximum_stddev_v=self._algorithm.maximum_sample_stddev_v,
         )
-        representative = statistics.median_v
+        representative = statistics.trimmed_mean_v
         return CandidateMeasurement(
             physical_core_id=physical_core_id,
             offset=0,

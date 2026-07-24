@@ -21,14 +21,16 @@ def samples(values: list[float], interval_ms: int = 150) -> list[VoltageSample]:
     ]
 
 
-def test_statistics_use_median_and_actual_intervals() -> None:
+def test_statistics_include_robust_trimmed_mean_and_actual_intervals() -> None:
     result = calculate_voltage_statistics(
-        samples([1.2, 1.3, 1.25, 1.24, 1.26]),
-        minimum_valid_samples=5,
-        maximum_stddev_v=0.1,
+        samples([1.0, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 1.4]),
+        minimum_valid_samples=10,
+        maximum_stddev_v=0.2,
     )
-    assert result.median_v == 1.25
-    assert result.sample_count == 5
+    assert result.mean_v == pytest.approx(1.2)
+    assert result.median_v == 1.2
+    assert result.trimmed_mean_v == pytest.approx(1.2)
+    assert result.sample_count == 10
     assert result.average_interval_ms == 150.0
     assert result.maximum_interval_ms == 150.0
 
