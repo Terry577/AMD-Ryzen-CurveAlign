@@ -2,7 +2,12 @@
 
 from collections.abc import Iterator, Mapping
 
-from curvealign.config.defaults import MAX_CO_OFFSET, MIN_CO_OFFSET, OFFSET_STEP
+from curvealign.config.defaults import (
+    DEFAULT_SEARCH_MINIMUM_OFFSET,
+    MAX_CO_OFFSET,
+    MIN_CO_OFFSET,
+    OFFSET_STEP,
+)
 from curvealign.domain.errors import OffsetOutOfRangeError
 
 
@@ -29,6 +34,11 @@ def validate_offsets(offsets: Mapping[int, int]) -> dict[int, int]:
     return validated
 
 
-def candidate_offsets() -> Iterator[int]:
-    """Yield the fixed v0.1 linear search sequence from 0 through -50."""
-    yield from range(MAX_CO_OFFSET, MIN_CO_OFFSET - 1, OFFSET_STEP)
+def candidate_offsets(
+    minimum_offset: int = DEFAULT_SEARCH_MINIMUM_OFFSET,
+) -> Iterator[int]:
+    """Yield the linear search sequence from zero through a negative floor."""
+    validated = validate_co_offset(minimum_offset)
+    if validated >= 0:
+        raise OffsetOutOfRangeError("CO search minimum must be a negative integer")
+    yield from range(MAX_CO_OFFSET, validated - 1, OFFSET_STEP)

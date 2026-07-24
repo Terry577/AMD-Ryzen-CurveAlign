@@ -5,7 +5,8 @@ hard lock, power loss, or reboot. Users must save work before a hardware session
 
 Hard code constraints:
 
-- only signed CO values `0` through `-50`;
+- hard validation permits only signed CO values `0` through `-50`;
+- the product search floor is user-selected from `-1` through `-50` and defaults to `-30`;
 - no value clipping;
 - no Boost Clock Override write path;
 - write/read-back verification and one retry;

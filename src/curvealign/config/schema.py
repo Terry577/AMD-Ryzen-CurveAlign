@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from curvealign.config.defaults import (
     DEFAULT_LOAD_PERCENT,
+    DEFAULT_SEARCH_MINIMUM_OFFSET,
     DEFAULT_VOLTAGE_TOLERANCE_V,
     MAX_CO_OFFSET,
     MAX_CONSECUTIVE_STALE_SAMPLES,
@@ -28,7 +29,11 @@ class AlgorithmSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    minimum_offset: int = MIN_CO_OFFSET
+    minimum_offset: int = Field(
+        DEFAULT_SEARCH_MINIMUM_OFFSET,
+        ge=MIN_CO_OFFSET,
+        le=-1,
+    )
     maximum_offset: int = MAX_CO_OFFSET
     offset_step: int = OFFSET_STEP
     voltage_tolerance_v: float = Field(DEFAULT_VOLTAGE_TOLERANCE_V, gt=0.0)
@@ -40,13 +45,9 @@ class AlgorithmSettings(BaseModel):
 
     @model_validator(mode="after")
     def preserve_v01_safety_limits(self) -> "AlgorithmSettings":
-        """Reject configuration that changes immutable v0.1 CO bounds or step."""
-        if (
-            self.minimum_offset != MIN_CO_OFFSET
-            or self.maximum_offset != MAX_CO_OFFSET
-            or self.offset_step != OFFSET_STEP
-        ):
-            raise ValueError("CurveAlign 0.1 CO bounds and step cannot be overridden")
+        """Allow a negative search floor while keeping the hard ceiling and step."""
+        if self.maximum_offset != MAX_CO_OFFSET or self.offset_step != OFFSET_STEP:
+            raise ValueError("CurveAlign CO maximum and step cannot be overridden")
         return self
 
 

@@ -10,9 +10,9 @@ from curvealign import __version__
 from curvealign.config.defaults import (
     BOOST_OVERRIDE_MHZ,
     DEFAULT_LOAD_PERCENT,
+    DEFAULT_SEARCH_MINIMUM_OFFSET,
     DEFAULT_VOLTAGE_TOLERANCE_V,
     MAX_CO_OFFSET,
-    MIN_CO_OFFSET,
     SAMPLE_INTERVAL_SECONDS,
 )
 from curvealign.domain.models import AlignmentSessionResult, CoreAlignmentResult
@@ -114,7 +114,7 @@ def session_to_dict(
         "configuration": configuration
         or {
             "boost_override_mhz": BOOST_OVERRIDE_MHZ,
-            "minimum_offset": MIN_CO_OFFSET,
+            "minimum_offset": DEFAULT_SEARCH_MINIMUM_OFFSET,
             "maximum_offset": MAX_CO_OFFSET,
             "target_sample_interval_ms": int(SAMPLE_INTERVAL_SECONDS * 1000),
             "voltage_tolerance_v": DEFAULT_VOLTAGE_TOLERANCE_V,

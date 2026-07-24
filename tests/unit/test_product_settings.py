@@ -18,6 +18,7 @@ def test_product_settings_round_trip_without_confirmation_phrase(tmp_path) -> No
         selected_hardware_id="/lpc/nct",
         selected_sensor_name="Vcore",
         core_ranking=[3, 1, 2, 4, 5, 0, 7, 6],
+        minimum_co_offset=-20,
         hardware_mode_enabled=True,
     )
     save_product_settings(path, settings)
@@ -31,3 +32,7 @@ def test_product_settings_round_trip_without_confirmation_phrase(tmp_path) -> No
 def test_product_settings_reject_invalid_ranking() -> None:
     with pytest.raises(ValueError):
         ProductSettings(core_ranking=[0, 1, 1])
+    with pytest.raises(ValueError):
+        ProductSettings(minimum_co_offset=0)
+    with pytest.raises(ValueError):
+        ProductSettings(minimum_co_offset=-51)

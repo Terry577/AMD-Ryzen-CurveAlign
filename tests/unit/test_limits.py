@@ -17,8 +17,11 @@ def test_invalid_offsets_are_rejected_not_clamped(offset: object) -> None:
 
 def test_candidate_sequence_is_linear_and_inclusive() -> None:
     values = list(candidate_offsets())
-    assert values == list(range(0, -51, -1))
-    assert len(values) == 51
+    assert values == list(range(0, -31, -1))
+    assert len(values) == 31
+    assert list(candidate_offsets(-7)) == [0, -1, -2, -3, -4, -5, -6, -7]
+    with pytest.raises(OffsetOutOfRangeError, match="negative"):
+        list(candidate_offsets(0))
 
 
 def test_offset_mapping_requires_valid_core_ids() -> None:

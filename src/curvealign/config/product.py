@@ -2,6 +2,11 @@
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from curvealign.config.defaults import (
+    DEFAULT_SEARCH_MINIMUM_OFFSET,
+    MIN_CO_OFFSET,
+)
+
 
 class ProductSettings(BaseModel):
     """User-editable desktop settings; hardware confirmation text is never stored."""
@@ -19,6 +24,11 @@ class ProductSettings(BaseModel):
     sample_window_seconds: float = Field(3.0, gt=0.0, le=120.0)
     voltage_tolerance_v: float = Field(0.003, gt=0.0, le=0.100)
     per_logical_load_percent: float = Field(5.0, gt=0.0, le=100.0)
+    minimum_co_offset: int = Field(
+        DEFAULT_SEARCH_MINIMUM_OFFSET,
+        ge=MIN_CO_OFFSET,
+        le=-1,
+    )
     hardware_mode_enabled: bool = False
 
     @field_validator("core_ranking")

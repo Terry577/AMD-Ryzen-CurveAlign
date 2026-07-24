@@ -11,7 +11,7 @@ def test_required_eight_core_mock_flow_and_reports(tmp_path) -> None:
     calculated = {item["physical_core_id"]: item["offset"] for item in report["results"]}
     assert calculated == EXPECTED_OFFSETS
     assert report["configuration"]["boost_override_mhz"] == 0
-    assert report["configuration"]["minimum_offset"] == -50
+    assert report["configuration"]["minimum_offset"] == -30
     assert report["session"]["status"] == "completed"
     assert all(item["measurements"] for item in report["results"])
 

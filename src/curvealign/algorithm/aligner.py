@@ -126,7 +126,10 @@ class AlignmentEngine:
             self._transition(SessionState.STARTING_WORKLOAD)
             self._workload.start(gold.logical_cpu_ids[0])
             self._emit("workload_started")
-            reference_layout = dict.fromkeys(topology.physical_core_ids, -50)
+            reference_layout = dict.fromkeys(
+                topology.physical_core_ids,
+                self._algorithm.minimum_offset,
+            )
             reference_layout[gold.physical_core_id] = 0
             self._write_and_verify(reference_layout)
             self._wait(self._algorithm.settle_time_seconds)
@@ -164,7 +167,10 @@ class AlignmentEngine:
                 )
                 self._transition(SessionState.STARTING_WORKLOAD)
                 self._workload.start(ranked_core.logical_cpu_ids[0])
-                baseline = dict.fromkeys(topology.physical_core_ids, -50)
+                baseline = dict.fromkeys(
+                    topology.physical_core_ids,
+                    self._algorithm.minimum_offset,
+                )
                 baseline[ranked_core.physical_core_id] = 0
                 self._write_and_verify(baseline)
                 self._transition(SessionState.TESTING_CORE)
@@ -257,7 +263,7 @@ class AlignmentEngine:
         selected: CandidateMeasurement | None = None
         status = MatchStatus.FAILED
 
-        for offset in candidate_offsets():
+        for offset in candidate_offsets(self._algorithm.minimum_offset):
             self._cancellation.raise_if_cancelled()
             self._emit(
                 "candidate_started",

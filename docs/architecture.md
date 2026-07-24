@@ -16,7 +16,8 @@ tools / future PySide6 UI
 ```
 
 The signed CO range is validated at the algorithm boundary and again by every backend.
-There is no clipping. `0` and `-50` are inclusive, and `-1` is the only search step.
+There is no clipping. The hard bounds are `0` and `-50`; the runtime search floor must be
+a user-selected negative integer inside those bounds, and `-1` is the only search step.
 Boost Clock Override is a constant `0` and has no write port in version 0.1.
 
 The current deliverable deliberately exposes only a read-only SMU adapter. Real write

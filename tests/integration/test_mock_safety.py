@@ -2,6 +2,7 @@ import pytest
 
 from curvealign.algorithm.aligner import AlignmentEngine
 from curvealign.application.cancellation import CancellationToken
+from curvealign.config.schema import AlgorithmSettings
 from curvealign.domain.enums import SessionState
 from curvealign.domain.errors import (
     BackendError,
@@ -40,7 +41,7 @@ def test_sensor_failure_still_restores_every_core_to_zero() -> None:
     assert engine.state_machine.state is SessionState.FAILED
 
 
-def test_limit_reached_never_writes_below_minus_fifty() -> None:
+def test_limit_reached_never_writes_below_user_floor() -> None:
     topology = CoreTopology({0: (0,), 1: (1,)})
     backend = MockCurveOptimizerBackend(topology)
     workload = MockWorkloadController(topology)
@@ -51,15 +52,16 @@ def test_limit_reached_never_writes_below_minus_fifty() -> None:
         workload=workload,
         ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
         cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        algorithm=AlgorithmSettings(minimum_offset=-12),
         settle=lambda _seconds: None,
     )
 
     session = engine.run("mock/core-voltage")
     result = session.results[1]
-    assert result.calculated_offset == -50
+    assert result.calculated_offset == -12
     assert result.status.value == "limit_reached"
     assert result.matched is False
-    assert all(offset >= -50 for write in backend.write_history for offset in write.values())
+    assert all(offset >= -12 for write in backend.write_history for offset in write.values())
     assert backend.get_offsets() == {0: 0, 1: 0}
 
 

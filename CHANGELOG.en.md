@@ -2,6 +2,17 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.1 - 2026-07-24
+
+Made the negative CO floor configurable from −1 to −50, defaulting to −30. The same floor is used for the baseline and candidate layouts.
+
+<details>
+<summary>Original English retrospective, which grouped these changes differently</summary>
+
+- Added pinned official `ryzen-smu-cli`, licenses, provenance, and read-only probes.
+
+</details>
+
 ## v0.1.0 - 2026-07-24
 
 - Released the Simplified Chinese PySide6 desktop UI and complete eight-core Dry Run.
