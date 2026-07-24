@@ -127,3 +127,6 @@ class AlignmentSessionResult:
     reference_voltage_v: float
     results: tuple[CoreAlignmentResult, ...]
     status: str
+    sensor_id: str
+    core_ranking: tuple[int, ...]
+    restored_to_zero: bool

@@ -26,19 +26,18 @@ class JsonLineFormatter(logging.Formatter):
 def configure_session_logging(log_directory: Path, session_id: str) -> logging.Logger:
     """Create per-session text and JSONL log files."""
     log_directory.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     logger = logging.getLogger(f"curvealign.session.{session_id}")
     logger.setLevel(logging.INFO)
     logger.propagate = False
     logger.handlers.clear()
 
     text_handler = logging.FileHandler(
-        log_directory / f"curvealign-{stamp}-{session_id}.log",
+        log_directory / f"session-{session_id}.log",
         encoding="utf-8",
     )
     text_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
     json_handler = logging.FileHandler(
-        log_directory / f"curvealign-{stamp}-{session_id}.jsonl",
+        log_directory / f"session-{session_id}.jsonl",
         encoding="utf-8",
     )
     json_handler.setFormatter(JsonLineFormatter())

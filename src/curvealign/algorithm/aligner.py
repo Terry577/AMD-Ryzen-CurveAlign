@@ -15,6 +15,7 @@ from curvealign.algorithm.matching import (
 )
 from curvealign.algorithm.sampling import calculate_voltage_statistics
 from curvealign.application.cancellation import CancellationToken
+from curvealign.application.controller import restore_all_cores_to_zero
 from curvealign.application.state_machine import SessionStateMachine
 from curvealign.config.schema import AlgorithmSettings, SamplingSettings
 from curvealign.domain.enums import MatchStatus, SessionState
@@ -54,6 +55,7 @@ class AlignmentEngine:
         sampling: SamplingSettings | None = None,
         cancellation: CancellationToken | None = None,
         settle: Callable[[float], None] | None = None,
+        event_callback: Callable[[str, dict[str, object]], None] | None = None,
     ) -> None:
         self._backend = backend
         self._voltage_provider = voltage_provider
@@ -63,8 +65,20 @@ class AlignmentEngine:
         self._algorithm = algorithm or AlgorithmSettings()
         self._sampling = sampling or SamplingSettings()
         self._cancellation = cancellation or CancellationToken()
-        self._settle = settle or time.sleep
+        self._settle_override = settle
+        self._event_callback = event_callback
         self.state_machine = SessionStateMachine()
+
+    def set_event_callback(
+        self,
+        callback: Callable[[str, dict[str, object]], None] | None,
+    ) -> None:
+        """Attach or replace the product event callback before a run."""
+        self._event_callback = callback
+
+    def request_cancel(self) -> None:
+        """Request cooperative cancellation."""
+        self._cancellation.cancel()
 
     def run(self, sensor_id: str) -> AlignmentSessionResult:
         """Execute one complete session and restore every core to zero before returning."""
@@ -74,37 +88,49 @@ class AlignmentEngine:
         failed = False
         cancelled = False
         provider_initialized = False
+        caught_error: Exception | None = None
+        ranking: list[RankedCore] = []
+        reference_v = math.nan
+        restored_to_zero = False
 
-        self.state_machine.transition(SessionState.PREFLIGHT)
+        self._transition(SessionState.PREFLIGHT)
         try:
             topology = self._backend.get_enabled_core_mapping()
-            self.state_machine.transition(SessionState.SAVING_INITIAL_STATE)
+            self._transition(SessionState.SAVING_INITIAL_STATE)
             initial_offsets = validate_offsets(self._backend.get_offsets())
             if set(initial_offsets) != set(topology.physical_core_ids):
                 raise BackendError("backend did not return every physical core offset")
 
-            self.state_machine.transition(SessionState.RESETTING_TO_ZERO)
+            self._transition(SessionState.RESETTING_TO_ZERO)
             self._write_and_verify(dict.fromkeys(topology.physical_core_ids, 0))
 
-            self.state_machine.transition(SessionState.STARTING_SENSOR)
+            self._transition(SessionState.STARTING_SENSOR)
             self._voltage_provider.initialize()
             provider_initialized = True
             self._voltage_provider.select_sensor(sensor_id)
-            self.state_machine.transition(SessionState.CALIBRATING_SENSOR)
+            self._transition(SessionState.CALIBRATING_SENSOR)
 
             ranking = self._validate_ranking(
                 self._ranking_provider.get_ranked_physical_cores(),
                 topology.physical_core_ids,
             )
-            self.state_machine.transition(SessionState.RANKING_CORES)
+            self._transition(SessionState.RANKING_CORES)
 
             gold = ranking[0]
-            self.state_machine.transition(SessionState.STARTING_WORKLOAD)
+            self._emit(
+                "core_started",
+                core_id=gold.physical_core_id,
+                rank=gold.rank,
+                total_cores=len(ranking),
+            )
+            self._transition(SessionState.STARTING_WORKLOAD)
             self._workload.start(gold.logical_cpu_ids[0])
+            self._emit("workload_started")
             reference_layout = dict.fromkeys(topology.physical_core_ids, -50)
             reference_layout[gold.physical_core_id] = 0
             self._write_and_verify(reference_layout)
-            self.state_machine.transition(SessionState.MEASURING_REFERENCE)
+            self._wait(self._algorithm.settle_time_seconds)
+            self._transition(SessionState.MEASURING_REFERENCE)
             reference_measurement = self._measure_candidate(gold.physical_core_id, 0, 0.0)
             reference_v = reference_measurement.representative_voltage_v
             reference_measurement = CandidateMeasurement(
@@ -117,65 +143,108 @@ class AlignmentEngine:
                 captured_at_utc=reference_measurement.captured_at_utc,
                 samples=reference_measurement.samples,
             )
-            self.state_machine.transition(SessionState.SAVING_RESULT)
+            self._transition(SessionState.SAVING_RESULT)
             results.append(self._gold_result(gold, reference_measurement))
+            self._emit(
+                "core_completed",
+                core_id=gold.physical_core_id,
+                result_offset=0,
+                status=MatchStatus.MATCHED.value,
+                completed_cores=1,
+                total_cores=len(ranking),
+            )
 
-            for ranked_core in ranking[1:]:
+            for completed_index, ranked_core in enumerate(ranking[1:], start=2):
                 self._cancellation.raise_if_cancelled()
-                self.state_machine.transition(SessionState.STARTING_WORKLOAD)
+                self._emit(
+                    "core_started",
+                    core_id=ranked_core.physical_core_id,
+                    rank=ranked_core.rank,
+                    total_cores=len(ranking),
+                )
+                self._transition(SessionState.STARTING_WORKLOAD)
                 self._workload.start(ranked_core.logical_cpu_ids[0])
                 baseline = dict.fromkeys(topology.physical_core_ids, -50)
                 baseline[ranked_core.physical_core_id] = 0
                 self._write_and_verify(baseline)
-                self.state_machine.transition(SessionState.TESTING_CORE)
-                results.append(self._align_core(ranked_core, baseline, reference_v))
-                self.state_machine.transition(SessionState.SAVING_RESULT)
+                self._transition(SessionState.TESTING_CORE)
+                result = self._align_core(ranked_core, baseline, reference_v)
+                results.append(result)
+                self._transition(SessionState.SAVING_RESULT)
+                self._emit(
+                    "core_completed",
+                    core_id=ranked_core.physical_core_id,
+                    result_offset=result.calculated_offset,
+                    status=result.status.value,
+                    completed_cores=completed_index,
+                    total_cores=len(ranking),
+                )
 
         except CancellationRequested:
             cancelled = True
-            raise
-        except Exception:
+        except Exception as exc:
             failed = True
-            raise
+            caught_error = exc
         finally:
-            self._workload.stop()
+            cleanup_error: Exception | None = None
+            try:
+                self._workload.stop()
+            except Exception as exc:
+                cleanup_error = exc
             if self.state_machine.state not in {
                 SessionState.RESTORING_ZERO,
                 SessionState.COMPLETED,
                 SessionState.CANCELLED,
                 SessionState.FAILED,
             }:
-                self.state_machine.transition(SessionState.RESTORING_ZERO)
+                self._transition(SessionState.RESTORING_ZERO)
+            self._emit("restore_started")
             restore_error: Exception | None = None
             try:
-                topology = self._backend.get_enabled_core_mapping()
-                self._write_and_verify(dict.fromkeys(topology.physical_core_ids, 0))
+                restore = restore_all_cores_to_zero(self._backend)
+                restored_to_zero = restore.success
+                if not restore.success:
+                    raise BackendError(restore.error or "unknown restoration failure")
             except Exception as exc:
                 restore_error = exc
                 failed = True
-            if provider_initialized:
-                self._voltage_provider.close()
+            try:
+                if provider_initialized:
+                    self._voltage_provider.close()
+            except Exception as exc:
+                cleanup_error = cleanup_error or exc
+                failed = True
+            self._emit("restore_completed", success=restored_to_zero)
             if restore_error is not None:
-                self.state_machine.transition(SessionState.FAILED)
+                self._transition(SessionState.FAILED)
                 raise BackendError("failed to restore every core to CO=0") from restore_error
+            if cleanup_error is not None and caught_error is None:
+                caught_error = cleanup_error
+                failed = True
             if cancelled:
-                self.state_machine.transition(SessionState.CANCELLED)
+                self._transition(SessionState.CANCELLED)
             elif failed:
-                self.state_machine.transition(SessionState.FAILED)
+                self._transition(SessionState.FAILED)
 
-        self.state_machine.transition(SessionState.EXPORTING)
+        if caught_error is not None:
+            raise caught_error
         completed = datetime.now(UTC)
-        self.state_machine.transition(SessionState.COMPLETED)
-        status = "cancelled" if cancelled else "failed" if failed else "completed"
+        if not cancelled:
+            self._transition(SessionState.EXPORTING)
+            self._transition(SessionState.COMPLETED)
+        status = "cancelled" if cancelled else "completed"
         return AlignmentSessionResult(
             session_id=session_id,
             cpu=self._cpu_info,
             started_at_utc=started,
             completed_at_utc=completed,
-            reference_core_id=ranking[0].physical_core_id,
+            reference_core_id=(ranking[0].physical_core_id if ranking else -1),
             reference_voltage_v=reference_v,
             results=tuple(results),
             status=status,
+            sensor_id=sensor_id,
+            core_ranking=tuple(core.physical_core_id for core in ranking),
+            restored_to_zero=restored_to_zero,
         )
 
     def _align_core(
@@ -190,20 +259,26 @@ class AlignmentEngine:
 
         for offset in candidate_offsets():
             self._cancellation.raise_if_cancelled()
-            self.state_machine.transition(SessionState.APPLYING_CANDIDATE)
+            self._emit(
+                "candidate_started",
+                core_id=ranked_core.physical_core_id,
+                offset=offset,
+                reference_voltage_v=reference_v,
+            )
+            self._transition(SessionState.APPLYING_CANDIDATE)
             candidate_layout = dict(baseline)
             candidate_layout[ranked_core.physical_core_id] = offset
             self._write_and_verify(candidate_layout)
-            self.state_machine.transition(SessionState.SETTLING)
-            self._settle(self._algorithm.settle_time_seconds)
-            self.state_machine.transition(SessionState.SAMPLING)
+            self._transition(SessionState.SETTLING)
+            self._wait(self._algorithm.settle_time_seconds)
+            self._transition(SessionState.SAMPLING)
             measurement = self._measure_candidate(
                 ranked_core.physical_core_id,
                 offset,
                 reference_v,
             )
             measurements.append(measurement)
-            self.state_machine.transition(SessionState.EVALUATING)
+            self._transition(SessionState.EVALUATING)
 
             if is_voltage_match(
                 measurement.representative_voltage_v,
@@ -263,7 +338,22 @@ class AlignmentEngine:
         statistics = None
         samples: tuple[VoltageSample, ...] = ()
         for attempt in range(self._algorithm.measurement_retry_count + 1):
-            samples = tuple(self._voltage_provider.read_voltage() for _ in range(sample_count))
+            collected: list[VoltageSample] = []
+            for sample_index in range(sample_count):
+                self._cancellation.raise_if_cancelled()
+                self._require_workload()
+                sample = self._voltage_provider.read_voltage()
+                collected.append(sample)
+                self._emit(
+                    "voltage_updated",
+                    core_id=physical_core_id,
+                    offset=offset,
+                    voltage_v=sample.voltage_v,
+                    reference_voltage_v=reference_v,
+                    sample_count=sample_index + 1,
+                    required_samples=sample_count,
+                )
+            samples = tuple(collected)
             try:
                 statistics = calculate_voltage_statistics(
                     samples,
@@ -274,7 +364,7 @@ class AlignmentEngine:
             except MeasurementUnstableError:
                 if attempt >= self._algorithm.measurement_retry_count:
                     raise
-                self._settle(self._algorithm.settle_time_seconds)
+                self._wait(self._algorithm.settle_time_seconds)
         if statistics is None:
             raise RuntimeError("measurement retry loop ended without statistics")
         representative = statistics.median_v
@@ -290,6 +380,7 @@ class AlignmentEngine:
         )
 
     def _write_and_verify(self, expected: dict[int, int]) -> None:
+        self._cancellation.raise_if_cancelled()
         validated = validate_offsets(expected)
         last_error: Exception | None = None
         for _attempt in range(2):
@@ -300,6 +391,32 @@ class AlignmentEngine:
             except BackendError as exc:
                 last_error = exc
         raise BackendError("CO write/read-back verification failed after one retry") from last_error
+
+    def _wait(self, seconds: float) -> None:
+        self._cancellation.raise_if_cancelled()
+        self._require_workload()
+        if self._settle_override is not None:
+            self._settle_override(seconds)
+            self._cancellation.raise_if_cancelled()
+            self._require_workload()
+            return
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            self._cancellation.raise_if_cancelled()
+            self._require_workload()
+            time.sleep(min(0.100, deadline - time.monotonic()))
+
+    def _require_workload(self) -> None:
+        if not self._workload.is_running():
+            raise BackendError("one or more light-workload workers exited")
+
+    def _transition(self, target: SessionState) -> None:
+        self.state_machine.transition(target)
+        self._emit("state_changed", state=target.value)
+
+    def _emit(self, event: str, **payload: object) -> None:
+        if self._event_callback is not None:
+            self._event_callback(event, payload)
 
     @staticmethod
     def _validate_ranking(

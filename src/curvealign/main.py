@@ -1,13 +1,16 @@
-"""CurveAlign development-round entry point."""
+"""CurveAlign v0.1 desktop entry point."""
 
-from curvealign import __version__
+import multiprocessing
+
+from curvealign.ui.main_window import create_application
 
 
 def main() -> int:
-    """Print the current project status without starting an incomplete GUI."""
-    print(f"CurveAlign {__version__}")
-    print("Phase 0 scaffold: use curvealign.tools.mock_run or curvealign.tools.smu_probe.")
-    return 0
+    """Launch the PySide6 desktop application."""
+    multiprocessing.freeze_support()
+    app, window = create_application()
+    window.show()
+    return app.exec()
 
 
 if __name__ == "__main__":

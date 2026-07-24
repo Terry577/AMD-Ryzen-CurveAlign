@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,11 @@ def _core_type(result: CoreAlignmentResult) -> str:
     return "normal"
 
 
-def session_to_dict(session: AlignmentSessionResult) -> dict[str, Any]:
+def session_to_dict(
+    session: AlignmentSessionResult,
+    *,
+    configuration: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Convert a session into the versioned public JSON schema."""
     results: list[dict[str, Any]] = []
     for result in session.results:
@@ -79,7 +84,12 @@ def session_to_dict(session: AlignmentSessionResult) -> dict[str, Any]:
         )
 
     reference_result = next(
-        result for result in session.results if result.physical_core_id == session.reference_core_id
+        (
+            result
+            for result in session.results
+            if result.physical_core_id == session.reference_core_id
+        ),
+        None,
     )
     return {
         "schema_version": 1,
@@ -96,8 +106,13 @@ def session_to_dict(session: AlignmentSessionResult) -> dict[str, Any]:
             "started_at": session.started_at_utc.isoformat(),
             "completed_at": session.completed_at_utc.isoformat(),
             "status": session.status,
+            "user_stopped": session.status == "cancelled",
+            "restored_all_cores_to_zero": session.restored_to_zero,
+            "sensor_id": session.sensor_id,
+            "core_ranking": list(session.core_ranking),
         },
-        "configuration": {
+        "configuration": configuration
+        or {
             "boost_override_mhz": BOOST_OVERRIDE_MHZ,
             "minimum_offset": MIN_CO_OFFSET,
             "maximum_offset": MAX_CO_OFFSET,
@@ -107,9 +122,11 @@ def session_to_dict(session: AlignmentSessionResult) -> dict[str, Any]:
         },
         "reference": {
             "physical_core_id": session.reference_core_id,
-            "quality_rank": reference_result.quality_rank,
+            "quality_rank": reference_result.quality_rank if reference_result else None,
             "offset": 0,
-            "voltage_v": session.reference_voltage_v,
+            "voltage_v": (
+                session.reference_voltage_v if math.isfinite(session.reference_voltage_v) else None
+            ),
         },
         "results": results,
         "disclaimer": (
@@ -123,18 +140,27 @@ def session_to_dict(session: AlignmentSessionResult) -> dict[str, Any]:
 def write_report_bundle(
     session: AlignmentSessionResult,
     output_directory: Path,
+    *,
+    configuration: dict[str, Any] | None = None,
 ) -> dict[str, Path]:
     """Write the versioned JSON, result CSV, candidate CSV, and raw sample CSV."""
     output_directory.mkdir(parents=True, exist_ok=True)
     paths = {
-        "json": output_directory / "curvealign-report.json",
-        "results_csv": output_directory / "curvealign-results.csv",
-        "candidates_csv": output_directory / "curvealign-candidates.csv",
-        "samples_csv": output_directory / "curvealign-samples.csv",
+        "json": output_directory / "result.json",
+        "results_csv": output_directory / "results.csv",
+        "candidates_csv": output_directory / "candidates.csv",
+        "samples_csv": output_directory / "samples.csv",
     }
     paths["json"].write_text(
-        json.dumps(session_to_dict(session), indent=2, ensure_ascii=False) + "\n",
+        json.dumps(
+            session_to_dict(session, configuration=configuration),
+            indent=2,
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        + "\n",
         encoding="utf-8",
+        newline="\n",
     )
 
     with paths["results_csv"].open("w", newline="", encoding="utf-8") as handle:
