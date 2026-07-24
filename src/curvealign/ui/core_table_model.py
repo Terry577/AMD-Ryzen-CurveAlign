@@ -80,16 +80,7 @@ class CoreTableModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return row[key]
         if role == Qt.ItemDataRole.ForegroundRole:
-            status = str(row["status"])
-            if status in {"已匹配", "最接近", "已完成"}:
-                return QColor("#55d187")
-            if status in {"测试中", "基线完成", "恢复中"}:
-                return QColor("#65a9ff")
-            if status in {"达到下限", "已停止"}:
-                return QColor("#f0ad4e")
-            if status == "失败":
-                return QColor("#ff6b6b")
-            return QColor("#9ba7b4")
+            return QColor("#111111")
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return int(Qt.AlignmentFlag.AlignCenter)
         return None

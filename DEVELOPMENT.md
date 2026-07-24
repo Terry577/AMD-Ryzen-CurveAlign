@@ -19,3 +19,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-24 | `arca/v0.1.2` | Select voltage reference from measured core baselines |
 | 2026-07-24 | `arca/v0.1.3` | Add external workload mode |
 | 2026-07-24 | `arca/v0.1.4` | Refresh reference for every CO candidate |
+| 2026-07-24 | `arca/v0.1.5` | Speed up alignment and simplify the UI |

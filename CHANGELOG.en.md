@@ -2,6 +2,18 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.5 - 2026-07-24
+
+Measured the reference once per target core to shorten the search. Simplified the interface to black text on a white background.
+
+<details>
+<summary>Original English retrospective, which grouped these changes differently</summary>
+
+- Added dynamic reference-core replacement when measured voltage shows that the nominal
+  silver core is stronger than the nominal gold core.
+
+</details>
+
 ## v0.1.4 - 2026-07-24
 
 Refreshed the reference and full layout for each candidate, discarded stale samples and stopped on implausible starting voltages. The reference strategy later changed in v0.1.7.

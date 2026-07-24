@@ -204,7 +204,7 @@ def test_paired_reference_refresh_tracks_run_wide_voltage_drift() -> None:
     refreshed = [
         float(payload["voltage_v"]) for event, payload in events if event == "reference_refreshed"
     ]
-    assert len(refreshed) == sum(len(result.measurements) for result in session.results[1:])
+    assert len(refreshed) == len(session.results) - 1
     assert max(refreshed) < session.reference_voltage_v - 0.090
     verified_layouts = [
         payload["offsets"] for event, payload in events if event == "layout_verified"

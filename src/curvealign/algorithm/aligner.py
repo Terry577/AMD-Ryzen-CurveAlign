@@ -295,33 +295,34 @@ class AlignmentEngine:
         reference_layout = dict(candidate_baseline)
         reference_layout[reference_core.physical_core_id] = 0
 
+        self._cancellation.raise_if_cancelled()
+        self._transition(SessionState.MEASURING_REFERENCE)
+        self._workload.start(reference_core.logical_cpu_ids[0])
+        self._emit(
+            "reference_refresh_started",
+            reference_core_id=reference_core.physical_core_id,
+            target_core_id=ranked_core.physical_core_id,
+            offset=0,
+        )
+        self._write_and_verify(reference_layout)
+        self._wait(self._algorithm.settle_time_seconds)
+        refreshed_reference = self._measure_candidate(
+            reference_core.physical_core_id,
+            0,
+            initial_reference_v,
+        )
+        reference_v = refreshed_reference.representative_voltage_v
+        self._emit(
+            "reference_refreshed",
+            reference_core_id=reference_core.physical_core_id,
+            target_core_id=ranked_core.physical_core_id,
+            offset=0,
+            voltage_v=reference_v,
+        )
+
+        self._workload.start(ranked_core.logical_cpu_ids[0])
         for offset in candidate_offsets(self._algorithm.minimum_offset):
             self._cancellation.raise_if_cancelled()
-            self._transition(SessionState.MEASURING_REFERENCE)
-            self._workload.start(reference_core.logical_cpu_ids[0])
-            self._emit(
-                "reference_refresh_started",
-                reference_core_id=reference_core.physical_core_id,
-                target_core_id=ranked_core.physical_core_id,
-                offset=offset,
-            )
-            self._write_and_verify(reference_layout)
-            self._wait(self._algorithm.settle_time_seconds)
-            refreshed_reference = self._measure_candidate(
-                reference_core.physical_core_id,
-                0,
-                initial_reference_v,
-            )
-            reference_v = refreshed_reference.representative_voltage_v
-            self._emit(
-                "reference_refreshed",
-                reference_core_id=reference_core.physical_core_id,
-                target_core_id=ranked_core.physical_core_id,
-                offset=offset,
-                voltage_v=reference_v,
-            )
-
-            self._workload.start(ranked_core.logical_cpu_ids[0])
             self._emit(
                 "candidate_started",
                 core_id=ranked_core.physical_core_id,
