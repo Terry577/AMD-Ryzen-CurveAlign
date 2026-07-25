@@ -337,7 +337,7 @@ class AlignmentEngine:
         physical_core_ids: tuple[int, ...],
         reference_core: RankedCore,
     ) -> list[VoltageProfileResult]:
-        """Measure the applied default layout, then build user-approved 50 mV profiles."""
+        """Measure default CO, choose a 50 mV first target, then use 20 mV steps."""
         default_offsets = {
             result.physical_core_id: result.calculated_offset for result in alignment_results
         }
@@ -440,14 +440,28 @@ class AlignmentEngine:
             offsets=dict(sorted(floor_layout.items())),
         )
         self._write_and_verify(floor_layout)
+        inherited_start_offset: int | None = None
         for completed, ranked_core in enumerate(ranking, start=1):
             self._cancellation.raise_if_cancelled()
             previous = previous_by_core[ranked_core.physical_core_id]
+            own_start_offset = max(
+                self._algorithm.minimum_offset,
+                previous.offset - 1,
+            )
+            if inherited_start_offset is None:
+                using_inherited_start = False
+                search_start_offset = own_start_offset
+            else:
+                using_inherited_start = True
+                search_start_offset = inherited_start_offset
             result = self._search_target_profile_core(
                 ranked_core,
                 physical_core_ids,
                 previous,
                 target_voltage_v,
+                start_offset=search_start_offset,
+                fallback_offset=previous.offset,
+                inherited_start=using_inherited_start,
                 previous_voltage_v=(
                     starting_voltages[ranked_core.physical_core_id]
                     if starting_voltages is not None
@@ -455,6 +469,7 @@ class AlignmentEngine:
                 ),
             )
             results.append(result)
+            inherited_start_offset = result.offset
             self._emit(
                 "voltage_profile_core_completed",
                 target_voltage_v=target_voltage_v,
@@ -479,6 +494,9 @@ class AlignmentEngine:
         previous: VoltageProfileCoreResult,
         target_voltage_v: float,
         *,
+        start_offset: int,
+        fallback_offset: int,
+        inherited_start: bool,
         previous_voltage_v: float | None,
     ) -> VoltageProfileCoreResult:
         """Lower one core from its previous profile until the new target is reached."""
@@ -507,10 +525,12 @@ class AlignmentEngine:
         last_applied_offset = previous.offset
         self._workload.start(ranked_core.logical_cpu_ids[0])
 
-        for offset in candidate_offsets(
-            minimum,
-            start_offset=previous.offset - 1,
-        ):
+        offsets = list(candidate_offsets(minimum, start_offset=start_offset))
+        offset_index = 0
+        inherited_shortcut_active = inherited_start and start_offset != fallback_offset
+        while offset_index < len(offsets):
+            offset = offsets[offset_index]
+            offset_index += 1
             self._cancellation.raise_if_cancelled()
             self._emit(
                 "profile_candidate_started",
@@ -534,6 +554,32 @@ class AlignmentEngine:
             measurements.append(measurement)
             voltage = measurement.representative_voltage_v
 
+            if (
+                inherited_shortcut_active
+                and len(measurements) == 1
+                and voltage < target_voltage_v - self._algorithm.voltage_tolerance_v
+            ):
+                self._emit(
+                    "profile_inherited_start_rejected",
+                    core_id=ranked_core.physical_core_id,
+                    inherited_offset=start_offset,
+                    fallback_offset=fallback_offset,
+                    measured_voltage_v=voltage,
+                    target_voltage_v=target_voltage_v,
+                )
+                offsets = list(
+                    candidate_offsets(
+                        minimum,
+                        start_offset=fallback_offset,
+                    )
+                )
+                offset_index = 0
+                inherited_shortcut_active = False
+                previous_offset = previous.offset
+                previous_voltage = previous_voltage_v
+                selected_offset = previous.offset
+                selected_voltage = previous_voltage_v
+                continue
             if is_voltage_match(
                 voltage,
                 target_voltage_v,

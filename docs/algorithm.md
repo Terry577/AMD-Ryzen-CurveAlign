@@ -71,17 +71,22 @@ to `1.20V`, `1.2800V` maps to `1.25V`, `1.1700V` maps to `1.15V`, and an exact
 `1.2000V` maps to `1.15V`.
 
 For each target, cores are processed in current quality-rank order. A core starts at one
-CO step below its result in the preceding profile. The target voltage is installed as
-the reference for every core. During each candidate, the current core receives that
-candidate and every other core—including cores already completed in this target
-profile—stays at the user-selected CO floor. Every candidate is therefore the same
-staggered, complete, verified layout used by normal alignment. Search stops at a
+CO step below its result in the preceding profile. Each later ranked core instead starts
+at the preceding rank's result in the current target profile. If that inherited
+candidate is already below the target beyond tolerance, CurveAlign rejects the shortcut
+and restarts at the current core's own preceding-profile CO. The target voltage is
+installed as the reference for every core. During each candidate, the current core
+receives that candidate and every other core—including cores already completed in this
+target profile—stays at the user-selected CO floor. Every candidate is therefore the
+same staggered, complete, verified layout used by normal alignment. Search stops at a
 tolerance match, voltage crossing, or the user-selected CO floor and chooses the nearest
 adjacent result on crossing.
 
 After the complete target profile is recorded, the UI asks whether to continue another
-50 mV lower, with **No** as the default. The first target is automatic once the option
-has been confirmed at session start; every later target requires a new confirmation.
+20 mV lower, with **No** as the default. The first target still uses the strictly lower
+50 mV grid, so `1.2302V → 1.20V`; later targets use `1.20V → 1.18V → 1.16V`.
+The first target is automatic once the option has been confirmed at session start; every
+later target requires a new confirmation.
 
 Every handled exit stops the workload and attempts to write and verify zero on every
 core. Every successfully verified complete CO layout is written to the session log.

@@ -25,3 +25,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-24 | `arca/v0.1.8` | Add measured ranking and normalize final results |
 | 2026-07-25 | `arca/v0.1.9` | Add target voltage CO profiles |
 | 2026-07-25 | `arca/v0.1.10` | Fix target voltage test layouts |
+| 2026-07-25 | `arca/v0.1.11` | Accelerate target voltage profiles |

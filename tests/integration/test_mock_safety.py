@@ -272,7 +272,7 @@ def test_voltage_limit_test_remeasures_default_layout_and_builds_first_target(
         for result in target_profile.results
         for measurement in result.measurements
     )
-    assert decisions == [(1.20, 1.15)]
+    assert decisions == [(1.20, 1.18)]
 
     verified_layouts = [
         payload["offsets"] for event, payload in events if event == "layout_verified"
@@ -314,6 +314,67 @@ def test_voltage_limit_test_remeasures_default_layout_and_builds_first_target(
         "false",
         "false",
     ]
+
+
+def test_target_profile_inherits_previous_rank_and_falls_back_on_overshoot() -> None:
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: -10, 1: 0})
+    events: list[tuple[str, dict[str, object]]] = []
+    engine = AlignmentEngine(
+        backend=backend,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        algorithm=AlgorithmSettings(
+            minimum_offset=-25,
+            settle_time_seconds=0,
+            sample_window_seconds=0.1,
+            minimum_valid_samples=2,
+            enable_voltage_limit_test=True,
+        ),
+        settle=lambda _seconds: None,
+        event_callback=lambda event, payload: events.append((event, payload)),
+        target_decision_callback=lambda _completed, _following: False,
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert [result.calculated_offset for result in session.results] == [-10, 0]
+    target_profile = session.voltage_profiles[1]
+    assert target_profile.target_voltage_v == 1.20
+    assert [result.offset for result in target_profile.results] == [-16, -6]
+    assert [measurement.offset for measurement in target_profile.results[0].measurements] == [
+        -11,
+        -12,
+        -13,
+        -14,
+        -15,
+        -16,
+    ]
+    assert [measurement.offset for measurement in target_profile.results[1].measurements] == [
+        -16,
+        0,
+        -1,
+        -2,
+        -3,
+        -4,
+        -5,
+        -6,
+    ]
+    rejected = [payload for event, payload in events if event == "profile_inherited_start_rejected"]
+    assert rejected == [
+        {
+            "core_id": 1,
+            "inherited_offset": -16,
+            "fallback_offset": 0,
+            "measured_voltage_v": pytest.approx(1.161, abs=0.0001),
+            "target_voltage_v": 1.20,
+        }
+    ]
+    assert backend.get_offsets() == {0: 0, 1: 0}
 
 
 def test_measured_ranking_reorders_cores_and_inherits_previous_result_offset() -> None:

@@ -38,10 +38,12 @@ class CoreTableModel(QAbstractTableModel):
         super().__init__()
         self._rows: list[dict[str, Any]] = []
         self._profile_columns: list[tuple[str, str]] = []
+        self._show_result_co = True
 
     def initialize_ranking(self, ranking: list[int]) -> None:
         self.beginResetModel()
         self._profile_columns = []
+        self._show_result_co = True
         self._rows = [
             {
                 "rank": rank,
@@ -199,10 +201,20 @@ class CoreTableModel(QAbstractTableModel):
             if profile.is_default_profile
             else f"{profile.target_voltage_v:.2f}V"
         )
-        insert_at = len(self.COLUMNS) - 1 + len(self._profile_columns)
+        by_core = {result.physical_core_id: result for result in profile.results}
+        if profile.is_default_profile and self._show_result_co:
+            self.beginResetModel()
+            self._show_result_co = False
+            self._profile_columns.append((key, label))
+            for row in self._rows:
+                result = by_core.get(int(row["core"]))
+                row["profiles"][key] = result.offset if result is not None else "—"
+            self.endResetModel()
+            return
+
+        insert_at = self.columnCount() - 1
         self.beginInsertColumns(_INVALID_INDEX, insert_at, insert_at)
         self._profile_columns.append((key, label))
-        by_core = {result.physical_core_id: result for result in profile.results}
         for row in self._rows:
             result = by_core.get(int(row["core"]))
             row["profiles"][key] = result.offset if result is not None else "—"
@@ -259,4 +271,9 @@ class CoreTableModel(QAbstractTableModel):
         )
 
     def _columns(self) -> tuple[tuple[str, str], ...]:
-        return self.COLUMNS[:-1] + tuple(self._profile_columns) + self.COLUMNS[-1:]
+        base_columns = tuple(
+            column
+            for column in self.COLUMNS[:-1]
+            if self._show_result_co or column[0] != "result_co"
+        )
+        return base_columns + tuple(self._profile_columns) + self.COLUMNS[-1:]

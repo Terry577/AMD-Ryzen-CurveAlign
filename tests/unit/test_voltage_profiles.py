@@ -9,21 +9,23 @@ from curvealign.algorithm.voltage_profiles import (
 @pytest.mark.parametrize(
     ("measured", "expected"),
     (
+        (1.2302, 1.20),
         (1.2216, 1.20),
         (1.2800, 1.25),
         (1.1700, 1.15),
         (1.2000, 1.15),
     ),
 )
-def test_next_lower_target_uses_strict_50_mv_grid(
+def test_first_target_uses_strict_50_mv_grid(
     measured: float,
     expected: float,
 ) -> None:
     assert next_lower_target_voltage(measured) == expected
 
 
-def test_following_target_is_50_mv_lower() -> None:
-    assert following_target_voltage(1.20) == 1.15
+def test_following_target_is_20_mv_lower() -> None:
+    assert following_target_voltage(1.20) == 1.18
+    assert following_target_voltage(1.18) == 1.16
 
 
 @pytest.mark.parametrize("voltage", (0.0, -1.0))

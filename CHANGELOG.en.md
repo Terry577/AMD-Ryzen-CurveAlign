@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.11 - 2026-07-25
+
+- Removed the duplicate Result CO column after generating the default-voltage profile.
+- Accelerated target profiles by inheriting the previous quality-ranked core's CO.
+- Used a 50 mV grid for the first target and 20 mV steps afterwards.
+
 ## v0.1.10 - 2026-07-25
 
 - Applied one target reference voltage to every core in each target profile.
