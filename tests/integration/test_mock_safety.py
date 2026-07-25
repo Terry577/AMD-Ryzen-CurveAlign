@@ -267,14 +267,35 @@ def test_voltage_limit_test_remeasures_default_layout_and_builds_first_target(
     assert not target_profile.is_default_profile
     assert target_profile.target_voltage_v == 1.20
     assert [result.offset for result in target_profile.results] == [-6, -11]
+    assert all(
+        measurement.reference_voltage_v == 1.20
+        for result in target_profile.results
+        for measurement in result.measurements
+    )
     assert decisions == [(1.20, 1.15)]
 
     verified_layouts = [
         payload["offsets"] for event, payload in events if event == "layout_verified"
     ]
     assert {0: 0, 1: -5} in verified_layouts
-    assert {0: -1, 1: -5} in verified_layouts
-    assert {0: -6, 1: -6} in verified_layouts
+    assert {0: -1, 1: -25} in verified_layouts
+    assert {0: -25, 1: -6} in verified_layouts
+    target_started_at = next(
+        index
+        for index, (event, _payload) in enumerate(events)
+        if event == "voltage_profile_started"
+    )
+    target_completed_at = next(
+        index
+        for index, (event, _payload) in enumerate(events[target_started_at:], target_started_at)
+        if event == "voltage_profile_completed"
+    )
+    target_layouts = [
+        payload["offsets"]
+        for event, payload in events[target_started_at:target_completed_at]
+        if event == "layout_verified"
+    ]
+    assert all(sum(offset != -25 for offset in layout.values()) <= 1 for layout in target_layouts)
     assert all(offset >= -25 for write in backend.write_history for offset in write.values())
     assert backend.get_offsets() == {0: 0, 1: 0}
 

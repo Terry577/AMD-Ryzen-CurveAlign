@@ -384,6 +384,9 @@ class AlignmentEngine:
 
         target_voltage_v = next_lower_target_voltage(default_voltage_v)
         previous_profile = default_profile
+        starting_voltages: dict[int, float] | None = {
+            result.physical_core_id: result.measured_voltage_v for result in alignment_results
+        }
         while True:
             self._cancellation.raise_if_cancelled()
             profile = self._measure_target_profile(
@@ -391,7 +394,9 @@ class AlignmentEngine:
                 physical_core_ids,
                 previous_profile,
                 target_voltage_v,
+                starting_voltages=starting_voltages,
             )
+            starting_voltages = None
             profiles.append(profile)
             self._emit("voltage_profile_completed", profile=profile)
             if all(result.offset == self._algorithm.minimum_offset for result in profile.results):
@@ -419,27 +424,36 @@ class AlignmentEngine:
         physical_core_ids: tuple[int, ...],
         previous_profile: VoltageProfileResult,
         target_voltage_v: float,
+        *,
+        starting_voltages: dict[int, float] | None = None,
     ) -> VoltageProfileResult:
-        """Search one complete target profile while retaining confirmed peer offsets."""
+        """Search one target while holding every non-tested core at the user floor."""
         previous_by_core = {result.physical_core_id: result for result in previous_profile.results}
-        profile_offsets = {core_id: result.offset for core_id, result in previous_by_core.items()}
+        floor_layout = dict.fromkeys(
+            physical_core_ids,
+            self._algorithm.minimum_offset,
+        )
         results: list[VoltageProfileCoreResult] = []
         self._emit(
             "voltage_profile_started",
             target_voltage_v=target_voltage_v,
-            offsets=dict(sorted(profile_offsets.items())),
+            offsets=dict(sorted(floor_layout.items())),
         )
+        self._write_and_verify(floor_layout)
         for completed, ranked_core in enumerate(ranking, start=1):
             self._cancellation.raise_if_cancelled()
             previous = previous_by_core[ranked_core.physical_core_id]
             result = self._search_target_profile_core(
                 ranked_core,
                 physical_core_ids,
-                profile_offsets,
                 previous,
                 target_voltage_v,
+                previous_voltage_v=(
+                    starting_voltages[ranked_core.physical_core_id]
+                    if starting_voltages is not None
+                    else previous.measured_voltage_v
+                ),
             )
-            profile_offsets[result.physical_core_id] = result.offset
             results.append(result)
             self._emit(
                 "voltage_profile_core_completed",
@@ -462,9 +476,10 @@ class AlignmentEngine:
         self,
         ranked_core: RankedCore,
         physical_core_ids: tuple[int, ...],
-        profile_offsets: dict[int, int],
         previous: VoltageProfileCoreResult,
         target_voltage_v: float,
+        *,
+        previous_voltage_v: float | None,
     ) -> VoltageProfileCoreResult:
         """Lower one core from its previous profile until the new target is reached."""
         minimum = self._algorithm.minimum_offset
@@ -472,11 +487,11 @@ class AlignmentEngine:
             return VoltageProfileCoreResult(
                 physical_core_id=ranked_core.physical_core_id,
                 offset=previous.offset,
-                measured_voltage_v=previous.measured_voltage_v,
+                measured_voltage_v=previous_voltage_v,
                 target_voltage_v=target_voltage_v,
                 voltage_delta_v=(
-                    previous.measured_voltage_v - target_voltage_v
-                    if previous.measured_voltage_v is not None
+                    previous_voltage_v - target_voltage_v
+                    if previous_voltage_v is not None
                     else None
                 ),
                 status=MatchStatus.LIMIT_REACHED,
@@ -485,10 +500,10 @@ class AlignmentEngine:
 
         measurements: list[CandidateMeasurement] = []
         selected_offset = previous.offset
-        selected_voltage = previous.measured_voltage_v
+        selected_voltage = previous_voltage_v
         selected_status = MatchStatus.NEAREST_MATCH
         previous_offset = previous.offset
-        previous_voltage = previous.measured_voltage_v
+        previous_voltage = previous_voltage_v
         last_applied_offset = previous.offset
         self._workload.start(ranked_core.logical_cpu_ids[0])
 
@@ -503,7 +518,10 @@ class AlignmentEngine:
                 core_id=ranked_core.physical_core_id,
                 offset=offset,
             )
-            candidate_layout = {core_id: profile_offsets[core_id] for core_id in physical_core_ids}
+            candidate_layout = dict.fromkeys(
+                physical_core_ids,
+                minimum,
+            )
             candidate_layout[ranked_core.physical_core_id] = offset
             self._write_and_verify(candidate_layout)
             last_applied_offset = offset
@@ -548,9 +566,13 @@ class AlignmentEngine:
                 selected_status = MatchStatus.LIMIT_REACHED
                 break
 
-        profile_offsets[ranked_core.physical_core_id] = selected_offset
         if selected_offset != last_applied_offset:
-            self._write_and_verify(profile_offsets)
+            selected_layout = dict.fromkeys(
+                physical_core_ids,
+                minimum,
+            )
+            selected_layout[ranked_core.physical_core_id] = selected_offset
+            self._write_and_verify(selected_layout)
             self._wait(self._algorithm.settle_time_seconds)
         return VoltageProfileCoreResult(
             physical_core_id=ranked_core.physical_core_id,

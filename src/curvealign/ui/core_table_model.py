@@ -125,6 +125,21 @@ class CoreTableModel(QAbstractTableModel):
     def set_all_current_offsets(self, offset: int) -> None:
         self.set_current_offsets({int(row["core"]): offset for row in self._rows})
 
+    def begin_voltage_profile(self, target_voltage_v: float) -> None:
+        """Replace stale alignment measurements with one target for every row."""
+        reference = f"{target_voltage_v:.4f} V"
+        for row in self._rows:
+            row["testing_co"] = "—"
+            row["voltage"] = "—"
+            row["voltage_value"] = None
+            row["reference"] = reference
+            row["delta"] = "—"
+        if self._rows:
+            self.dataChanged.emit(
+                self.index(0, 0),
+                self.index(len(self._rows) - 1, self.columnCount() - 1),
+            )
+
     def update_voltage(self, core_id: int, voltage: float, reference: float) -> None:
         row = self._row_for_core(core_id)
         row["voltage_value"] = voltage

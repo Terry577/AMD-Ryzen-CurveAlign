@@ -71,9 +71,11 @@ to `1.20V`, `1.2800V` maps to `1.25V`, `1.1700V` maps to `1.15V`, and an exact
 `1.2000V` maps to `1.15V`.
 
 For each target, cores are processed in current quality-rank order. A core starts at one
-CO step below its result in the preceding profile. Previously completed cores retain
-their new target-profile offsets; not-yet-tested cores retain their preceding-profile
-offsets. Every candidate is still a complete, verified layout. Search stops at a
+CO step below its result in the preceding profile. The target voltage is installed as
+the reference for every core. During each candidate, the current core receives that
+candidate and every other core—including cores already completed in this target
+profile—stays at the user-selected CO floor. Every candidate is therefore the same
+staggered, complete, verified layout used by normal alignment. Search stops at a
 tolerance match, voltage crossing, or the user-selected CO floor and chooses the nearest
 adjacent result on crossing.
 

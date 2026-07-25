@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.10 - 2026-07-25
+
+- Applied one target reference voltage to every core in each target profile.
+- Kept all non-tested cores at the selected negative CO floor during each candidate.
+- Verified every complete layout and cleared stale measurement cells between stages.
+
 ## v0.1.9 - 2026-07-25
 
 - Added optional target-voltage profile testing after the default alignment.
