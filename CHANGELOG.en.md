@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.9 - 2026-07-25
+
+- Added optional target-voltage profile testing after the default alignment.
+- Measured the voltage produced by the default CO result before selecting lower targets.
+- Added explicit confirmation before entering each lower-voltage profile.
+
 ## v0.1.8 - 2026-07-24
 
 Added measured ranking and inherited starting offsets with a retry from zero on overshoot. Displayed the selected candidate consistently after each core.

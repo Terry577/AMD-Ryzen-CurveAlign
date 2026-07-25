@@ -15,6 +15,10 @@ from curvealign.algorithm.matching import (
     voltage_error,
 )
 from curvealign.algorithm.sampling import calculate_voltage_statistics
+from curvealign.algorithm.voltage_profiles import (
+    following_target_voltage,
+    next_lower_target_voltage,
+)
 from curvealign.application.cancellation import CancellationToken
 from curvealign.application.controller import restore_all_cores_to_zero
 from curvealign.application.state_machine import SessionStateMachine
@@ -31,6 +35,8 @@ from curvealign.domain.models import (
     CoreAlignmentResult,
     CpuInfo,
     RankedCore,
+    VoltageProfileCoreResult,
+    VoltageProfileResult,
     VoltageSample,
 )
 from curvealign.domain.protocols import (
@@ -57,6 +63,7 @@ class AlignmentEngine:
         cancellation: CancellationToken | None = None,
         settle: Callable[[float], None] | None = None,
         event_callback: Callable[[str, dict[str, object]], None] | None = None,
+        target_decision_callback: Callable[[float, float], bool] | None = None,
     ) -> None:
         self._backend = backend
         self._voltage_provider = voltage_provider
@@ -68,6 +75,7 @@ class AlignmentEngine:
         self._cancellation = cancellation or CancellationToken()
         self._settle_override = settle
         self._event_callback = event_callback
+        self._target_decision_callback = target_decision_callback
         self.state_machine = SessionStateMachine()
 
     def set_event_callback(
@@ -80,6 +88,13 @@ class AlignmentEngine:
     def request_cancel(self) -> None:
         """Request cooperative cancellation."""
         self._cancellation.cancel()
+
+    def set_target_decision_callback(
+        self,
+        callback: Callable[[float, float], bool] | None,
+    ) -> None:
+        """Attach the UI/headless decision used between completed voltage targets."""
+        self._target_decision_callback = callback
 
     def run(self, sensor_id: str) -> AlignmentSessionResult:
         """Execute one complete session and restore every core to zero before returning."""
@@ -94,6 +109,7 @@ class AlignmentEngine:
         reference_core: RankedCore | None = None
         reference_v = math.nan
         restored_to_zero = False
+        voltage_profiles: list[VoltageProfileResult] = []
 
         self._transition(SessionState.PREFLIGHT)
         try:
@@ -238,6 +254,14 @@ class AlignmentEngine:
                     total_cores=len(ranking),
                 )
 
+            if self._algorithm.enable_voltage_limit_test:
+                voltage_profiles = self._run_voltage_limit_test(
+                    ranking,
+                    results,
+                    topology.physical_core_ids,
+                    reference_core,
+                )
+
         except CancellationRequested:
             cancelled = True
         except Exception as exc:
@@ -303,6 +327,241 @@ class AlignmentEngine:
             sensor_id=sensor_id,
             core_ranking=tuple(core.physical_core_id for core in ranking),
             restored_to_zero=restored_to_zero,
+            voltage_profiles=tuple(voltage_profiles),
+        )
+
+    def _run_voltage_limit_test(
+        self,
+        ranking: list[RankedCore],
+        alignment_results: list[CoreAlignmentResult],
+        physical_core_ids: tuple[int, ...],
+        reference_core: RankedCore,
+    ) -> list[VoltageProfileResult]:
+        """Measure the applied default layout, then build user-approved 50 mV profiles."""
+        default_offsets = {
+            result.physical_core_id: result.calculated_offset for result in alignment_results
+        }
+        self._emit("default_profile_started", offsets=dict(sorted(default_offsets.items())))
+        self._write_and_verify(default_offsets)
+        self._workload.start(reference_core.logical_cpu_ids[0])
+        self._wait(self._algorithm.settle_time_seconds)
+        default_measurement = self._measure_baseline(reference_core.physical_core_id)
+        default_voltage_v = default_measurement.representative_voltage_v
+        alignment_by_core = {result.physical_core_id: result for result in alignment_results}
+        default_results = tuple(
+            VoltageProfileCoreResult(
+                physical_core_id=core.physical_core_id,
+                offset=default_offsets[core.physical_core_id],
+                measured_voltage_v=(
+                    default_voltage_v
+                    if core.physical_core_id == reference_core.physical_core_id
+                    else alignment_by_core[core.physical_core_id].measured_voltage_v
+                ),
+                target_voltage_v=default_voltage_v,
+                voltage_delta_v=(
+                    0.0
+                    if core.physical_core_id == reference_core.physical_core_id
+                    else alignment_by_core[core.physical_core_id].measured_voltage_v
+                    - default_voltage_v
+                ),
+                status=alignment_by_core[core.physical_core_id].status,
+                measurements=(
+                    (default_measurement,)
+                    if core.physical_core_id == reference_core.physical_core_id
+                    else ()
+                ),
+            )
+            for core in ranking
+        )
+        default_profile = VoltageProfileResult(
+            target_voltage_v=default_voltage_v,
+            is_default_profile=True,
+            results=default_results,
+            completed_at_utc=datetime.now(UTC),
+        )
+        profiles = [default_profile]
+        self._emit("voltage_profile_completed", profile=default_profile)
+
+        target_voltage_v = next_lower_target_voltage(default_voltage_v)
+        previous_profile = default_profile
+        while True:
+            self._cancellation.raise_if_cancelled()
+            profile = self._measure_target_profile(
+                ranking,
+                physical_core_ids,
+                previous_profile,
+                target_voltage_v,
+            )
+            profiles.append(profile)
+            self._emit("voltage_profile_completed", profile=profile)
+            if all(result.offset == self._algorithm.minimum_offset for result in profile.results):
+                self._emit(
+                    "voltage_limit_test_exhausted",
+                    target_voltage_v=target_voltage_v,
+                )
+                break
+            next_target_v = following_target_voltage(target_voltage_v)
+            callback = self._target_decision_callback
+            if callback is None or not callback(target_voltage_v, next_target_v):
+                self._emit(
+                    "voltage_limit_test_stopped",
+                    completed_target_voltage_v=target_voltage_v,
+                    next_target_voltage_v=next_target_v,
+                )
+                break
+            previous_profile = profile
+            target_voltage_v = next_target_v
+        return profiles
+
+    def _measure_target_profile(
+        self,
+        ranking: list[RankedCore],
+        physical_core_ids: tuple[int, ...],
+        previous_profile: VoltageProfileResult,
+        target_voltage_v: float,
+    ) -> VoltageProfileResult:
+        """Search one complete target profile while retaining confirmed peer offsets."""
+        previous_by_core = {result.physical_core_id: result for result in previous_profile.results}
+        profile_offsets = {core_id: result.offset for core_id, result in previous_by_core.items()}
+        results: list[VoltageProfileCoreResult] = []
+        self._emit(
+            "voltage_profile_started",
+            target_voltage_v=target_voltage_v,
+            offsets=dict(sorted(profile_offsets.items())),
+        )
+        for completed, ranked_core in enumerate(ranking, start=1):
+            self._cancellation.raise_if_cancelled()
+            previous = previous_by_core[ranked_core.physical_core_id]
+            result = self._search_target_profile_core(
+                ranked_core,
+                physical_core_ids,
+                profile_offsets,
+                previous,
+                target_voltage_v,
+            )
+            profile_offsets[result.physical_core_id] = result.offset
+            results.append(result)
+            self._emit(
+                "voltage_profile_core_completed",
+                target_voltage_v=target_voltage_v,
+                core_id=result.physical_core_id,
+                result_offset=result.offset,
+                measured_voltage_v=result.measured_voltage_v,
+                status=result.status.value,
+                completed_cores=completed,
+                total_cores=len(ranking),
+            )
+        return VoltageProfileResult(
+            target_voltage_v=target_voltage_v,
+            is_default_profile=False,
+            results=tuple(results),
+            completed_at_utc=datetime.now(UTC),
+        )
+
+    def _search_target_profile_core(
+        self,
+        ranked_core: RankedCore,
+        physical_core_ids: tuple[int, ...],
+        profile_offsets: dict[int, int],
+        previous: VoltageProfileCoreResult,
+        target_voltage_v: float,
+    ) -> VoltageProfileCoreResult:
+        """Lower one core from its previous profile until the new target is reached."""
+        minimum = self._algorithm.minimum_offset
+        if previous.offset <= minimum:
+            return VoltageProfileCoreResult(
+                physical_core_id=ranked_core.physical_core_id,
+                offset=previous.offset,
+                measured_voltage_v=previous.measured_voltage_v,
+                target_voltage_v=target_voltage_v,
+                voltage_delta_v=(
+                    previous.measured_voltage_v - target_voltage_v
+                    if previous.measured_voltage_v is not None
+                    else None
+                ),
+                status=MatchStatus.LIMIT_REACHED,
+                measurements=(),
+            )
+
+        measurements: list[CandidateMeasurement] = []
+        selected_offset = previous.offset
+        selected_voltage = previous.measured_voltage_v
+        selected_status = MatchStatus.NEAREST_MATCH
+        previous_offset = previous.offset
+        previous_voltage = previous.measured_voltage_v
+        last_applied_offset = previous.offset
+        self._workload.start(ranked_core.logical_cpu_ids[0])
+
+        for offset in candidate_offsets(
+            minimum,
+            start_offset=previous.offset - 1,
+        ):
+            self._cancellation.raise_if_cancelled()
+            self._emit(
+                "profile_candidate_started",
+                target_voltage_v=target_voltage_v,
+                core_id=ranked_core.physical_core_id,
+                offset=offset,
+            )
+            candidate_layout = {core_id: profile_offsets[core_id] for core_id in physical_core_ids}
+            candidate_layout[ranked_core.physical_core_id] = offset
+            self._write_and_verify(candidate_layout)
+            last_applied_offset = offset
+            self._wait(self._algorithm.settle_time_seconds)
+            measurement = self._measure_candidate(
+                ranked_core.physical_core_id,
+                offset,
+                target_voltage_v,
+            )
+            measurements.append(measurement)
+            voltage = measurement.representative_voltage_v
+
+            if is_voltage_match(
+                voltage,
+                target_voltage_v,
+                self._algorithm.voltage_tolerance_v,
+            ):
+                selected_offset = offset
+                selected_voltage = voltage
+                selected_status = MatchStatus.MATCHED
+                break
+            if voltage < target_voltage_v:
+                current_error = voltage_error(voltage, target_voltage_v)
+                previous_error = (
+                    voltage_error(previous_voltage, target_voltage_v)
+                    if previous_voltage is not None
+                    else math.inf
+                )
+                if previous_error <= current_error:
+                    selected_offset = previous_offset
+                    selected_voltage = previous_voltage
+                else:
+                    selected_offset = offset
+                    selected_voltage = voltage
+                selected_status = MatchStatus.NEAREST_MATCH
+                break
+            selected_offset = offset
+            selected_voltage = voltage
+            previous_offset = offset
+            previous_voltage = voltage
+            if offset == minimum:
+                selected_status = MatchStatus.LIMIT_REACHED
+                break
+
+        profile_offsets[ranked_core.physical_core_id] = selected_offset
+        if selected_offset != last_applied_offset:
+            self._write_and_verify(profile_offsets)
+            self._wait(self._algorithm.settle_time_seconds)
+        return VoltageProfileCoreResult(
+            physical_core_id=ranked_core.physical_core_id,
+            offset=selected_offset,
+            measured_voltage_v=selected_voltage,
+            target_voltage_v=target_voltage_v,
+            voltage_delta_v=(
+                selected_voltage - target_voltage_v if selected_voltage is not None else None
+            ),
+            status=selected_status,
+            measurements=tuple(measurements),
         )
 
     def _align_core(

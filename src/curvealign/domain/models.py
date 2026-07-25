@@ -117,6 +117,29 @@ class CoreAlignmentResult:
 
 
 @dataclass(frozen=True)
+class VoltageProfileCoreResult:
+    """One core's selected CO for a default or target-voltage profile."""
+
+    physical_core_id: int
+    offset: int
+    measured_voltage_v: float | None
+    target_voltage_v: float
+    voltage_delta_v: float | None
+    status: MatchStatus
+    measurements: tuple[CandidateMeasurement, ...]
+
+
+@dataclass(frozen=True)
+class VoltageProfileResult:
+    """A complete per-core CO layout associated with one measured/target voltage."""
+
+    target_voltage_v: float
+    is_default_profile: bool
+    results: tuple[VoltageProfileCoreResult, ...]
+    completed_at_utc: datetime
+
+
+@dataclass(frozen=True)
 class AlignmentSessionResult:
     """Serializable outcome of a complete alignment session."""
 
@@ -131,3 +154,4 @@ class AlignmentSessionResult:
     sensor_id: str
     core_ranking: tuple[int, ...]
     restored_to_zero: bool
+    voltage_profiles: tuple[VoltageProfileResult, ...] = ()

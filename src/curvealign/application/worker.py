@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Event
 from typing import Any, cast
 
 from PySide6.QtCore import QObject, Signal, Slot
@@ -14,6 +16,16 @@ from curvealign.domain.protocols import CurveOptimizerBackend
 from curvealign.infrastructure.persistence.result_store import write_report_bundle
 from curvealign.infrastructure.sensors.helper_client import SensorHelperClient
 from curvealign.infrastructure.smu.ryzen_smu_cli import RyzenSmuCliReader
+
+
+@dataclass
+class TargetContinuationRequest:
+    """Cross-thread response object for the between-profile risk confirmation."""
+
+    completed_target_v: float
+    next_target_v: float
+    continue_testing: bool = False
+    answered: Event = field(default_factory=Event)
 
 
 class AlignmentWorker(QObject):
@@ -28,6 +40,11 @@ class AlignmentWorker(QObject):
     candidate_started = Signal(int, int, float)
     voltage_updated = Signal(int, int, float, float, int, int)
     core_completed = Signal(int, int, str, float, float, float, int, int)
+    default_profile_started = Signal()
+    voltage_profile_started = Signal(float)
+    profile_candidate_started = Signal(float, int, int)
+    voltage_profile_completed = Signal(object)
+    target_confirmation_requested = Signal(object)
     progress_updated = Signal(int)
     restore_started = Signal()
     restore_completed = Signal(bool)
@@ -50,7 +67,9 @@ class AlignmentWorker(QObject):
         self._output_directory = output_directory
         self._configuration = configuration
         self._logger = logger
+        self._pending_target_request: TargetContinuationRequest | None = None
         self._engine.set_event_callback(self.event_callback)
+        self._engine.set_target_decision_callback(self.target_decision_callback)
 
     def event_callback(self, event: str, payload: dict[str, object]) -> None:
         """Translate hardware-independent engine events into Qt signals."""
@@ -112,6 +131,18 @@ class AlignmentWorker(QObject):
                 total,
             )
             self.progress_updated.emit(round(completed / total * 100))
+        elif event == "default_profile_started":
+            self.default_profile_started.emit()
+        elif event == "voltage_profile_started":
+            self.voltage_profile_started.emit(float(cast(Any, payload["target_voltage_v"])))
+        elif event == "profile_candidate_started":
+            self.profile_candidate_started.emit(
+                float(cast(Any, payload["target_voltage_v"])),
+                int(cast(Any, payload["core_id"])),
+                int(cast(Any, payload["offset"])),
+            )
+        elif event == "voltage_profile_completed":
+            self.voltage_profile_completed.emit(payload["profile"])
         elif event == "restore_started":
             self.restore_started.emit()
         elif event == "restore_completed":
@@ -120,6 +151,23 @@ class AlignmentWorker(QObject):
     def request_stop(self) -> None:
         """Cooperatively request cancellation; safe to call from the GUI thread."""
         self._engine.request_cancel()
+        request = self._pending_target_request
+        if request is not None:
+            request.continue_testing = False
+            request.answered.set()
+
+    def target_decision_callback(
+        self,
+        completed_target_v: float,
+        next_target_v: float,
+    ) -> bool:
+        """Ask the GUI thread whether the next, riskier voltage target should run."""
+        request = TargetContinuationRequest(completed_target_v, next_target_v)
+        self._pending_target_request = request
+        self.target_confirmation_requested.emit(request)
+        request.answered.wait()
+        self._pending_target_request = None
+        return request.continue_testing
 
     @Slot()
     def run(self) -> None:

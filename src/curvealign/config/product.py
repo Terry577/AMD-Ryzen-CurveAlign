@@ -26,6 +26,7 @@ class ProductSettings(BaseModel):
     per_logical_load_percent: float = Field(5.0, gt=0.0, le=100.0)
     use_internal_workload: bool = True
     use_measured_ranking: bool = False
+    enable_voltage_limit_test: bool = False
     minimum_co_offset: int = Field(
         DEFAULT_SEARCH_MINIMUM_OFFSET,
         ge=MIN_CO_OFFSET,

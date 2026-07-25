@@ -1,3 +1,5 @@
+import csv
+import json
 from dataclasses import replace
 
 import pytest
@@ -18,6 +20,7 @@ from curvealign.infrastructure.mock import (
     MockVoltageProvider,
     MockWorkloadController,
 )
+from curvealign.infrastructure.persistence.result_store import write_report_bundle
 
 
 def test_sensor_failure_still_restores_every_core_to_zero() -> None:
@@ -214,6 +217,82 @@ def test_double_window_reference_is_locked_for_every_core() -> None:
     assert {0: -20, 1: -10, 2: -20} in verified_layouts
     assert {0: -20, 1: -20, 2: -15} in verified_layouts
     assert backend.get_offsets() == {0: 0, 1: 0, 2: 0}
+
+
+def test_voltage_limit_test_remeasures_default_layout_and_builds_first_target(
+    tmp_path,
+) -> None:
+    class DefaultLayoutShiftVoltageProvider(MockVoltageProvider):
+        def read_voltage(self) -> VoltageSample:
+            sample = super().read_voltage()
+            if backend.get_offsets() == {0: 0, 1: -5}:
+                return replace(sample, voltage_v=sample.voltage_v - 0.007)
+            return sample
+
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = DefaultLayoutShiftVoltageProvider(backend, workload, {0: 0, 1: -5})
+    decisions: list[tuple[float, float]] = []
+    events: list[tuple[str, dict[str, object]]] = []
+    engine = AlignmentEngine(
+        backend=backend,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        algorithm=AlgorithmSettings(
+            minimum_offset=-25,
+            settle_time_seconds=0,
+            sample_window_seconds=0.1,
+            minimum_valid_samples=2,
+            enable_voltage_limit_test=True,
+        ),
+        settle=lambda _seconds: None,
+        event_callback=lambda event, payload: events.append((event, payload)),
+        target_decision_callback=lambda completed, following: (
+            decisions.append((completed, following)) or False
+        ),
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert [result.calculated_offset for result in session.results] == [0, -5]
+    assert len(session.voltage_profiles) == 2
+    default_profile, target_profile = session.voltage_profiles
+    assert default_profile.is_default_profile
+    assert session.reference_voltage_v == pytest.approx(1.225, abs=0.0001)
+    assert default_profile.target_voltage_v == pytest.approx(1.218, abs=0.0001)
+    assert [result.offset for result in default_profile.results] == [0, -5]
+    assert not target_profile.is_default_profile
+    assert target_profile.target_voltage_v == 1.20
+    assert [result.offset for result in target_profile.results] == [-6, -11]
+    assert decisions == [(1.20, 1.15)]
+
+    verified_layouts = [
+        payload["offsets"] for event, payload in events if event == "layout_verified"
+    ]
+    assert {0: 0, 1: -5} in verified_layouts
+    assert {0: -1, 1: -5} in verified_layouts
+    assert {0: -6, 1: -6} in verified_layouts
+    assert all(offset >= -25 for write in backend.write_history for offset in write.values())
+    assert backend.get_offsets() == {0: 0, 1: 0}
+
+    paths = write_report_bundle(session, tmp_path)
+    report = json.loads(paths["json"].read_text(encoding="utf-8"))
+    assert [profile["target_voltage_v"] for profile in report["voltage_profiles"]] == [
+        pytest.approx(1.218, abs=0.0001),
+        1.20,
+    ]
+    with paths["voltage_profiles_csv"].open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 4
+    assert [row["is_default_profile"] for row in rows] == [
+        "true",
+        "true",
+        "false",
+        "false",
+    ]
 
 
 def test_measured_ranking_reorders_cores_and_inherits_previous_result_offset() -> None:

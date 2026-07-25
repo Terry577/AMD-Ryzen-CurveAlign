@@ -59,6 +59,28 @@ inherited start is already below `Vref` beyond tolerance, CurveAlign rejects the
 and safely restarts that core from `0`; it never continues farther negative from a known
 overshoot.
 
+## Optional target-voltage profiles
+
+When voltage-limit profiling is enabled, CurveAlign first applies the complete set of
+Pass 2 result COs simultaneously. It settles and collects a new double-window
+measurement on the reference core. This post-apply measurement is the default profile's
+reference; the earlier Pass 1 `Vref` is not reused for this purpose.
+
+The first target is the next strictly lower value on a 50 mV grid. Thus `1.2216V` maps
+to `1.20V`, `1.2800V` maps to `1.25V`, `1.1700V` maps to `1.15V`, and an exact
+`1.2000V` maps to `1.15V`.
+
+For each target, cores are processed in current quality-rank order. A core starts at one
+CO step below its result in the preceding profile. Previously completed cores retain
+their new target-profile offsets; not-yet-tested cores retain their preceding-profile
+offsets. Every candidate is still a complete, verified layout. Search stops at a
+tolerance match, voltage crossing, or the user-selected CO floor and chooses the nearest
+adjacent result on crossing.
+
+After the complete target profile is recorded, the UI asks whether to continue another
+50 mV lower, with **No** as the default. The first target is automatic once the option
+has been confirmed at session start; every later target requires a new confirmation.
+
 Every handled exit stops the workload and attempts to write and verify zero on every
 core. Every successfully verified complete CO layout is written to the session log.
 Final suggestions are exported but not applied.

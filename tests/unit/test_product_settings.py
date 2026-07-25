@@ -21,6 +21,7 @@ def test_product_settings_round_trip_without_confirmation_phrase(tmp_path) -> No
         minimum_co_offset=-20,
         use_internal_workload=False,
         use_measured_ranking=True,
+        enable_voltage_limit_test=True,
         hardware_mode_enabled=True,
     )
     save_product_settings(path, settings)
@@ -30,6 +31,7 @@ def test_product_settings_round_trip_without_confirmation_phrase(tmp_path) -> No
     assert "I UNDERSTAND" not in json.dumps(payload)
     assert payload["use_internal_workload"] is False
     assert payload["use_measured_ranking"] is True
+    assert payload["enable_voltage_limit_test"] is True
     assert load_product_settings(tmp_path / "missing.json") == ProductSettings()
 
 

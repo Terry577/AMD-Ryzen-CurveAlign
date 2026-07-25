@@ -13,6 +13,7 @@ def test_required_eight_core_mock_flow_and_reports(tmp_path) -> None:
     assert report["configuration"]["boost_override_mhz"] == 0
     assert report["configuration"]["minimum_offset"] == -30
     assert report["session"]["status"] == "completed"
+    assert report["voltage_profiles"] == []
     assert all(item["measurements"] for item in report["results"])
     assert all(
         "trimmed_mean_v" in measurement["statistics"]
@@ -32,3 +33,9 @@ def test_required_eight_core_mock_flow_and_reports(tmp_path) -> None:
     assert candidates
     assert "trimmed_mean_voltage_v" in candidates[0]
     assert (tmp_path / "samples.csv").stat().st_size > 0
+    with (tmp_path / "voltage_profiles.csv").open(
+        newline="",
+        encoding="utf-8",
+    ) as handle:
+        profiles = list(csv.DictReader(handle))
+    assert profiles == []

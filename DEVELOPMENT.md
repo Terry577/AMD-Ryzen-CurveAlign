@@ -23,3 +23,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-24 | `arca/v0.1.6` | Stabilize voltage estimates and show live CO layouts |
 | 2026-07-24 | `arca/v0.1.7` | Lock one reference voltage for the full run |
 | 2026-07-24 | `arca/v0.1.8` | Add measured ranking and normalize final results |
+| 2026-07-25 | `arca/v0.1.9` | Add target voltage CO profiles |

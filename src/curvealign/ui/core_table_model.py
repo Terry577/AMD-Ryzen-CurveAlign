@@ -13,6 +13,8 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor
 
+from curvealign.domain.models import VoltageProfileResult
+
 _INVALID_INDEX = QModelIndex()
 
 
@@ -35,9 +37,11 @@ class CoreTableModel(QAbstractTableModel):
     def __init__(self) -> None:
         super().__init__()
         self._rows: list[dict[str, Any]] = []
+        self._profile_columns: list[tuple[str, str]] = []
 
     def initialize_ranking(self, ranking: list[int]) -> None:
         self.beginResetModel()
+        self._profile_columns = []
         self._rows = [
             {
                 "rank": rank,
@@ -52,6 +56,7 @@ class CoreTableModel(QAbstractTableModel):
                 "delta": "—",
                 "result_co": "—",
                 "status": "等待",
+                "profiles": {},
             }
             for rank, core_id in enumerate(ranking, start=1)
         ]
@@ -67,7 +72,7 @@ class CoreTableModel(QAbstractTableModel):
         self,
         _parent: QModelIndex | QPersistentModelIndex = _INVALID_INDEX,
     ) -> int:
-        return len(self.COLUMNS)
+        return len(self._columns())
 
     def data(
         self,
@@ -77,8 +82,10 @@ class CoreTableModel(QAbstractTableModel):
         if not index.isValid():
             return None
         row = self._rows[index.row()]
-        key = self.COLUMNS[index.column()][0]
+        key = self._columns()[index.column()][0]
         if role == Qt.ItemDataRole.DisplayRole:
+            if key.startswith("profile:"):
+                return row["profiles"].get(key, "—")
             return row[key]
         if role == Qt.ItemDataRole.ForegroundRole:
             return QColor("#111111")
@@ -95,7 +102,7 @@ class CoreTableModel(QAbstractTableModel):
         if role != Qt.ItemDataRole.DisplayRole:
             return None
         if orientation == Qt.Orientation.Horizontal:
-            return self.COLUMNS[section][1]
+            return self._columns()[section][1]
         return str(section + 1)
 
     def mark_testing(self, core_id: int, offset: int) -> None:
@@ -112,7 +119,7 @@ class CoreTableModel(QAbstractTableModel):
         if self._rows:
             self.dataChanged.emit(
                 self.index(0, 0),
-                self.index(len(self._rows) - 1, len(self.COLUMNS) - 1),
+                self.index(len(self._rows) - 1, self.columnCount() - 1),
             )
 
     def set_all_current_offsets(self, offset: int) -> None:
@@ -166,8 +173,25 @@ class CoreTableModel(QAbstractTableModel):
         if self._rows:
             self.dataChanged.emit(
                 self.index(0, 0),
-                self.index(len(self._rows) - 1, len(self.COLUMNS) - 1),
+                self.index(len(self._rows) - 1, self.columnCount() - 1),
             )
+
+    def add_voltage_profile(self, profile: VoltageProfileResult) -> None:
+        """Append one CO profile column immediately before the status column."""
+        key = f"profile:{len(self._profile_columns)}"
+        label = (
+            f"{profile.target_voltage_v:.4f}V（默认 CO）"
+            if profile.is_default_profile
+            else f"{profile.target_voltage_v:.2f}V"
+        )
+        insert_at = len(self.COLUMNS) - 1 + len(self._profile_columns)
+        self.beginInsertColumns(_INVALID_INDEX, insert_at, insert_at)
+        self._profile_columns.append((key, label))
+        by_core = {result.physical_core_id: result for result in profile.results}
+        for row in self._rows:
+            result = by_core.get(int(row["core"]))
+            row["profiles"][key] = result.offset if result is not None else "—"
+        self.endInsertColumns()
 
     def complete_core(
         self,
@@ -203,7 +227,7 @@ class CoreTableModel(QAbstractTableModel):
                 row["status"] = status
         self.dataChanged.emit(
             self.index(0, 0),
-            self.index(len(self._rows) - 1, len(self.COLUMNS) - 1),
+            self.index(len(self._rows) - 1, self.columnCount() - 1),
         )
 
     def _row_for_core(self, core_id: int) -> dict[str, Any]:
@@ -216,5 +240,8 @@ class CoreTableModel(QAbstractTableModel):
         index = self._rows.index(row)
         self.dataChanged.emit(
             self.index(index, 0),
-            self.index(index, len(self.COLUMNS) - 1),
+            self.index(index, self.columnCount() - 1),
         )
+
+    def _columns(self) -> tuple[tuple[str, str], ...]:
+        return self.COLUMNS[:-1] + tuple(self._profile_columns) + self.COLUMNS[-1:]

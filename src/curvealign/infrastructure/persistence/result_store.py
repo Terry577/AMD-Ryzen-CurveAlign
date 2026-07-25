@@ -15,7 +15,11 @@ from curvealign.config.defaults import (
     MAX_CO_OFFSET,
     SAMPLE_INTERVAL_SECONDS,
 )
-from curvealign.domain.models import AlignmentSessionResult, CoreAlignmentResult
+from curvealign.domain.models import (
+    AlignmentSessionResult,
+    CandidateMeasurement,
+    CoreAlignmentResult,
+)
 
 
 def _core_type(result: CoreAlignmentResult) -> str:
@@ -26,6 +30,40 @@ def _core_type(result: CoreAlignmentResult) -> str:
     return "normal"
 
 
+def _measurement_to_dict(measurement: CandidateMeasurement) -> dict[str, Any]:
+    """Serialize one candidate measurement, including its raw samples."""
+    statistics = measurement.statistics
+    return {
+        "physical_core_id": measurement.physical_core_id,
+        "candidate_offset": measurement.offset,
+        "captured_at": measurement.captured_at_utc.isoformat(),
+        "representative_voltage_v": measurement.representative_voltage_v,
+        "reference_voltage_v": measurement.reference_voltage_v,
+        "absolute_error_v": measurement.absolute_error_v,
+        "statistics": {
+            "sample_count": statistics.sample_count,
+            "minimum_v": statistics.minimum_v,
+            "maximum_v": statistics.maximum_v,
+            "mean_v": statistics.mean_v,
+            "median_v": statistics.median_v,
+            "trimmed_mean_v": statistics.trimmed_mean_v,
+            "stddev_v": statistics.stddev_v,
+            "average_interval_ms": statistics.average_interval_ms,
+            "maximum_interval_ms": statistics.maximum_interval_ms,
+        },
+        "samples": [
+            {
+                "monotonic_ns": sample.monotonic_ns,
+                "wall_time_utc": sample.wall_time_utc.isoformat(),
+                "voltage_v": sample.voltage_v,
+                "sensor_id": sample.sensor_id,
+                "provider": sample.provider,
+            }
+            for sample in measurement.samples
+        ],
+    }
+
+
 def session_to_dict(
     session: AlignmentSessionResult,
     *,
@@ -34,40 +72,6 @@ def session_to_dict(
     """Convert a session into the versioned public JSON schema."""
     results: list[dict[str, Any]] = []
     for result in session.results:
-        measurements: list[dict[str, Any]] = []
-        for measurement in result.measurements:
-            statistics = measurement.statistics
-            measurements.append(
-                {
-                    "physical_core_id": measurement.physical_core_id,
-                    "candidate_offset": measurement.offset,
-                    "captured_at": measurement.captured_at_utc.isoformat(),
-                    "representative_voltage_v": measurement.representative_voltage_v,
-                    "reference_voltage_v": measurement.reference_voltage_v,
-                    "absolute_error_v": measurement.absolute_error_v,
-                    "statistics": {
-                        "sample_count": statistics.sample_count,
-                        "minimum_v": statistics.minimum_v,
-                        "maximum_v": statistics.maximum_v,
-                        "mean_v": statistics.mean_v,
-                        "median_v": statistics.median_v,
-                        "trimmed_mean_v": statistics.trimmed_mean_v,
-                        "stddev_v": statistics.stddev_v,
-                        "average_interval_ms": statistics.average_interval_ms,
-                        "maximum_interval_ms": statistics.maximum_interval_ms,
-                    },
-                    "samples": [
-                        {
-                            "monotonic_ns": sample.monotonic_ns,
-                            "wall_time_utc": sample.wall_time_utc.isoformat(),
-                            "voltage_v": sample.voltage_v,
-                            "sensor_id": sample.sensor_id,
-                            "provider": sample.provider,
-                        }
-                        for sample in measurement.samples
-                    ],
-                }
-            )
         results.append(
             {
                 "physical_core_id": result.physical_core_id,
@@ -80,9 +84,34 @@ def session_to_dict(
                 "voltage_delta_v": result.voltage_delta_v,
                 "matched": result.matched,
                 "status": result.status.value,
-                "measurements": measurements,
+                "measurements": [
+                    _measurement_to_dict(measurement) for measurement in result.measurements
+                ],
             }
         )
+
+    voltage_profiles = [
+        {
+            "target_voltage_v": profile.target_voltage_v,
+            "is_default_profile": profile.is_default_profile,
+            "completed_at": profile.completed_at_utc.isoformat(),
+            "results": [
+                {
+                    "physical_core_id": result.physical_core_id,
+                    "offset": result.offset,
+                    "measured_voltage_v": result.measured_voltage_v,
+                    "target_voltage_v": result.target_voltage_v,
+                    "voltage_delta_v": result.voltage_delta_v,
+                    "status": result.status.value,
+                    "measurements": [
+                        _measurement_to_dict(measurement) for measurement in result.measurements
+                    ],
+                }
+                for result in profile.results
+            ],
+        }
+        for profile in session.voltage_profiles
+    ]
 
     reference_result = next(
         (
@@ -130,6 +159,7 @@ def session_to_dict(
             ),
         },
         "results": results,
+        "voltage_profiles": voltage_profiles,
         "disclaimer": (
             "Fixed-light-load voltage-alignment suggestion only; not a stability "
             "certification. CurveAlign 0.1 does not change Boost Clock Override or "
@@ -144,13 +174,14 @@ def write_report_bundle(
     *,
     configuration: dict[str, Any] | None = None,
 ) -> dict[str, Path]:
-    """Write the versioned JSON, result CSV, candidate CSV, and raw sample CSV."""
+    """Write the versioned JSON and detailed CSV report bundle."""
     output_directory.mkdir(parents=True, exist_ok=True)
     paths = {
         "json": output_directory / "result.json",
         "results_csv": output_directory / "results.csv",
         "candidates_csv": output_directory / "candidates.csv",
         "samples_csv": output_directory / "samples.csv",
+        "voltage_profiles_csv": output_directory / "voltage_profiles.csv",
     }
     paths["json"].write_text(
         json.dumps(
@@ -266,4 +297,36 @@ def write_report_bundle(
                             "provider": sample.provider,
                         }
                     )
+
+    with paths["voltage_profiles_csv"].open(
+        "w",
+        newline="",
+        encoding="utf-8",
+    ) as handle:
+        fieldnames = [
+            "target_voltage_v",
+            "is_default_profile",
+            "completed_at",
+            "physical_core_id",
+            "offset",
+            "measured_voltage_v",
+            "voltage_delta_v",
+            "status",
+        ]
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        for profile in session.voltage_profiles:
+            for profile_core in profile.results:
+                writer.writerow(
+                    {
+                        "target_voltage_v": profile.target_voltage_v,
+                        "is_default_profile": str(profile.is_default_profile).lower(),
+                        "completed_at": profile.completed_at_utc.isoformat(),
+                        "physical_core_id": profile_core.physical_core_id,
+                        "offset": profile_core.offset,
+                        "measured_voltage_v": profile_core.measured_voltage_v,
+                        "voltage_delta_v": profile_core.voltage_delta_v,
+                        "status": profile_core.status.value,
+                    }
+                )
     return paths
