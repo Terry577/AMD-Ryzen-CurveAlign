@@ -37,3 +37,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-26 | `arca/v0.1.19` | Lighten continuous workload and simplify its UI |
 | 2026-07-26 | `arca/v0.2.0` | release: CurveAlign v0.2.0 UI refresh |
 | 2026-07-26 | `arca/v0.2.1` | release: build v0.2.1 as a single executable |
+| 2026-07-26 | `arca/v0.2.2` | release: remove cross-version settings migration |

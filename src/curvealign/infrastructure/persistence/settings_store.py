@@ -1,4 +1,4 @@
-"""JSON product-settings persistence plus legacy TOML configuration loading."""
+"""JSON product-settings persistence plus TOML diagnostic configuration loading."""
 
 import json
 import tomllib
