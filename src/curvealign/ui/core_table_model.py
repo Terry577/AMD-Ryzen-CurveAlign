@@ -224,7 +224,7 @@ class CoreTableModel(QAbstractTableModel):
         """Append one CO profile column immediately before the status column."""
         key = f"profile:{len(self._profile_columns)}"
         label = (
-            f"{profile.target_voltage_v:.4f}V 默认 CO"
+            f"{profile.target_voltage_v:.4f}V"
             if profile.is_default_profile
             else f"{profile.target_voltage_v:.2f}V"
         )
