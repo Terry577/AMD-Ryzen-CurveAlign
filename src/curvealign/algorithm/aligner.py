@@ -657,6 +657,7 @@ class AlignmentEngine:
             )
         )
         offset_index = 0
+        inherited_start_active = start_offset < 0
         while offset_index < len(offsets):
             offset = offsets[offset_index]
             offset_index += 1
@@ -667,6 +668,12 @@ class AlignmentEngine:
                 offset=offset,
                 reference_voltage_v=reference_v,
             )
+            if inherited_start_active and len(measurements) == 0:
+                self._emit(
+                    "inherited_start_used",
+                    core_id=ranked_core.physical_core_id,
+                    inherited_offset=start_offset,
+                )
             self._transition(SessionState.APPLYING_CANDIDATE)
             candidate_layout = dict(candidate_baseline)
             candidate_layout[ranked_core.physical_core_id] = offset
@@ -685,21 +692,20 @@ class AlignmentEngine:
 
             if (
                 len(search_measurements) == 1
-                and start_offset < 0
+                and inherited_start_active
                 and measurement.representative_voltage_v
                 < reference_v - self._algorithm.voltage_tolerance_v
             ):
                 self._emit(
-                    "inherited_start_rejected",
+                    "inherited_start_reversed",
                     core_id=ranked_core.physical_core_id,
                     inherited_offset=start_offset,
                     measured_voltage_v=measurement.representative_voltage_v,
                     reference_voltage_v=reference_v,
                 )
-                offsets = list(candidate_offsets(self._algorithm.minimum_offset))
+                offsets = list(range(start_offset + 1, 1))
                 offset_index = 0
-                start_offset = 0
-                search_measurements.clear()
+                inherited_start_active = False
                 continue
             if (
                 offset == 0

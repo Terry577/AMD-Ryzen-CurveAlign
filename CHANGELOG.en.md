@@ -2,6 +2,13 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.2.4 - 2026-07-26
+
+- Fixed inherited search starts that were slightly too negative falling all the way back
+  to CO `0`.
+- Added stepwise reverse search toward zero and visible inherited/reverse-search states.
+- Kept ranking and acceleration strategy recorded in run reports.
+
 ## v0.2.3 - 2026-07-26
 
 - Displayed every core as Pending until an empty ranking has actually been measured.

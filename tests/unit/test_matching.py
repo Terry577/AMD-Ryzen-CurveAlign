@@ -33,7 +33,14 @@ def test_crossing_selects_nearest_point() -> None:
     above = measurement(-6, 1.229)
     below = measurement(-7, 1.223)
     assert crossed_reference(above, below)
+    assert crossed_reference(below, above)
     assert select_nearest_candidate([above, below]).offset == -7
+
+
+def test_different_references_do_not_form_a_crossing() -> None:
+    below = measurement(-7, 1.223)
+    above_different_reference = measurement(-6, 1.229, reference=1.230)
+    assert not crossed_reference(below, above_different_reference)
 
 
 def test_exact_error_tie_chooses_more_conservative_offset() -> None:

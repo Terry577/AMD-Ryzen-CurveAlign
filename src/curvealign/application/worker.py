@@ -38,6 +38,8 @@ class AlignmentWorker(QObject):
     reference_selected = Signal(int, float, int)
     layout_verified = Signal(object)
     candidate_started = Signal(int, int, float)
+    inherited_start_used = Signal(int, int)
+    inherited_start_reversed = Signal(int, int)
     voltage_updated = Signal(int, int, float, float, int, int)
     core_completed = Signal(int, int, str, float, float, float, int, int)
     default_profile_started = Signal()
@@ -90,6 +92,16 @@ class AlignmentWorker(QObject):
                 int(cast(Any, payload["core_id"])),
                 int(cast(Any, payload["offset"])),
                 float(cast(Any, payload["reference_voltage_v"])),
+            )
+        elif event == "inherited_start_used":
+            self.inherited_start_used.emit(
+                int(cast(Any, payload["core_id"])),
+                int(cast(Any, payload["inherited_offset"])),
+            )
+        elif event == "inherited_start_reversed":
+            self.inherited_start_reversed.emit(
+                int(cast(Any, payload["core_id"])),
+                int(cast(Any, payload["inherited_offset"])),
             )
         elif event == "baseline_completed":
             self.baseline_completed.emit(

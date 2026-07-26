@@ -134,10 +134,10 @@ class CoreTableModel(QAbstractTableModel):
             return self._columns()[section][1]
         return str(section + 1)
 
-    def mark_testing(self, core_id: int, offset: int) -> None:
+    def mark_testing(self, core_id: int, offset: int, status: str = "测试中") -> None:
         row = self._row_for_core(core_id)
         row["testing_co"] = offset
-        row["status"] = "测试中"
+        row["status"] = status
         self._emit_row(row)
 
     def set_current_offsets(self, offsets: Mapping[int, int]) -> None:

@@ -412,7 +412,7 @@ def test_measured_ranking_reorders_cores_and_inherits_previous_result_offset() -
     assert backend.get_offsets() == {0: 0, 1: 0, 2: 0, 3: 0}
 
 
-def test_inherited_start_falls_back_to_zero_when_it_is_already_too_negative() -> None:
+def test_inherited_start_walks_toward_zero_when_it_is_already_too_negative() -> None:
     class DifferentSlopesVoltageProvider(MockVoltageProvider):
         def read_voltage(self) -> VoltageSample:
             sample = super().read_voltage()
@@ -453,9 +453,18 @@ def test_inherited_start_falls_back_to_zero_when_it_is_already_too_negative() ->
 
     assert session.core_ranking == (0, 1, 2)
     assert session.results[1].calculated_offset == -5
-    assert [measurement.offset for measurement in third.measurements[:3]] == [-5, 0, -1]
-    assert third.calculated_offset in {-2, -3}
-    assert any(event == "inherited_start_rejected" for event, _payload in events)
+    assert [measurement.offset for measurement in third.measurements] == [-5, -4, -3, -2]
+    assert third.calculated_offset == -3
+    reversed_events = [payload for event, payload in events if event == "inherited_start_reversed"]
+    assert reversed_events == [
+        {
+            "core_id": 2,
+            "inherited_offset": -5,
+            "measured_voltage_v": pytest.approx(1.2, abs=0.0001),
+            "reference_voltage_v": pytest.approx(1.225, abs=0.0001),
+        }
+    ]
+    assert not any(measurement.offset == 0 for measurement in third.measurements)
     assert backend.get_offsets() == {0: 0, 1: 0, 2: 0}
 
 

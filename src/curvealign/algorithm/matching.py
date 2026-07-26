@@ -43,8 +43,14 @@ def crossed_reference(
     previous: CandidateMeasurement,
     current: CandidateMeasurement,
 ) -> bool:
-    """Return whether consecutive candidates crossed the reference from above."""
-    return (
-        previous.representative_voltage_v > previous.reference_voltage_v
-        and current.representative_voltage_v < current.reference_voltage_v
-    )
+    """Return whether consecutive candidates straddle the same reference."""
+    if not math.isclose(
+        previous.reference_voltage_v,
+        current.reference_voltage_v,
+        rel_tol=0.0,
+        abs_tol=1e-12,
+    ):
+        return False
+    previous_delta = previous.representative_voltage_v - previous.reference_voltage_v
+    current_delta = current.representative_voltage_v - current.reference_voltage_v
+    return previous_delta * current_delta < 0
