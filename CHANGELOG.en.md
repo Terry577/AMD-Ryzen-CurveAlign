@@ -2,6 +2,14 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.2.0 - 2026-07-26
+
+- Rebuilt the main layout for 1080p at 150% scaling with a pure white surface.
+- Added result ordering by quality rank or physical core number without altering algorithm
+  order or exported data.
+- Added the ARCA logo to the application, taskbar, and executable.
+- Enabled native Qt high-DPI rendering for common Windows scaling levels.
+
 ## v0.1.19 - 2026-07-26
 
 - Further reduced AVX2 instruction density while keeping every logical thread active.

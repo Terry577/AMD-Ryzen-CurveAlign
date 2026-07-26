@@ -89,6 +89,10 @@ class CoreTableModel(QAbstractTableModel):
             if key.startswith("profile:"):
                 return row["profiles"].get(key, "—")
             return row[key]
+        if role == Qt.ItemDataRole.UserRole:
+            if key.startswith("profile:"):
+                return row["profiles"].get(key, 0)
+            return row[key]
         if role == Qt.ItemDataRole.ForegroundRole:
             return QColor("#111111")
         if role == Qt.ItemDataRole.TextAlignmentRole:

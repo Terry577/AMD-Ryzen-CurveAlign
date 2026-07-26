@@ -35,3 +35,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-26 | `arca/v0.1.17` | Fix intermittent UI control locking |
 | 2026-07-26 | `arca/v0.1.18` | Keep continuous load from starving sensor sampling |
 | 2026-07-26 | `arca/v0.1.19` | Lighten continuous workload and simplify its UI |
+| 2026-07-26 | `arca/v0.2.0` | release: CurveAlign v0.2.0 UI refresh |

@@ -1,4 +1,4 @@
-"""CurveAlign v0.1 desktop entry point."""
+"""CurveAlign desktop entry point."""
 
 import ctypes
 import multiprocessing
@@ -8,6 +8,17 @@ import sys
 from typing import Any
 
 from curvealign.ui.main_window import create_application
+
+
+def configure_windows_app_identity() -> None:
+    """Give the elevated process a stable taskbar identity and icon grouping."""
+    if os.name != "nt":
+        return
+    windll: Any = vars(ctypes)["windll"]
+    try:
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID("CurveAlign.ARCA.0.2")
+    except OSError:
+        pass
 
 
 def ensure_administrator() -> bool:
@@ -55,6 +66,7 @@ def main() -> int:
     multiprocessing.freeze_support()
     if not ensure_administrator():
         return 0
+    configure_windows_app_identity()
     app, window = create_application()
     window.show()
     return app.exec()
