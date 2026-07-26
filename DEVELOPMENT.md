@@ -40,3 +40,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-26 | `arca/v0.2.2` | release: remove cross-version settings migration |
 | 2026-07-26 | `arca/v0.2.3` | release: package CurveAlign v0.2.3 |
 | 2026-07-26 | `arca/v0.2.4` | fix: preserve measured-ranking search acceleration |
+| 2026-07-26 | `arca/v0.2.5` | fix: honor measured-ranking acceleration checkbox |

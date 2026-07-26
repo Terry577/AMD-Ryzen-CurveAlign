@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.2.5 - 2026-07-26
+
+- Fixed “Rank by measured voltage and accelerate” being visually checked while the run
+  configuration incorrectly forced a full search.
+- Preserved explicit opt-out and automatic-ranking behavior.
+
 ## v0.2.4 - 2026-07-26
 
 - Fixed inherited search starts that were slightly too negative falling all the way back
