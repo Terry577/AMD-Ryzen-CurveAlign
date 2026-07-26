@@ -1,6 +1,6 @@
 # ADR-004: Hard CO lower bound is -50; search floor is configurable
 
-Status: Accepted
+Status: Superseded by ADR-012
 
 CurveAlign accepts only signed integers from `0` to `-50`, inclusive. Validation rejects
 values outside this hard safety envelope. The product search floor is configurable from

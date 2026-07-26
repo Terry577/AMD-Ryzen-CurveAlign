@@ -2,6 +2,13 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.14 - 2026-07-26
+
+- Replaced four always-visible sampling fields with Fast, Standard, Accurate, and Custom
+  profiles.
+- Added Low, Medium, High, and Custom CO-floor profiles with explicit risk warnings.
+- Added dedicated dialogs for unverified custom sampling and CO limits.
+
 ## v0.1.13 - 2026-07-26
 
 - Added automatic Windows administrator elevation.

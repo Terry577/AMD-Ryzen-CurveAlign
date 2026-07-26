@@ -5,7 +5,6 @@ import multiprocessing
 import os
 import subprocess
 import sys
-from pathlib import Path
 from typing import Any
 
 from curvealign.ui.main_window import create_application
@@ -35,7 +34,7 @@ def ensure_administrator() -> bool:
                 "runas",
                 executable,
                 arguments,
-                str(Path.cwd()),
+                os.getcwd(),
                 1,
             )
         )

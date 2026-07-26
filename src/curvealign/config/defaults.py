@@ -1,6 +1,6 @@
 """Safety-critical built-in defaults for CurveAlign 0.1."""
 
-MIN_CO_OFFSET = -50
+MIN_CO_OFFSET = -100
 MAX_CO_OFFSET = 0
 OFFSET_STEP = -1
 DEFAULT_SEARCH_MINIMUM_OFFSET = -30

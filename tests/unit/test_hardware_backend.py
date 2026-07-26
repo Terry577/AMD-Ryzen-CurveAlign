@@ -54,7 +54,7 @@ def test_hardware_backend_gate_bounds_and_complete_layout(tmp_path) -> None:
     with pytest.raises(BackendError, match="complete"):
         enabled.set_offsets({0: 0})
     with pytest.raises(OffsetOutOfRangeError):
-        enabled.set_offsets({0: 0, 1: -51})
+        enabled.set_offsets({0: 0, 1: -101})
 
 
 def test_restore_retries_once_and_verifies_zero() -> None:

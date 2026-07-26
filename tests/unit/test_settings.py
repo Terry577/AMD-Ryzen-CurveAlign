@@ -17,7 +17,7 @@ def test_search_minimum_cannot_exceed_hard_bounds(tmp_path) -> None:
     settings_file.write_text(
         """
 [algorithm]
-minimum_offset = -60
+minimum_offset = -101
 maximum_offset = 0
 offset_step = -1
 """,

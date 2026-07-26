@@ -14,7 +14,7 @@ def test_parse_offsets_terse() -> None:
         "",
         "0,-7\n",
         "Current PBO offsets:\n",
-        "Current PBO offsets:\n0,-51\n",
+        "Current PBO offsets:\n0,-101\n",
         "Current PBO offsets:\n0,,7\n",
     ],
 )
