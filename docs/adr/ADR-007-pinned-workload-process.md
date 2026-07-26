@@ -2,5 +2,5 @@
 
 Status: Accepted
 
-The real light-load implementation will use a dedicated, affinity-pinned process with a
+The real light-load implementation uses a dedicated, affinity-pinned process with a
 configurable duty cycle, avoiding GUI and GIL interference.

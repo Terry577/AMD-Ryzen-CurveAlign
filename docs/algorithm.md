@@ -1,101 +1,99 @@
-# Voltage-alignment algorithm
+# 电压对齐算法
 
-CurveAlign ranks physical cores best to worst. Rank 1 remains labelled Gold and rank 2
-Silver, but ranking determines scan order rather than forcing Gold to be the voltage
-reference. By default, one persistent, staggered light-load worker runs on every logical
-processor throughout the measurement session. Hardware Mode can instead use an external,
-user-managed workload; this changes only load ownership, not the CO layouts, sampling,
-reference selection, search, or restoration algorithm.
+CurveAlign 按体质从好到差处理物理核心。第 1、2 名分别显示为金核心和银核心，但
+排名只决定扫描顺序，并不强制金核心成为电压参考。
 
-## Pass 1: select a measured reference
+默认情况下，每个逻辑处理器都运行一个持续、错峰的轻负载 Worker，整个测量会话内
+不停止。Hardware Mode 也可以改用用户管理的外部负载；这只改变负载所有权，不改变
+CO 布局、采样、参考选择、搜索或恢复算法。
 
-For every physical core in ranking order:
+## 第一阶段：选择实测参考
 
-1. Set the current core to CO `0` and every other core to the user-selected negative
-   search floor.
-2. Wait for settling and collect two complete timestamped voltage windows.
-3. Combine both windows, remove the lowest and highest 10% of samples, and use the mean
-   of the central 80% as that core's comparable CO=0 baseline.
+按排名依次测量每个物理核心：
 
-Gold is the initial reference candidate. A later core replaces it only when that core's
-baseline is lower by more than the configured voltage tolerance. Differences inside the
-tolerance preserve the earlier ranking and prevent reference flapping. The selected core
-is marked `参考` in the UI. Its two combined baseline windows—about six seconds with
-default settings—become the single locked `Vref` for the rest of the run.
+1. 当前核心设为 CO `0`，其余核心设为用户选择的负压搜索下限。
+2. 等待稳定并采集两个完整、带时间戳的电压窗口。
+3. 合并两个窗口，去掉最低和最高各 10% 的样本，以中间 80% 的均值作为该核心可比
+   较的 CO=0 基线。
 
-When **measured-voltage ranking** is enabled, Pass 1 instead sorts every core by its
-measured CO=0 baseline from low to high. Exact ties preserve the user's input order. The
-sorted cores receive new Gold, Silver, and ordinary labels, and the lowest-voltage core
-becomes the locked reference.
+金核心是初始参考候选。只有后续核心的基线比它低超过配置的电压容差时，才替换参考；
+容差内的差异保留原排名，防止参考在噪声中来回切换。选中的核心在 UI 中标记为
+“参考”。其两段基线窗口合并后的结果——默认配置下约 6 秒——成为整轮固定的
+`Vref`。
 
-## Pass 2: align every other core
+启用“根据实测电压重新排名”时，第一阶段把全部核心按 CO=0 基线从低到高排序；
+完全相同的值保留用户输入顺序。排序后的核心重新获得金、银和普通标签，最低电压核心
+成为固定参考。
 
-For every non-reference physical core:
+## 第二阶段：对齐其他核心
 
-1. Reuse the single `Vref` locked from Pass 1 for every target core and every candidate.
-   The reference is not remeasured during Pass 2.
-2. Set the target core to the candidate and every other core—including the reference
-   core—to the selected negative floor, then verify the full layout.
-3. Test every signed candidate `0, -1, …, selected floor`.
-4. After settling, discard sensor readings queued before the current layout became
-   stable, then collect a timestamped sample window.
-5. Reject a window whose population standard deviation exceeds 6 mV; retry up to three
-   times.
-6. Remove the lowest and highest 10% of samples. Compare the central 80% mean with the
-   run-wide locked `Vref` using the configured tolerance. This estimator smooths
-   quantized sensor steps while excluding short spikes better than a raw mean.
-7. Stop on a tolerance match, a crossing, cancellation/failure, or the selected floor.
-8. On a crossing, select the smaller absolute voltage error. On an exact tie, select the
-   value closer to zero.
-9. If a fresh CO=0 measurement is already below the locked `Vref` beyond
-   tolerance, report `MEASUREMENT_UNSTABLE` at `0` rather than silently treating the
-   core as aligned or applying a negative value that would move it farther away.
-10. If the selected floor remains above `Vref + tolerance`, return `LIMIT_REACHED`,
-    `matched=false`.
+依次处理每个非参考核心：
 
-With measured-voltage ranking enabled, the first non-reference core starts at `0`.
-Every later core starts at the preceding measured rank's selected result CO. If that
-inherited start is already below `Vref` beyond tolerance, CurveAlign rejects the shortcut
-and safely restarts that core from `0`; it never continues farther negative from a known
-overshoot.
+1. 整轮对齐复用第一阶段锁定的同一个 `Vref`，不再重新测量参考核心。
+2. 当前核心设为候选 CO，其余所有核心（包括参考核心）设为负压下限，并验证完整布局。
+3. 搜索有符号候选 `0, -1, …, 负压下限`。
+4. 等待稳定后，先丢弃布局稳定前进入队列的传感器读数，再采集带时间戳窗口。
+5. 样本总体标准差超过 6 mV 时拒绝该窗口，最多重试三次。
+6. 去掉最低和最高各 10% 样本，使用中间 80% 均值与 `Vref` 比较。相较原始均值，
+   该估计器能平滑传感器量化步进，并减少短时尖峰影响。
+7. 遇到容差命中、电压交叉、取消/失败或负压下限时停止当前核心搜索。
+8. 电压交叉时选择绝对误差更小的一侧；完全相同时选择更接近 `0` 的 CO。
+9. 若新的 CO=0 测量已经比 `Vref` 低且超过容差，则在 `0` 报告
+   `MEASUREMENT_UNSTABLE`。继续负压只会让它离参考更远，因此不能静默视为已对齐。
+10. 到达下限仍高于 `Vref + 容差` 时返回 `LIMIT_REACHED`、`matched=false`。
 
-## Optional target-voltage profiles
+启用实测排名时，第一个非参考核心从 `0` 开始，之后每个核心从上一实测排名的结果 CO
+开始。若继承点已经低于 `Vref` 且超过容差，CurveAlign 放弃这个快捷起点并从 `0`
+重新搜索；不会从已知过冲点继续向更负方向移动。
 
-When voltage-limit profiling is enabled, CurveAlign first applies the complete set of
-Pass 2 result COs simultaneously. It settles and collects a new double-window
-measurement on the reference core. This post-apply measurement is the default profile's
-reference; the earlier Pass 1 `Vref` is not reused for this purpose.
+## 可选目标电压档
 
-The first target is the next strictly lower value on a 50 mV grid. Thus `1.2216V` maps
-to `1.20V`, `1.2800V` maps to `1.25V`, `1.1700V` maps to `1.15V`, and an exact
-`1.2000V` maps to `1.15V`.
+启用负压极限测试时，CurveAlign 先把第二阶段得到的全部结果 CO 同时写回。稳定后，
+在参考核心上重新采集一个双窗口。该测量是“默认 CO”档的参考电压；不会复用第一阶段
+的 `Vref`。
 
-For each target, cores are processed in current quality-rank order. A core starts at one
-CO step below its result in the preceding profile. Each later ranked core instead starts
-at the preceding rank's result in the current target profile. If that inherited
-candidate is already below the target beyond tolerance, CurveAlign rejects the shortcut
-and restarts at the current core's own preceding-profile CO. The target voltage is
-installed as the reference for every core. During each candidate, the current core
-receives that candidate and every other core—including cores already completed in this
-target profile—stays at the user-selected CO floor. Every candidate is therefore the
-same staggered, complete, verified layout used by normal alignment. Search stops at a
-tolerance match, voltage crossing, or the user-selected CO floor and chooses the nearest
-adjacent result on crossing.
+首个目标是严格更低的 50 mV 网格值：
 
-After the complete target profile is recorded, the UI asks whether to continue another
-20 mV lower, with **No** as the default. The first target still uses the strictly lower
-50 mV grid, so `1.2302V → 1.20V`; later targets use `1.20V → 1.18V → 1.16V`.
-The first target is automatic once the option has been confirmed at session start; every
-later target requires a new confirmation.
+- `1.2216 V → 1.20 V`
+- `1.2800 V → 1.25 V`
+- `1.1700 V → 1.15 V`
+- 恰好 `1.2000 V → 1.15 V`
 
-Every handled exit stops the workload and attempts to write and verify zero on every
-core. Every successfully verified complete CO layout is written to the session log.
-Final suggestions are exported but not applied.
+每个目标档按当前体质排名处理核心。当前核心首先从自己上一档结果再减 `1` 开始；
+同一目标档中，后续排名核心优先从上一排名刚选出的 CO 开始。如果继承候选已经低于
+目标且超过容差，则回退到当前核心自己的上一档 CO。
 
-The deterministic mock uses:
+当前目标电压是该档所有核心共同的参考。测试任一候选时，当前核心使用候选 CO，
+其余所有核心——包括本档已经完成的核心——始终保持用户选择的负压下限。每个候选
+因此与普通对齐使用相同的、完整且经过验证的布局。搜索在容差命中、电压交叉或负压
+下限停止；发生交叉时选择相邻候选中最接近目标的一侧。
+
+完成整档后，UI 询问是否再降低 20 mV，默认选择“不继续”。首档仍使用严格更低的
+50 mV 网格，因此 `1.2302 V → 1.20 V`；后续为
+`1.20 V → 1.18 V → 1.16 V`。启用功能后首档自动执行，每个后续档都必须重新确认。
+
+## 状态含义
+
+| UI 状态 | 含义 |
+|---|---|
+| 已匹配 | 某个候选落在配置的电压容差内 |
+| 最接近 | 相邻候选跨过参考，选择了绝对误差更小的一侧 |
+| 达到下限 | 搜索到用户下限仍未到达参考电压 |
+| 测量不稳定 | CO=0 已明显低于参考，或采样窗口无法满足稳定要求 |
+| 已停止 / 失败 | 用户取消或硬件、传感器、负载等路径发生错误 |
+
+“已匹配”不要求显示误差正好为 `0.0 mV`；只要绝对误差不超过用户设置的容差即可。
+传感器分辨率、量化和采样噪声会使最终差值有正有负。
+
+## 收尾与 Mock
+
+所有可处理退出都会停止内置负载，并尝试写入和验证全核心 `0`。每个成功验证的完整
+CO 布局写入会话日志；最终建议只导出，不留在硬件上。
+
+确定性 Mock 使用：
 
 ```text
 V(core, offset) = 1.225 V + 0.004 V × (offset - target_offset) + bounded noise
 ```
 
-This model verifies orchestration and selection rules. It is not a CPU electrical model.
+该模型只验证编排和选择规则，不是 CPU 电气模型。

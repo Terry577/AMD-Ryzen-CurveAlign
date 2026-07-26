@@ -1,27 +1,55 @@
-# Safety model
+# 安全模型
 
-CurveAlign modifies a firmware-facing runtime setting and cannot promise recovery after a
-hard lock, power loss, or reboot. Users must save work before a hardware session.
+CurveAlign 修改固件侧运行时参数。它只能在进程仍可执行时尝试恢复，无法承诺硬锁、
+蓝屏、掉电、重启或进程被强制终止后的状态。真实硬件会话前必须保存全部工作。
 
-Hard code constraints:
+## 不可削弱的不变量
 
-- hard validation permits only signed CO values `0` through `-50`;
-- the product search floor is user-selected from `-1` through `-50` and defaults to `-30`;
-- no value clipping;
-- no Boost Clock Override write path;
-- write/read-back verification and one retry;
-- cooperative cancellation that cannot bypass cleanup;
-- workload stop followed by all-core CO `0` restoration;
-- a recovery marker that remains active until restoration is verified;
-- real write tests skipped unless `CURVEALIGN_ALLOW_HARDWARE_WRITE=1`.
+- CO 只接受有符号整数 `-50..0`，非法值直接拒绝，不进行裁剪；
+- 用户搜索下限为 `-50..-1`，默认 `-30`，搜索步进固定为 `-1`；
+- 没有 Boost Override、PPT/TDC/EDC、Scalar、Curve Shaper、BIOS 或核心禁用写路径；
+- 每个候选写入完整核心布局并读回验证，失败最多重试一次；
+- 布局验证成功后才允许稳定等待和采样；
+- 协作式取消不能绕过清理；
+- 所有可处理退出都会停止内置负载，再写入并验证全核心 CO=0；
+- 恢复标记只有在全核心零值验证成功后才清除；
+- 计算结果只写入报告，不作为最终硬件布局保留；
+- 每次进入 Hardware Mode 都要求明确选择和 `I UNDERSTAND`；
+- 外部负载模式不声称可以启动、停止或验证第三方负载；
+- 电压对齐结果不描述为“稳定”“绝对安全”或稳定性认证。
 
-Release preflight must additionally verify administrator elevation, Windows 10/11 x64,
-AMD identity/support mode, one application instance, complete physical/SMT mapping, SMU
-CLI availability/readback, selected voltage/temperature sensors, sensor cadence, reasonable
-voltage, temperature below 90°C, and no pending recovery.
+真实硬件测试还应检查管理员权限、Windows 10/11 x64、AMD 身份与支持模式、单实例、
+完整物理核心/SMT 映射、SMU CLI 可用性、写入读回、人工确认的电压传感器、传感器
+刷新率、合理电压、低于 90°C 的温度和无待处理恢复标记。
 
-The first-round SMU probe has a hard read-only option allowlist. It cannot invoke
-`--offset`, PBO Scalar, core-disable, or enable-all commands.
+## 分层防护
 
-CurveAlign reports a fixed-light-load voltage-alignment suggestion. It is not a complete
-stability certification and must never be described as “100% stable” or “absolutely safe.”
+1. **用户选择**：默认 Dry Run；Hardware Mode、零值冒烟和完整运行分别确认。
+2. **配置验证**：拓扑、排名、传感器、值域和搜索参数在启动前检查。
+3. **算法验证**：每次候选先验证完整布局和硬边界。
+4. **后端验证**：SMU 适配器再次验证每个值，使用固定参数、超时和退出码检查。
+5. **读回验证**：写入后读取全部核心；不一致时仅进行一次有限重试。
+6. **恢复标记**：真实会话在写入前持久化待恢复状态。
+7. **统一恢复**：完成、停止、传感器错误、CLI 错误和 UI 关闭走同一恢复函数。
+8. **报告留痕**：成功验证的布局、候选、原始样本和恢复结果进入会话记录。
+
+## 无法消除的风险
+
+- 较深负压可以立即造成系统冻结或重启；
+- 主板 Vcore 是共享/聚合观测，不是每核心独立电压探针；
+- 温度、Boost、后台任务和外部负载漂移会影响短窗口测量；
+- 某一轻负载下电压接近不代表其他频率、指令集或瞬态稳定；
+- 不同 CPU、主板、BIOS 和 SMU 版本可能具有不同命令语义；
+- 进程失去执行机会时，任何软件级 `finally` 都无法运行；
+- 全核心恢复到 `0` 是本应用的中性收尾值，不等同于恢复用户 BIOS 中的全部设置。
+
+## 测试门控
+
+默认测试套件使用 Mock，不执行真实写入。标记为 `hardware` 的开发测试还要求
+`CURVEALIGN_ALLOW_HARDWARE_WRITE=1`；这个变量只是防止误运行测试，不能替代应用内
+确认、人工审查和专用测试机。
+
+Phase 0 的 `smu_probe` 保留固定只读命令 allowlist，不能调用 `--offset`、PBO
+Scalar、核心禁用或 enable-all 命令。它用于诊断，不是产品 Hardware Mode 的写后端。
+
+安全漏洞报告流程见 SECURITY.md。
