@@ -8,6 +8,7 @@ from pathlib import Path
 from curvealign.algorithm.limits import validate_co_offset, validate_offsets
 from curvealign.domain.errors import BackendError
 from curvealign.domain.models import CoreTopology
+from curvealign.infrastructure.processes import hidden_window_subprocess_kwargs
 from curvealign.infrastructure.smu.parser import parse_core_statuses, parse_offsets_terse
 
 
@@ -76,6 +77,7 @@ class RyzenSmuCliReader:
                 text=True,
                 timeout=self._timeout_seconds,
                 shell=False,
+                **hidden_window_subprocess_kwargs(),
             )
         except subprocess.TimeoutExpired as exc:
             raise BackendError(
@@ -178,6 +180,7 @@ class RyzenSmuCliBackend:
                 text=True,
                 timeout=self._timeout_seconds,
                 shell=False,
+                **hidden_window_subprocess_kwargs(),
             )
         except subprocess.TimeoutExpired as exc:
             raise BackendError(

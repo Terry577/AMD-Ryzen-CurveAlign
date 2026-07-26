@@ -30,6 +30,7 @@ def test_reader_uses_absolute_allowlisted_shell_free_command(tmp_path: Path) -> 
     assert arguments[1] == "--get-offsets-terse"
     assert run.call_args.kwargs["shell"] is False
     assert run.call_args.kwargs["timeout"] == 10.0
+    assert "creationflags" in run.call_args.kwargs
 
 
 def test_timeout_becomes_backend_error(tmp_path: Path) -> None:

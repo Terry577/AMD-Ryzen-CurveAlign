@@ -2,6 +2,13 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.2.7 - 2026-07-27
+
+- Hid SMU CLI, Sensor Helper, and Workload Helper console windows with
+  `CREATE_NO_WINDOW` while preserving stdout, stderr, JSON Lines, timeouts, and errors.
+- Rewrote README usage, output, troubleshooting, release, architecture, algorithm, and
+  safety documentation to match the implemented product.
+
 ## v0.2.6 - 2026-07-26
 
 - Simplified the default-voltage profile header to a plain voltage such as `1.2233V`,

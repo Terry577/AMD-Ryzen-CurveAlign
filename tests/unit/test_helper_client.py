@@ -59,6 +59,7 @@ def test_enumerate_sensors_uses_read_only_command(tmp_path) -> None:
     assert sensors[0]["sensor_name"] == "CPU Core"
     assert run.call_args.args[0][1] == "enumerate"
     assert run.call_args.kwargs["shell"] is False
+    assert "creationflags" in run.call_args.kwargs
 
 
 def test_enumeration_failure_and_constructor_validation(tmp_path) -> None:
@@ -101,6 +102,19 @@ def test_stream_captures_json_lines(tmp_path) -> None:
     command = popen.call_args.args[0]
     assert command[1] == "stream"
     assert "--duration-ms" in command
+    assert "creationflags" in popen.call_args.kwargs
+
+
+def test_product_voltage_stream_uses_hidden_window_flags(tmp_path) -> None:
+    fake = FakeProcess([voltage_line()])
+    provider = SensorHelperVoltageProvider(helper_path(tmp_path))
+    provider.initialize()
+
+    with patch("subprocess.Popen", return_value=fake) as popen:
+        provider.select_sensor("/cpu/voltage/0")
+        provider.close()
+
+    assert "creationflags" in popen.call_args.kwargs
 
 
 def test_helper_crash_and_stream_argument_validation(tmp_path) -> None:

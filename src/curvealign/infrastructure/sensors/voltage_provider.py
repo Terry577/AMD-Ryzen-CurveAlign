@@ -10,6 +10,7 @@ from pathlib import Path
 
 from curvealign.domain.errors import MeasurementError, SensorStaleError
 from curvealign.domain.models import VoltageSample, VoltageSensor
+from curvealign.infrastructure.processes import hidden_window_subprocess_kwargs
 from curvealign.infrastructure.sensors.helper_client import (
     SensorHelperClient,
     parse_voltage_reading,
@@ -93,6 +94,7 @@ class SensorHelperVoltageProvider:
                 text=True,
                 bufsize=1,
                 shell=False,
+                **hidden_window_subprocess_kwargs(),
             )
         except OSError as exc:
             raise MeasurementError(f"could not start Sensor Helper: {exc}") from exc

@@ -35,6 +35,7 @@ def test_hardware_backend_write_is_complete_shell_free_and_verified(tmp_path) ->
     assert write_arguments[1:] == ["--offset", "0:0,1:-7"]
     assert run.call_args_list[0].kwargs["shell"] is False
     assert run.call_args_list[0].kwargs["timeout"] == 10.0
+    assert "creationflags" in run.call_args_list[0].kwargs
 
 
 def test_hardware_backend_gate_bounds_and_complete_layout(tmp_path) -> None:

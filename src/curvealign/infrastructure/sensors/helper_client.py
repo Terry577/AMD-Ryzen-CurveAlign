@@ -15,6 +15,7 @@ from typing import Any
 
 from curvealign.diagnostics.models import SensorBenchmarkSample
 from curvealign.domain.errors import MeasurementError
+from curvealign.infrastructure.processes import hidden_window_subprocess_kwargs
 
 
 def parse_sensor_description(line: str) -> dict[str, Any]:
@@ -104,6 +105,7 @@ class SensorHelperClient:
                 text=True,
                 timeout=self._timeout,
                 shell=False,
+                **hidden_window_subprocess_kwargs(),
             )
         except (OSError, subprocess.SubprocessError) as exc:
             raise MeasurementError(f"sensor helper enumeration failed: {exc}") from exc
@@ -142,6 +144,7 @@ class SensorHelperClient:
                 text=True,
                 bufsize=1,
                 shell=False,
+                **hidden_window_subprocess_kwargs(),
             )
         except OSError as exc:
             raise MeasurementError(f"could not start sensor helper: {exc}") from exc

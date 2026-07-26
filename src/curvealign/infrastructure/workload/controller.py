@@ -13,6 +13,7 @@ from typing import Any, TextIO
 
 from curvealign.config.defaults import INTERNAL_MEMORY_ALLOCATION_PERCENT
 from curvealign.diagnostics.models import LogicalProcessorLocation
+from curvealign.infrastructure.processes import hidden_window_subprocess_kwargs
 
 
 class AllLogicalWorkloadController:
@@ -110,7 +111,7 @@ class AllLogicalWorkloadController:
                 errors="replace",
                 bufsize=1,
                 shell=False,
-                creationflags=int(getattr(subprocess, "CREATE_NO_WINDOW", 0)),
+                **hidden_window_subprocess_kwargs(),
             )
         except OSError as exc:
             self._process = None
