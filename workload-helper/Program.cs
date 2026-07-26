@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
@@ -10,6 +11,9 @@ internal static class Program
 {
     private const int VectorBytes = 32;
     private const int PageBytes = 4096;
+    private const int VectorsPerBurst = 2;
+    private const int PauseInstructionsPerBurst = 32768;
+    private const int PauseInstructionsPerPageTouch = 512;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false
@@ -127,7 +131,10 @@ internal static class Program
                     targets.Count,
                     allocatedBytes,
                     memoryPercent,
-                    "AVX2"));
+                    "AVX2",
+                    "rate_limited",
+                    VectorsPerBurst,
+                    PauseInstructionsPerBurst));
 
             var command = Task.Run(Console.ReadLine);
             while (!cancellation.IsCancellationRequested)
@@ -199,22 +206,30 @@ internal static class Program
             for (ulong offset = 0; offset < length; offset += PageBytes)
             {
                 memory[(nint)(start + offset)] = (byte)workerIndex;
+                PauseMany(PauseInstructionsPerPageTouch);
             }
             initialized.Signal();
             initializationReported = true;
             startGate.Wait(cancellation);
 
             var pattern = Vector256.Create((byte)(0x5A ^ workerIndex));
+            var cursor = start;
+            var end = start + length;
             while (!cancellation.IsCancellationRequested)
             {
-                var end = start + length;
-                for (var address = start; address + VectorBytes <= end; address += VectorBytes)
+                for (var vector = 0; vector < VectorsPerBurst; vector++)
                 {
-                    var pointer = memory + (nint)address;
+                    if (cursor + VectorBytes > end)
+                    {
+                        cursor = start;
+                    }
+                    var pointer = memory + (nint)cursor;
                     var value = Avx.LoadVector256(pointer);
                     Avx.Store(pointer, Avx2.Xor(value, pattern));
+                    cursor += VectorBytes;
                 }
                 Interlocked.Increment(ref iterations[workerIndex]);
+                PauseMany(PauseInstructionsPerBurst);
             }
         }
         catch (OperationCanceledException)
@@ -231,6 +246,15 @@ internal static class Program
             {
                 initialized.Signal();
             }
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void PauseMany(int count)
+    {
+        for (var iteration = 0; iteration < count; iteration++)
+        {
+            X86Base.Pause();
         }
     }
 

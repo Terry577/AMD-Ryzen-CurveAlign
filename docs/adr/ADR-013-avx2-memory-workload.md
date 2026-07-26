@@ -1,6 +1,6 @@
 # ADR-013: Use a dedicated AVX2 memory workload helper
 
-Status: Accepted
+Status: Superseded by ADR-014
 
 ## Context
 
@@ -39,4 +39,5 @@ instruction-level equivalence with AIDA64 or stability certification.
 
 ADR-007 is superseded because the product no longer uses a configurable duty-cycle
 process. Historical Phase 0 duty-cycle probes remain diagnostic artifacts and are not the
-v0.1.15 product workload.
+v0.1.15 product workload. v0.1.15 was later withdrawn after real negative-CO use showed
+that continuous full-buffer scanning was too strong; ADR-014 defines the replacement.

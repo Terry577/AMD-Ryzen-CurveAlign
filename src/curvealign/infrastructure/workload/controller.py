@@ -54,6 +54,7 @@ class AllLogicalWorkloadController:
         self._active_worker_count: int = 0
         self._allocated_bytes: int = 0
         self._instruction_set: str = ""
+        self._load_profile: str = ""
         self._last_heartbeat_at: float | None = None
 
     @property
@@ -76,6 +77,11 @@ class AllLogicalWorkloadController:
     def instruction_set(self) -> str:
         """Return the helper-confirmed SIMD implementation."""
         return self._instruction_set
+
+    @property
+    def load_profile(self) -> str:
+        """Return the helper-confirmed workload safety profile."""
+        return self._load_profile
 
     def start(self, _logical_cpu_id: int) -> None:
         """Start every pinned worker; repeated calls are health checks."""
@@ -229,6 +235,10 @@ class AllLogicalWorkloadController:
             self._instruction_set = str(message.get("instruction_set", ""))
             if self._instruction_set != "AVX2":
                 self._failure = "workload helper did not confirm AVX2"
+                return
+            self._load_profile = str(message.get("load_profile", ""))
+            if self._load_profile != "rate_limited":
+                self._failure = "workload helper did not confirm the rate-limited profile"
                 return
             self._last_heartbeat_at = time.monotonic()
         elif kind == "heartbeat":

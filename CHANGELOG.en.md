@@ -2,6 +2,13 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.16 - 2026-07-26
+
+- Replaced continuous full-memory AVX2 scanning with a heavily rate-limited 64-byte batch
+  per logical thread.
+- Rate-limited memory warm-up and rejected incompatible older workload helpers.
+- Clarified that 5% memory allocation is not a CPU-load percentage.
+
 ## v0.1.15 - 2026-07-26
 
 > **Withdrawn:** this version's built-in workload continuously scanned its full memory
