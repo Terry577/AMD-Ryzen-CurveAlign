@@ -41,6 +41,13 @@ class CoreTableModel(QAbstractTableModel):
         self._show_result_co = True
 
     def initialize_ranking(self, ranking: list[int]) -> None:
+        self._initialize_rows(ranking, quality_known=True)
+
+    def initialize_unranked(self, core_ids: list[int]) -> None:
+        """Show detected cores without implying an unmeasured quality ranking."""
+        self._initialize_rows(core_ids, quality_known=False)
+
+    def _initialize_rows(self, core_ids: list[int], *, quality_known: bool) -> None:
         self.beginResetModel()
         self._profile_columns = []
         self._show_result_co = True
@@ -48,8 +55,24 @@ class CoreTableModel(QAbstractTableModel):
             {
                 "rank": rank,
                 "core": core_id,
-                "base_type": ("金核心" if rank == 1 else "银核心" if rank == 2 else "普通"),
-                "type": "金核心" if rank == 1 else "银核心" if rank == 2 else "普通",
+                "base_type": (
+                    "金核心"
+                    if quality_known and rank == 1
+                    else "银核心"
+                    if quality_known and rank == 2
+                    else "普通"
+                    if quality_known
+                    else "待测"
+                ),
+                "type": (
+                    "金核心"
+                    if quality_known and rank == 1
+                    else "银核心"
+                    if quality_known and rank == 2
+                    else "普通"
+                    if quality_known
+                    else "待测"
+                ),
                 "current_co": 0,
                 "testing_co": "—",
                 "voltage": "—",
@@ -60,7 +83,7 @@ class CoreTableModel(QAbstractTableModel):
                 "status": "等待",
                 "profiles": {},
             }
-            for rank, core_id in enumerate(ranking, start=1)
+            for rank, core_id in enumerate(core_ids, start=1)
         ]
         self.endResetModel()
 
@@ -201,7 +224,7 @@ class CoreTableModel(QAbstractTableModel):
         """Append one CO profile column immediately before the status column."""
         key = f"profile:{len(self._profile_columns)}"
         label = (
-            f"{profile.target_voltage_v:.4f}V（默认 CO）"
+            f"{profile.target_voltage_v:.4f}V 默认 CO"
             if profile.is_default_profile
             else f"{profile.target_voltage_v:.2f}V"
         )

@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.2.3 - 2026-07-26
+
+- Displayed every core as Pending until an empty ranking has actually been measured.
+- Moved logs beside reports and changed Windows distribution to a ZIP containing the
+  single EXE, blank `settings.json`, and reserved `reports/` and `logs/` directories.
+
 ## v0.2.2 - 2026-07-26
 
 - Removed in-place upgrade and legacy-settings migration code.
