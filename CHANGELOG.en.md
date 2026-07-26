@@ -2,6 +2,13 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.12 - 2026-07-26
+
+- Loaded SMU CLI and Sensor Helper only from the bundled application resources.
+- Added automatic startup component detection and sensor enumeration.
+- Removed custom component path fields and documented the current architecture and safety
+  model.
+
 ## v0.1.11 - 2026-07-25
 
 - Removed the duplicate Result CO column after generating the default-voltage profile.

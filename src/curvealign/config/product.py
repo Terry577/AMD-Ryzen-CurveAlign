@@ -13,8 +13,6 @@ class ProductSettings(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    smu_cli_path: str = ""
-    sensor_helper_path: str = ""
     selected_sensor_id: str = ""
     selected_hardware_id: str = ""
     selected_sensor_name: str = ""

@@ -12,8 +12,6 @@ from curvealign.infrastructure.persistence.settings_store import (
 def test_product_settings_round_trip_without_confirmation_phrase(tmp_path) -> None:
     path = tmp_path / "settings.json"
     settings = ProductSettings(
-        smu_cli_path="C:/CurveAlign/ryzen-smu-cli.exe",
-        sensor_helper_path="C:/CurveAlign/CurveAlign.SensorHelper.exe",
         selected_sensor_id="/lpc/voltage/4",
         selected_hardware_id="/lpc/nct",
         selected_sensor_name="Vcore",
@@ -32,7 +30,21 @@ def test_product_settings_round_trip_without_confirmation_phrase(tmp_path) -> No
     assert payload["use_internal_workload"] is False
     assert payload["use_measured_ranking"] is True
     assert payload["enable_voltage_limit_test"] is True
+    assert "smu_cli_path" not in payload
+    assert "sensor_helper_path" not in payload
     assert load_product_settings(tmp_path / "missing.json") == ProductSettings()
+
+
+def test_product_settings_ignore_legacy_component_paths() -> None:
+    settings = ProductSettings.model_validate(
+        {
+            "smu_cli_path": "C:/old/custom/ryzen-smu-cli.exe",
+            "sensor_helper_path": "C:/old/custom/CurveAlign.SensorHelper.exe",
+        }
+    )
+    payload = settings.model_dump()
+    assert "smu_cli_path" not in payload
+    assert "sensor_helper_path" not in payload
 
 
 def test_product_settings_reject_invalid_ranking() -> None:
