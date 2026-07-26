@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.19 - 2026-07-26
+
+- Further reduced AVX2 instruction density while keeping every logical thread active.
+- Retained BelowNormal priority and yielding so Sensor Helper and the UI can preempt load.
+- Removed the user-facing memory-allocation control and fixed the workspace at 5%.
+
 ## v0.1.18 - 2026-07-26
 
 - Lowered workload process/thread priority and reduced AVX2 batch frequency.

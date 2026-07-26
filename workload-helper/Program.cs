@@ -13,7 +13,7 @@ internal static class Program
     private const int VectorBytes = 32;
     private const int PageBytes = 4096;
     private const int VectorsPerBurst = 2;
-    private const int PauseInstructionsPerBurst = 131072;
+    private const int PauseInstructionsPerBurst = 262144;
     private const int PagesPerInitializationYield = 64;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -135,7 +135,7 @@ internal static class Program
                     allocatedBytes,
                     memoryPercent,
                     "AVX2",
-                    "continuous_low_priority",
+                    "continuous_ultralight",
                     VectorsPerBurst,
                     PauseInstructionsPerBurst,
                     true,

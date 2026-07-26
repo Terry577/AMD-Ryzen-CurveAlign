@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Any, TextIO
 
+from curvealign.config.defaults import INTERNAL_MEMORY_ALLOCATION_PERCENT
 from curvealign.diagnostics.models import LogicalProcessorLocation
 
 
@@ -22,7 +23,6 @@ class AllLogicalWorkloadController:
         executable: Path,
         targets: tuple[LogicalProcessorLocation, ...],
         *,
-        memory_allocation_percent: float = 5.0,
         startup_timeout_seconds: float = 120.0,
         heartbeat_timeout_seconds: float = 5.0,
     ) -> None:
@@ -35,8 +35,6 @@ class AllLogicalWorkloadController:
             raise ValueError("at least one logical processor is required")
         if len({target.global_id for target in targets}) != len(targets):
             raise ValueError("logical processor targets must be unique")
-        if not 1.0 <= memory_allocation_percent <= 25.0:
-            raise ValueError("memory allocation percent must be in [1, 25]")
         if startup_timeout_seconds <= 0 or heartbeat_timeout_seconds <= 0:
             raise ValueError("workload timeouts must be positive")
 
@@ -44,7 +42,6 @@ class AllLogicalWorkloadController:
         self._targets: tuple[LogicalProcessorLocation, ...] = tuple(
             sorted(targets, key=lambda item: item.global_id)
         )
-        self._memory_allocation_percent: float = memory_allocation_percent
         self._startup_timeout_seconds: float = startup_timeout_seconds
         self._heartbeat_timeout_seconds: float = heartbeat_timeout_seconds
         self._process: subprocess.Popen[str] | None = None
@@ -98,7 +95,7 @@ class AllLogicalWorkloadController:
             str(self._executable),
             "run",
             "--memory-percent",
-            format(self._memory_allocation_percent, "g"),
+            format(INTERNAL_MEMORY_ALLOCATION_PERCENT, "g"),
             "--targets",
             target_specification,
         ]
@@ -237,10 +234,8 @@ class AllLogicalWorkloadController:
                 self._failure = "workload helper did not confirm AVX2"
                 return
             self._load_profile = str(message.get("load_profile", ""))
-            if self._load_profile != "continuous_low_priority":
-                self._failure = (
-                    "workload helper did not confirm the continuous low-priority profile"
-                )
+            if self._load_profile != "continuous_ultralight":
+                self._failure = "workload helper did not confirm the continuous ultralight profile"
                 return
             self._last_heartbeat_at = time.monotonic()
         elif kind == "heartbeat":

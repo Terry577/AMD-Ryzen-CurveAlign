@@ -18,9 +18,11 @@ a periodic sleep-based duty cycle.
 - Keep every worker continuously runnable; do not add a periodic sleep to steady state.
 - Set both the helper process and every worker thread to `BelowNormal`.
 - Keep each AVX2 burst at one 64-byte cache line.
-- Increase the interval to 131,072 `PAUSE` instructions and call `Thread.Yield()` after
+- Use 262,144 `PAUSE` instructions and call `Thread.Yield()` after
   every burst.
-- Report `load_profile=continuous_low_priority`, `scheduler_priority=below_normal`, and
+- Fix product memory allocation at 5%. The helper's diagnostic CLI remains parameterized,
+  but the desktop product exposes no allocation control.
+- Report `load_profile=continuous_ultralight`, `scheduler_priority=below_normal`, and
   the exact burst parameters. The Python controller rejects earlier helper profiles.
 - Increase the Sensor Helper queue wait from one to three seconds. Process exit and
   malformed data still fail immediately.
