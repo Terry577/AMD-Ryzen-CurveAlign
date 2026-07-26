@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.17 - 2026-07-26
+
+- Fixed controls occasionally remaining disabled after a run completed.
+- Kept workload options editable in idle states and prevented smoke tests from overlapping
+  full calculations.
+
 ## v0.1.16 - 2026-07-26
 
 - Replaced continuous full-memory AVX2 scanning with a heavily rate-limited 64-byte batch
