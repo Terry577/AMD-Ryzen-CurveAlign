@@ -2,6 +2,15 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.15 - 2026-07-26
+
+> **Withdrawn:** this version's built-in workload continuously scanned its full memory
+> workspace and proved too aggressive during real undervolt testing.
+
+- Introduced the .NET 8 all-thread AVX2 Workload Helper.
+- Added processor-group affinity, memory-page warm-up, readiness checks, heartbeat
+  monitoring, and workload metadata in reports.
+
 ## v0.1.14 - 2026-07-26
 
 - Replaced four always-visible sampling fields with Fast, Standard, Accurate, and Custom

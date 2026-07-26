@@ -71,7 +71,7 @@ class CoreRankingProvider(Protocol):
 
 
 class WorkloadController(Protocol):
-    """Run a pinned light workload."""
+    """Run a persistent all-logical-processor workload."""
 
     def start(self, logical_cpu_id: int) -> None:
         """Start or retarget the workload."""

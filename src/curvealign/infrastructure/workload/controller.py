@@ -1,82 +1,60 @@
-"""Persistent staggered all-logical-processor light workload."""
+"""Persistent AVX2 all-logical-processor memory workload."""
 
 from __future__ import annotations
 
-import multiprocessing
-import os
+import json
+import queue
+import subprocess
+import sys
+import threading
 import time
-from typing import Any
+from pathlib import Path
+from typing import Any, TextIO
 
 from curvealign.diagnostics.models import LogicalProcessorLocation
-from curvealign.infrastructure.workload.light_load import (
-    current_processor_location,
-    set_current_thread_affinity,
-)
-
-
-def _persistent_worker(
-    target: LogicalProcessorLocation,
-    load_percent: float,
-    period_seconds: float,
-    common_start_ns: int,
-    phase_offset_ns: int,
-    stop_event: Any,
-) -> None:
-    set_current_thread_affinity(target)
-    period_ns = int(period_seconds * 1_000_000_000)
-    busy_budget_ns = period_ns * load_percent / 100.0
-    target_start_ns = common_start_ns + phase_offset_ns
-    while not stop_event.is_set():
-        remaining_ns = target_start_ns - time.perf_counter_ns()
-        if remaining_ns <= 0:
-            break
-        stop_event.wait(min(remaining_ns / 1_000_000_000, 0.010))
-    accumulator = 1.0
-    while not stop_event.is_set():
-        started_ns = time.perf_counter_ns()
-        busy_deadline_ns = started_ns + int(max(0.0, min(period_ns, busy_budget_ns)))
-        while time.perf_counter_ns() < busy_deadline_ns:
-            accumulator = accumulator * 1.0000001 + 0.0000001
-            if accumulator > 10.0:
-                accumulator = 1.0
-        busy_ended_ns = time.perf_counter_ns()
-        busy_ns = busy_ended_ns - started_ns
-        remaining_ns = period_ns - busy_ns
-        if remaining_ns > 0:
-            stop_event.wait(remaining_ns / 1_000_000_000)
-        ended_ns = time.perf_counter_ns()
-        desired_busy_ns = (ended_ns - started_ns) * load_percent / 100.0
-        busy_budget_ns += 0.5 * (desired_busy_ns - busy_ns)
-        busy_budget_ns = max(0.0, min(float(period_ns), busy_budget_ns))
-        observed_group, observed_number = current_processor_location()
-        if observed_group != target.group or observed_number != target.processor_number:
-            raise RuntimeError(f"workload affinity moved from logical processor {target.global_id}")
 
 
 class AllLogicalWorkloadController:
-    """Start and health-check one staggered worker per logical processor."""
+    """Run and health-check the bundled AVX2 memory workload helper."""
 
     def __init__(
         self,
+        executable: Path,
         targets: tuple[LogicalProcessorLocation, ...],
         *,
-        load_percent: float = 5.0,
-        period_seconds: float = 0.100,
+        memory_allocation_percent: float = 5.0,
+        startup_timeout_seconds: float = 120.0,
+        heartbeat_timeout_seconds: float = 5.0,
     ) -> None:
-        if os.name != "nt":
+        if sys.platform != "win32":
             raise OSError("the product workload controller requires Windows")
+        resolved = executable.expanduser().resolve()
+        if not resolved.is_file():
+            raise FileNotFoundError(f"workload helper not found: {resolved}")
         if not targets:
             raise ValueError("at least one logical processor is required")
-        if not 0 < load_percent <= 100:
-            raise ValueError("load_percent must be in (0, 100]")
-        if period_seconds <= 0:
-            raise ValueError("period_seconds must be positive")
-        self._targets = tuple(sorted(targets, key=lambda item: item.global_id))
-        self._load_percent = load_percent
-        self._period_seconds = period_seconds
-        self._context = multiprocessing.get_context("spawn")
-        self._stop_event: Any = None
-        self._processes: list[Any] = []
+        if len({target.global_id for target in targets}) != len(targets):
+            raise ValueError("logical processor targets must be unique")
+        if not 1.0 <= memory_allocation_percent <= 25.0:
+            raise ValueError("memory allocation percent must be in [1, 25]")
+        if startup_timeout_seconds <= 0 or heartbeat_timeout_seconds <= 0:
+            raise ValueError("workload timeouts must be positive")
+
+        self._executable: Path = resolved
+        self._targets: tuple[LogicalProcessorLocation, ...] = tuple(
+            sorted(targets, key=lambda item: item.global_id)
+        )
+        self._memory_allocation_percent: float = memory_allocation_percent
+        self._startup_timeout_seconds: float = startup_timeout_seconds
+        self._heartbeat_timeout_seconds: float = heartbeat_timeout_seconds
+        self._process: subprocess.Popen[str] | None = None
+        self._reader_thread: threading.Thread | None = None
+        self._messages: queue.Queue[dict[str, Any]] = queue.Queue()
+        self._failure: str | None = None
+        self._active_worker_count: int = 0
+        self._allocated_bytes: int = 0
+        self._instruction_set: str = ""
+        self._last_heartbeat_at: float | None = None
 
     @property
     def worker_count(self) -> int:
@@ -85,54 +63,179 @@ class AllLogicalWorkloadController:
 
     @property
     def active_worker_count(self) -> int:
-        """Return the number of currently alive workers."""
-        return sum(process.is_alive() for process in self._processes)
+        """Return the most recently reported live worker count."""
+        self._drain_messages()
+        return self._active_worker_count
+
+    @property
+    def allocated_bytes(self) -> int:
+        """Return the helper-confirmed process-wide memory allocation."""
+        return self._allocated_bytes
+
+    @property
+    def instruction_set(self) -> str:
+        """Return the helper-confirmed SIMD implementation."""
+        return self._instruction_set
 
     def start(self, _logical_cpu_id: int) -> None:
-        """Start all logical workers; repeated calls are health checks/no-ops."""
-        if self._processes:
+        """Start every pinned worker; repeated calls are health checks."""
+        if self._process is not None:
             if not self.is_running():
-                raise RuntimeError("one or more light-workload workers exited")
+                detail = self._failure or "workload helper stopped responding"
+                raise RuntimeError(detail)
             return
-        self._stop_event = self._context.Event()
-        common_start_ns = time.perf_counter_ns() + 1_000_000_000
-        period_ns = int(self._period_seconds * 1_000_000_000)
-        for index, target in enumerate(self._targets):
-            phase_offset_ns = int(period_ns * index / len(self._targets))
-            process = self._context.Process(
-                target=_persistent_worker,
-                args=(
-                    target,
-                    self._load_percent,
-                    self._period_seconds,
-                    common_start_ns,
-                    phase_offset_ns,
-                    self._stop_event,
-                ),
-                name=f"CurveAlign-Load-{target.global_id}",
+
+        target_specification = ",".join(
+            f"{target.group}:{target.processor_number}" for target in self._targets
+        )
+        command = [
+            str(self._executable),
+            "run",
+            "--memory-percent",
+            format(self._memory_allocation_percent, "g"),
+            "--targets",
+            target_specification,
+        ]
+        try:
+            self._process = subprocess.Popen(
+                command,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                shell=False,
+                creationflags=int(getattr(subprocess, "CREATE_NO_WINDOW", 0)),
             )
-            process.start()
-            self._processes.append(process)
-        time.sleep(1.2)
-        if not self.is_running():
+        except OSError as exc:
+            self._process = None
+            raise RuntimeError(f"could not start workload helper: {exc}") from exc
+
+        assert self._process.stdout is not None
+        self._reader_thread = threading.Thread(
+            target=self._read_messages,
+            args=(self._process.stdout,),
+            name="CurveAlign-Workload-Reader",
+            daemon=True,
+        )
+        self._reader_thread.start()
+        deadline = time.monotonic() + self._startup_timeout_seconds
+        try:
+            while time.monotonic() < deadline:
+                if self._process.poll() is not None:
+                    self._drain_messages()
+                    detail = self._failure or (
+                        f"workload helper exited with code {self._process.returncode}"
+                    )
+                    raise RuntimeError(detail)
+                try:
+                    message = self._messages.get(
+                        timeout=min(0.1, max(0.0, deadline - time.monotonic()))
+                    )
+                except queue.Empty:
+                    continue
+                self._handle_message(message)
+                if self._failure is not None:
+                    raise RuntimeError(self._failure)
+                if message.get("kind") == "ready":
+                    if self._active_worker_count != self.worker_count:
+                        raise RuntimeError("workload helper started an incomplete worker set")
+                    return
+            raise TimeoutError("timed out while preparing the AVX2 memory workload")
+        except Exception:
             self.stop()
-            raise RuntimeError("failed to start every light-workload worker")
+            raise
 
     def stop(self) -> None:
-        """Stop every worker gracefully, then terminate only if one is stuck."""
-        if self._stop_event is not None:
-            self._stop_event.set()
-        for process in self._processes:
-            process.join(timeout=2.0)
-            if process.is_alive():
-                process.terminate()
-                process.join(timeout=1.0)
-        self._processes.clear()
-        self._stop_event = None
+        """Ask the helper to stop, then terminate it only if graceful exit fails."""
+        process = self._process
+        if process is None:
+            return
+        if process.poll() is None and process.stdin is not None:
+            try:
+                process.stdin.write("stop\n")
+                process.stdin.flush()
+            except OSError:
+                pass
+        try:
+            process.wait(timeout=6.0)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            try:
+                process.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=2.0)
+        if self._reader_thread is not None:
+            self._reader_thread.join(timeout=1.0)
+        self._process = None
+        self._reader_thread = None
+        self._active_worker_count = 0
+        self._last_heartbeat_at = None
 
     def is_running(self) -> bool:
-        """Return true only while every configured worker is alive."""
-        return bool(self._processes) and self.active_worker_count == len(self._targets)
+        """Return true only while the process and every AVX2 worker are healthy."""
+        process = self._process
+        if process is None or process.poll() is not None:
+            return False
+        self._drain_messages()
+        if (
+            self._failure is not None
+            or self._active_worker_count != self.worker_count
+            or self._last_heartbeat_at is None
+        ):
+            return False
+        return time.monotonic() - self._last_heartbeat_at <= self._heartbeat_timeout_seconds
+
+    def _read_messages(self, stdout: TextIO) -> None:
+        for line in stdout:
+            if not line.strip():
+                continue
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError:
+                self._messages.put(
+                    {
+                        "kind": "error",
+                        "message": "workload helper emitted invalid JSON",
+                    }
+                )
+                continue
+            if not isinstance(value, dict):
+                self._messages.put(
+                    {
+                        "kind": "error",
+                        "message": "workload helper emitted a non-object message",
+                    }
+                )
+                continue
+            self._messages.put(value)
+
+    def _drain_messages(self) -> None:
+        while True:
+            try:
+                message = self._messages.get_nowait()
+            except queue.Empty:
+                return
+            self._handle_message(message)
+
+    def _handle_message(self, message: dict[str, Any]) -> None:
+        kind = message.get("kind")
+        if kind == "ready":
+            self._active_worker_count = int(message.get("worker_count", 0))
+            self._allocated_bytes = int(message.get("allocated_bytes", 0))
+            self._instruction_set = str(message.get("instruction_set", ""))
+            if self._instruction_set != "AVX2":
+                self._failure = "workload helper did not confirm AVX2"
+                return
+            self._last_heartbeat_at = time.monotonic()
+        elif kind == "heartbeat":
+            self._active_worker_count = int(message.get("active_workers", 0))
+            self._last_heartbeat_at = time.monotonic()
+        elif kind == "error":
+            self._failure = str(message.get("message", "workload helper failed"))
 
 
 class ExternalWorkloadController:
