@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.13 - 2026-07-26
+
+- Added automatic Windows administrator elevation.
+- Added named sampling profiles and an `HH:MM:SS` run timer.
+
 ## v0.1.12 - 2026-07-26
 
 - Loaded SMU CLI and Sensor Helper only from the bundled application resources.

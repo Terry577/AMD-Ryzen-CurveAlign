@@ -28,3 +28,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-25 | `arca/v0.1.11` | Accelerate target voltage profiles |
 | 2026-07-26 |  | Complete project documentation and architecture guide |
 | 2026-07-26 | `arca/v0.1.12` | Bundle hardware components and simplify startup |
+| 2026-07-26 | `arca/v0.1.13` | Add sampling presets elevation and runtime timer |
