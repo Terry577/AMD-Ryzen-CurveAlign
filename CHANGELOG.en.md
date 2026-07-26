@@ -2,6 +2,14 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.2.1 - 2026-07-26
+
+- Changed Windows distribution to one `CurveAlign.exe` with embedded Python/Qt, logo,
+  backends, helpers, licenses, and dependencies.
+- Made the initial core ranking empty. If the user confirms automatic ranking, CurveAlign
+  measures all cores, enables measured-voltage acceleration, fills the ranking field, and
+  saves it atomically.
+
 ## v0.2.0 - 2026-07-26
 
 - Rebuilt the main layout for 1080p at 150% scaling with a pure white surface.
