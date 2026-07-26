@@ -24,7 +24,7 @@ class SensorHelperVoltageProvider:
         executable: Path,
         *,
         interval_ms: int = 150,
-        stale_after_seconds: float = 1.0,
+        stale_after_seconds: float = 3.0,
         maximum_consecutive_failures: int = 3,
     ) -> None:
         if interval_ms < 10:
@@ -124,7 +124,8 @@ class SensorHelperVoltageProvider:
                 item = self._received.get(timeout=self._stale_after_seconds)
             except queue.Empty as exc:
                 raise SensorStaleError(
-                    "no Sensor Helper sample was received for more than one second"
+                    "no Sensor Helper sample was received for more than "
+                    f"{self._stale_after_seconds:g} seconds"
                 ) from exc
             if item is None:
                 stderr = (

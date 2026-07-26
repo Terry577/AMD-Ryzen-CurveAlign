@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
@@ -12,8 +13,8 @@ internal static class Program
     private const int VectorBytes = 32;
     private const int PageBytes = 4096;
     private const int VectorsPerBurst = 2;
-    private const int PauseInstructionsPerBurst = 32768;
-    private const int PauseInstructionsPerPageTouch = 512;
+    private const int PauseInstructionsPerBurst = 131072;
+    private const int PagesPerInitializationYield = 64;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false
@@ -75,6 +76,7 @@ internal static class Program
         IReadOnlyList<ProcessorTarget> targets,
         CancellationTokenSource cancellation)
     {
+        Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal;
         var totalPhysicalBytes = GetTotalPhysicalMemory();
         var requestedBytes = checked((ulong)(totalPhysicalBytes * memoryPercent / 100.0));
         var minimumBytes = checked((ulong)targets.Count * PageBytes);
@@ -107,7 +109,8 @@ internal static class Program
                         failures))
                 {
                     IsBackground = true,
-                    Name = $"CurveAlign-AVX2-{workerIndex}"
+                    Name = $"CurveAlign-AVX2-{workerIndex}",
+                    Priority = ThreadPriority.BelowNormal
                 };
                 workers.Add(thread);
                 thread.Start();
@@ -132,9 +135,11 @@ internal static class Program
                     allocatedBytes,
                     memoryPercent,
                     "AVX2",
-                    "rate_limited",
+                    "continuous_low_priority",
                     VectorsPerBurst,
-                    PauseInstructionsPerBurst));
+                    PauseInstructionsPerBurst,
+                    true,
+                    "below_normal"));
 
             var command = Task.Run(Console.ReadLine);
             while (!cancellation.IsCancellationRequested)
@@ -203,10 +208,16 @@ internal static class Program
         {
             var memory = (byte*)memoryHandle;
             SetAffinity(target);
+            var touchedPages = 0;
             for (ulong offset = 0; offset < length; offset += PageBytes)
             {
                 memory[(nint)(start + offset)] = (byte)workerIndex;
-                PauseMany(PauseInstructionsPerPageTouch);
+                touchedPages++;
+                if (touchedPages % PagesPerInitializationYield == 0
+                    && cancellation.WaitHandle.WaitOne(1))
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                }
             }
             initialized.Signal();
             initializationReported = true;
@@ -230,6 +241,7 @@ internal static class Program
                 }
                 Interlocked.Increment(ref iterations[workerIndex]);
                 PauseMany(PauseInstructionsPerBurst);
+                Thread.Yield();
             }
         }
         catch (OperationCanceledException)

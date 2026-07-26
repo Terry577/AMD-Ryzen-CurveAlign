@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.1.18 - 2026-07-26
+
+- Lowered workload process/thread priority and reduced AVX2 batch frequency.
+- Increased Sensor Helper's single-sample timeout from one to three seconds.
+- Kept all logical threads continuously participating without periodic sleeping.
+
 ## v0.1.17 - 2026-07-26
 
 - Fixed controls occasionally remaining disabled after a run completed.

@@ -237,8 +237,10 @@ class AllLogicalWorkloadController:
                 self._failure = "workload helper did not confirm AVX2"
                 return
             self._load_profile = str(message.get("load_profile", ""))
-            if self._load_profile != "rate_limited":
-                self._failure = "workload helper did not confirm the rate-limited profile"
+            if self._load_profile != "continuous_low_priority":
+                self._failure = (
+                    "workload helper did not confirm the continuous low-priority profile"
+                )
                 return
             self._last_heartbeat_at = time.monotonic()
         elif kind == "heartbeat":

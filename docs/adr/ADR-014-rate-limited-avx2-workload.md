@@ -1,6 +1,6 @@
 # ADR-014: Rate-limit the all-thread AVX2 workload
 
-Status: Accepted
+Status: Superseded by ADR-015
 
 ## Context
 
@@ -38,3 +38,6 @@ Users can still disable the built-in helper and supply an external load.
 
 ADR-013 is superseded for the steady-state loop and readiness contract. It remains the
 historical record of the withdrawn v0.1.15 implementation.
+
+ADR-015 supersedes the exact scheduler priority, pause count, and readiness identity
+after v0.1.17 showed that normal-priority pause loops could starve Sensor Helper.

@@ -1,12 +1,13 @@
 import io
 import json
+import queue
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from curvealign.domain.errors import MeasurementError
+from curvealign.domain.errors import MeasurementError, SensorStaleError
 from curvealign.infrastructure.sensors.helper_client import SensorHelperClient
 from curvealign.infrastructure.sensors.voltage_provider import SensorHelperVoltageProvider
 
@@ -127,3 +128,17 @@ def test_measurement_window_discards_queued_pre_settle_samples(tmp_path) -> None
     provider._received.put(None)
     assert provider.prepare_measurement_window() == 0
     assert provider._received.get_nowait() is None
+
+
+def test_voltage_provider_allows_three_seconds_for_scheduler_jitter(tmp_path) -> None:
+    provider = SensorHelperVoltageProvider(helper_path(tmp_path))
+    provider._process = FakeProcess([])
+    provider._sensor_id = "/cpu/voltage/0"
+
+    with (
+        patch.object(provider._received, "get", side_effect=queue.Empty) as receive,
+        pytest.raises(SensorStaleError, match="more than 3 seconds"),
+    ):
+        provider.read_voltage()
+
+    receive.assert_called_once_with(timeout=3.0)

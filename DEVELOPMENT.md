@@ -33,3 +33,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-26 | `arca/v0.1.15` | Replace duty-cycle load with AVX2 memory workload |
 | 2026-07-26 | `arca/v0.1.16` | Rate-limit the AVX2 all-thread workload |
 | 2026-07-26 | `arca/v0.1.17` | Fix intermittent UI control locking |
+| 2026-07-26 | `arca/v0.1.18` | Keep continuous load from starving sensor sampling |

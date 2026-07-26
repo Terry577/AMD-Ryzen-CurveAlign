@@ -10,7 +10,9 @@ internal sealed record ReadyMessage(
     [property: JsonPropertyName("instruction_set")] string InstructionSet,
     [property: JsonPropertyName("load_profile")] string LoadProfile,
     [property: JsonPropertyName("vectors_per_burst")] int VectorsPerBurst,
-    [property: JsonPropertyName("pause_instructions_per_burst")] int PauseInstructionsPerBurst);
+    [property: JsonPropertyName("pause_instructions_per_burst")] int PauseInstructionsPerBurst,
+    [property: JsonPropertyName("cooperative_yield")] bool CooperativeYield,
+    [property: JsonPropertyName("scheduler_priority")] string SchedulerPriority);
 
 internal sealed record HeartbeatMessage(
     [property: JsonPropertyName("kind")] string Kind,
