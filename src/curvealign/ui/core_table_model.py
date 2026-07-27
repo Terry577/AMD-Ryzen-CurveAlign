@@ -13,7 +13,9 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor
 
+from curvealign.config.product import UiLanguage
 from curvealign.domain.models import VoltageProfileResult
+from curvealign.ui.i18n import UiStrings
 
 _INVALID_INDEX = QModelIndex()
 
@@ -21,24 +23,30 @@ _INVALID_INDEX = QModelIndex()
 class CoreTableModel(QAbstractTableModel):
     """Compact mutable table updated only through GUI-thread slots."""
 
-    COLUMNS = (
-        ("rank", "排名"),
-        ("core", "核心"),
-        ("type", "类型"),
-        ("current_co", "当前 CO"),
-        ("testing_co", "测试 CO"),
-        ("voltage", "测量电压"),
-        ("reference", "参考电压"),
-        ("delta", "电压差"),
-        ("result_co", "结果 CO"),
-        ("status", "状态"),
+    COLUMN_KEYS: tuple[tuple[str, str], ...] = (
+        ("rank", "rank"),
+        ("core", "core"),
+        ("type", "type"),
+        ("current_co", "current_co"),
+        ("testing_co", "testing_co"),
+        ("voltage", "measured_voltage"),
+        ("reference", "reference_voltage"),
+        ("delta", "voltage_delta"),
+        ("result_co", "result_co"),
+        ("status", "status"),
     )
+    COLUMNS: tuple[tuple[str, str], ...] = COLUMN_KEYS
 
-    def __init__(self) -> None:
+    def __init__(self, language: UiLanguage = UiLanguage.ZH_CN) -> None:
         super().__init__()
+        self._strings = UiStrings(language)
+        self.COLUMNS = tuple(
+            (column, self._strings.text(label)) for column, label in self.COLUMN_KEYS
+        )
         self._rows: list[dict[str, Any]] = []
         self._profile_columns: list[tuple[str, str]] = []
         self._show_result_co = True
+        self._show_status = True
 
     def initialize_ranking(self, ranking: list[int]) -> None:
         self._initialize_rows(ranking, quality_known=True)
@@ -51,27 +59,28 @@ class CoreTableModel(QAbstractTableModel):
         self.beginResetModel()
         self._profile_columns = []
         self._show_result_co = True
+        self._show_status = True
         self._rows = [
             {
                 "rank": rank,
                 "core": core_id,
                 "base_type": (
-                    "金核心"
+                    self._strings.text("gold_core")
                     if quality_known and rank == 1
-                    else "银核心"
+                    else self._strings.text("silver_core")
                     if quality_known and rank == 2
-                    else "普通"
+                    else self._strings.text("normal_core")
                     if quality_known
-                    else "待测"
+                    else self._strings.text("pending_core")
                 ),
                 "type": (
-                    "金核心"
+                    self._strings.text("gold_core")
                     if quality_known and rank == 1
-                    else "银核心"
+                    else self._strings.text("silver_core")
                     if quality_known and rank == 2
-                    else "普通"
+                    else self._strings.text("normal_core")
                     if quality_known
-                    else "待测"
+                    else self._strings.text("pending_core")
                 ),
                 "current_co": 0,
                 "testing_co": "—",
@@ -80,7 +89,7 @@ class CoreTableModel(QAbstractTableModel):
                 "reference": "—",
                 "delta": "—",
                 "result_co": "—",
-                "status": "等待",
+                "status": self._strings.text("waiting"),
                 "profiles": {},
             }
             for rank, core_id in enumerate(core_ids, start=1)
@@ -117,7 +126,7 @@ class CoreTableModel(QAbstractTableModel):
                 return row["profiles"].get(key, 0)
             return row[key]
         if role == Qt.ItemDataRole.ForegroundRole:
-            return QColor("#111111")
+            return QColor("#17212b")
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return int(Qt.AlignmentFlag.AlignCenter)
         return None
@@ -134,10 +143,10 @@ class CoreTableModel(QAbstractTableModel):
             return self._columns()[section][1]
         return str(section + 1)
 
-    def mark_testing(self, core_id: int, offset: int, status: str = "测试中") -> None:
+    def mark_testing(self, core_id: int, offset: int, status: str | None = None) -> None:
         row = self._row_for_core(core_id)
         row["testing_co"] = offset
-        row["status"] = status
+        row["status"] = status or self._strings.text("testing")
         self._emit_row(row)
 
     def set_current_offsets(self, offsets: Mapping[int, int]) -> None:
@@ -185,7 +194,7 @@ class CoreTableModel(QAbstractTableModel):
         row["testing_co"] = 0
         row["voltage_value"] = voltage
         row["voltage"] = f"{voltage:.4f} V"
-        row["status"] = "基线完成"
+        row["status"] = self._strings.text("baseline_complete")
         self._emit_row(row)
 
     def apply_measured_ranking(self, ranking: list[int]) -> None:
@@ -198,7 +207,13 @@ class CoreTableModel(QAbstractTableModel):
         self.beginResetModel()
         self._rows = [by_core[core_id] for core_id in ranking]
         for rank, row in enumerate(self._rows, start=1):
-            base_type = "实测金核心" if rank == 1 else "实测银核心" if rank == 2 else "普通"
+            base_type = (
+                self._strings.text("measured_gold")
+                if rank == 1
+                else self._strings.text("measured_silver")
+                if rank == 2
+                else self._strings.text("normal_core")
+            )
             row["rank"] = rank
             row["base_type"] = base_type
             row["type"] = base_type
@@ -209,7 +224,7 @@ class CoreTableModel(QAbstractTableModel):
         for row in self._rows:
             row["type"] = row["base_type"]
             if row["core"] == core_id:
-                row["type"] = f"{row['base_type']} · 参考"
+                row["type"] = f"{row['base_type']}{self._strings.text('reference_suffix')}"
             row["reference"] = f"{reference:.4f} V"
             voltage = row["voltage_value"]
             if isinstance(voltage, float):
@@ -223,11 +238,7 @@ class CoreTableModel(QAbstractTableModel):
     def add_voltage_profile(self, profile: VoltageProfileResult) -> None:
         """Append one CO profile column immediately before the status column."""
         key = f"profile:{len(self._profile_columns)}"
-        label = (
-            f"{profile.target_voltage_v:.4f}V"
-            if profile.is_default_profile
-            else f"{profile.target_voltage_v:.2f}V"
-        )
+        label = f"{profile.target_voltage_v:.4f}V"
         by_core = {result.physical_core_id: result for result in profile.results}
         if profile.is_default_profile and self._show_result_co:
             self.beginResetModel()
@@ -263,13 +274,13 @@ class CoreTableModel(QAbstractTableModel):
         row["delta"] = f"{(measured_voltage_v - reference_voltage_v) * 1000:+.1f} mV"
         row["result_co"] = offset
         row["status"] = {
-            "matched": "已匹配",
-            "nearest_match": "最接近",
-            "limit_reached": "达到下限",
-            "measurement_unstable": "测量不稳定",
-            "sensor_failure": "传感器失败",
-            "cancelled": "已停止",
-            "failed": "失败",
+            "matched": self._strings.text("matched"),
+            "nearest_match": self._strings.text("nearest"),
+            "limit_reached": self._strings.text("floor_reached"),
+            "measurement_unstable": self._strings.text("unstable_measurement"),
+            "sensor_failure": self._strings.text("sensor_failed"),
+            "cancelled": self._strings.text("stopped"),
+            "failed": self._strings.text("failed"),
         }.get(status, status)
         self._emit_row(row)
 
@@ -277,12 +288,24 @@ class CoreTableModel(QAbstractTableModel):
         if not self._rows:
             return
         for row in self._rows:
-            if row["status"] in {"等待", "测试中", "基线完成"}:
+            if row["status"] in {
+                self._strings.text("waiting"),
+                self._strings.text("testing"),
+                self._strings.text("baseline_complete"),
+            }:
                 row["status"] = status
         self.dataChanged.emit(
             self.index(0, 0),
             self.index(len(self._rows) - 1, self.columnCount() - 1),
         )
+
+    def set_status_visible(self, visible: bool) -> None:
+        """Show live progress during a run and omit it from successful final results."""
+        if self._show_status == visible:
+            return
+        self.beginResetModel()
+        self._show_status = visible
+        self.endResetModel()
 
     def _row_for_core(self, core_id: int) -> dict[str, Any]:
         for row in self._rows:
@@ -303,4 +326,5 @@ class CoreTableModel(QAbstractTableModel):
             for column in self.COLUMNS[:-1]
             if self._show_result_co or column[0] != "result_co"
         )
-        return base_columns + tuple(self._profile_columns) + self.COLUMNS[-1:]
+        status_columns = self.COLUMNS[-1:] if self._show_status else ()
+        return base_columns + tuple(self._profile_columns) + status_columns

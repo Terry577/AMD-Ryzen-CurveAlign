@@ -50,3 +50,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-27 | `arca/v0.3.3` | feat: improve hardware compatibility for v0.3.3 |
 | 2026-07-27 |  | ci: preserve pinned third-party file hashes |
 | 2026-07-27 |  | ci: update GitHub Actions runtimes |
+| 2026-07-27 | `arca/v0.3.4` | feat: redesign bilingual UI for v0.3.4 |

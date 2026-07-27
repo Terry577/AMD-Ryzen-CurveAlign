@@ -7,7 +7,11 @@ import subprocess
 import sys
 from typing import Any
 
-from curvealign.ui.main_window import create_application
+from curvealign.ui.i18n import UiStrings
+from curvealign.ui.main_window import (
+    create_application,
+    resolve_startup_ui_language,
+)
 
 
 def configure_windows_app_identity() -> None:
@@ -54,7 +58,7 @@ def ensure_administrator() -> bool:
     if result <= 32:
         windll.user32.MessageBoxW(
             None,
-            "CurveAlign 需要管理员权限才能访问内置硬件组件。",
+            UiStrings(resolve_startup_ui_language()).text("administrator_required"),
             "CurveAlign",
             0x10,
         )

@@ -2,6 +2,44 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.3.4 - 2026-07-27
+
+### Interface redesign
+
+- Reorganized the main window into a clearer hierarchy with one white surface, subtle
+  borders, consistent spacing, and blue primary actions.
+- Rebalanced System overview, Configuration, Core results, Live status, and the action
+  bar so all eight core rows remain visible at 1080p with 150% Windows scaling.
+- Moved Test FMax into a compact header control and aligned Settings and run-mode badges.
+- Gave SMU CLI status more space, reserved two lines in every system card for both
+  languages, and distributed the four run options evenly.
+- Locked the window to the size selected from the usable screen area. Maximize and
+  drag-resizing are disabled while the native Close button remains available.
+- Closing during startup detection now hides the window immediately and exits after the
+  bounded read-only workers finish safely.
+- Target-voltage result headers use four decimal places, such as `1.2000V`. The live
+  Status column is removed from a successfully completed final result and restored for
+  the next run.
+- Disabled automatic stretching of the last result column. Voltage profiles retain equal,
+  compact content-based widths and unused table space remains clean.
+
+### Chinese and English
+
+- Added a complete English UI for the main window, tables, settings, parameter dialogs,
+  hardware confirmations, risk prompts, target-profile prompts, errors, and run states.
+- Added Follow system, Simplified Chinese, and English language choices. Explicit choices
+  take priority over system detection and persist in `settings.json`.
+- Language changes take effect on the next launch to avoid rebuilding an active window.
+- Fixed settings collection overwriting an explicit language choice during start or exit.
+- Added this native English changelog; the Settings window now selects the changelog that
+  matches the active UI language.
+
+### CI
+
+- Preserved pinned legacy-backend files as raw bytes so line-ending conversion cannot
+  cause false SHA-256 failures on Windows runners.
+- Limited push CI to `main` and updated official GitHub Actions to Node.js 24 versions.
+
 ## v0.3.3 - 2026-07-27
 
 ### Cross-device compatibility
