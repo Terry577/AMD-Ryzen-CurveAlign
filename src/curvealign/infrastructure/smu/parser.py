@@ -10,6 +10,9 @@ _CORE_STATUS_RE = re.compile(
     r"(?P<status>Enabled|Disabled)"
     r"(?:\s+\(enabled\s+core\s+(?P<enabled>\d+)\))?\s*$"
 )
+_LEGACY_CORE_STATUS_RE = re.compile(
+    r"^\s*Core\s+(?P<core>\d+)\s*:\s*(?P<status>Enabled|Disabled)\s*$"
+)
 _FMAX_RE = re.compile(r"^\s*Current\s+FMax:\s*(?P<mhz>\d+)\s+MHz\.\s*$")
 
 
@@ -25,6 +28,23 @@ def parse_offsets_terse(stdout: str) -> list[int]:
         return [validate_co_offset(int(value)) for value in raw_values]
     except ValueError as exc:
         raise BackendError("invalid offset in terse response") from exc
+
+
+def parse_legacy_offsets_terse(stdout: str) -> list[int]:
+    """Parse the heading plus CSV emitted by rawhide ryzen-smu-cli v0.1.3."""
+    lines = [line.strip() for line in stdout.splitlines() if line.strip()]
+    if lines.count("Current PBO offsets:") != 1:
+        raise BackendError("legacy offset response must contain one PBO offsets heading")
+    header_index = lines.index("Current PBO offsets:")
+    if header_index + 1 >= len(lines):
+        raise BackendError("legacy offset response is missing CSV values")
+    raw_values = lines[header_index + 1].split(",")
+    if not raw_values or any(not value.strip() for value in raw_values):
+        raise BackendError("malformed legacy offset list")
+    try:
+        return [validate_co_offset(int(value)) for value in raw_values]
+    except ValueError as exc:
+        raise BackendError("invalid offset in legacy response") from exc
 
 
 def parse_fmax(stdout: str) -> int:
@@ -76,4 +96,23 @@ def parse_core_statuses(stdout: str) -> dict[int, bool]:
         expected_enabled_ids = set(range(len(enabled_indices)))
         if set(enabled_indices) != expected_enabled_ids:
             raise BackendError("enabled-core identifiers are not contiguous from zero")
+    return statuses
+
+
+def parse_legacy_core_statuses(stdout: str) -> dict[int, bool]:
+    """Parse `Core N` status lines emitted by rawhide ryzen-smu-cli v0.1.3."""
+    statuses: dict[int, bool] = {}
+    for line in stdout.splitlines():
+        match = _LEGACY_CORE_STATUS_RE.match(line)
+        if match is None:
+            continue
+        core_id = int(match.group("core"))
+        if core_id in statuses:
+            raise BackendError(f"duplicate legacy status for core {core_id}")
+        statuses[core_id] = match.group("status") == "Enabled"
+    if not statuses:
+        raise BackendError("no legacy core status lines found")
+    expected_ids = set(range(max(statuses) + 1))
+    if set(statuses) != expected_ids:
+        raise BackendError("legacy core status identifiers are not contiguous from zero")
     return statuses

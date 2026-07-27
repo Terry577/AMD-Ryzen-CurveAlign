@@ -33,6 +33,21 @@ def test_reader_uses_absolute_allowlisted_shell_free_command(tmp_path: Path) -> 
     assert "creationflags" in run.call_args.kwargs
 
 
+def test_reader_selects_the_pinned_legacy_output_dialect(tmp_path: Path) -> None:
+    completed = subprocess.CompletedProcess(
+        args=[],
+        returncode=0,
+        stdout="Current PBO offsets:\n0,-7\n",
+        stderr="",
+    )
+    with patch("subprocess.run", return_value=completed):
+        offsets, _ = RyzenSmuCliReader(
+            make_executable(tmp_path),
+            legacy_output=True,
+        ).offsets()
+    assert offsets == [0, -7]
+
+
 def test_reader_parses_allowlisted_fmax_command(tmp_path: Path) -> None:
     completed = subprocess.CompletedProcess(
         args=[],

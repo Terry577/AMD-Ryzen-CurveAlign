@@ -2,6 +2,24 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.3.2 - 2026-07-27
+
+### Traceability and settings
+
+- Final Test FMax now keeps both the frequency used for the run and the restored value.
+- Added Software Settings with general options, project and author information, licensing
+  boundaries, and an embedded changelog.
+- Added persistent Advanced mode to skip repeated `I UNDERSTAND` entry without bypassing
+  per-run risk confirmation or safety checks.
+
+### Legacy backend
+
+- Added optional compatibility with `rawhide-kobayashi/ryzen-smu-cli v0.1.3`.
+- FMax controls are locked for the legacy backend; CO read/write and full-layout
+  verification remain available.
+- Added strict, separate parsing for legacy terse offsets and core-status output.
+- Bundled both pinned backends with their notices, provenance, and licenses.
+
 ## v0.3.1 - 2026-07-27
 
 ### FMax session control

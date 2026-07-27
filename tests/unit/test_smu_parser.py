@@ -4,12 +4,23 @@ from curvealign.domain.errors import BackendError
 from curvealign.infrastructure.smu.parser import (
     parse_core_statuses,
     parse_fmax,
+    parse_legacy_core_statuses,
+    parse_legacy_offsets_terse,
     parse_offsets_terse,
 )
 
 
 def test_parse_offsets_terse() -> None:
     assert parse_offsets_terse("0,-7,-21,-50\n") == [0, -7, -21, -50]
+
+
+def test_parse_legacy_offsets_terse_without_weakening_arca_parser() -> None:
+    stdout = "Current PBO offsets:\n0,-7,-21,-50\n"
+    assert parse_legacy_offsets_terse(stdout) == [0, -7, -21, -50]
+    with pytest.raises(BackendError):
+        parse_offsets_terse(stdout)
+    with pytest.raises(BackendError):
+        parse_legacy_offsets_terse("0,-7,-21,-50\n")
 
 
 def test_parse_fmax() -> None:
@@ -59,6 +70,13 @@ def test_parse_physical_or_enabled_core_status() -> None:
         "Physical core 2: Enabled (enabled core 1)\n"
     )
     assert parse_core_statuses(mapped) == {0: True, 1: False, 2: True}
+
+
+def test_parse_legacy_core_statuses_without_accepting_it_as_arca() -> None:
+    stdout = "Core 0: Enabled\nCore 1: Disabled\n"
+    assert parse_legacy_core_statuses(stdout) == {0: True, 1: False}
+    with pytest.raises(BackendError):
+        parse_core_statuses(stdout)
 
 
 def test_core_status_must_be_contiguous_and_unique() -> None:

@@ -233,28 +233,45 @@ class SmuTestWorker(QObject):
     failed = Signal(str)
     finished = Signal()
 
-    def __init__(self, executable: Path) -> None:
+    def __init__(
+        self,
+        executable: Path,
+        *,
+        supports_fmax: bool = True,
+        backend_id: str = "arca",
+        backend_version: str = "0.3.0",
+    ) -> None:
         super().__init__()
         self._executable = executable
+        self._supports_fmax = supports_fmax
+        self._backend_id = backend_id
+        self._backend_version = backend_version
 
     @Slot()
     def run(self) -> None:
         try:
-            reader = RyzenSmuCliReader(self._executable)
+            reader = RyzenSmuCliReader(
+                self._executable,
+                legacy_output=not self._supports_fmax,
+            )
             version = reader.version()
             offsets, _ = reader.offsets()
             fmax_mhz: int | None = None
             fmax_error: str | None = None
-            try:
-                fmax_mhz, _ = reader.fmax()
-            except Exception as exc:
-                fmax_error = str(exc)
+            if self._supports_fmax:
+                try:
+                    fmax_mhz, _ = reader.fmax()
+                except Exception as exc:
+                    fmax_error = str(exc)
             self.completed.emit(
                 {
                     "version": version.stdout.strip(),
                     "offsets": offsets,
                     "fmax_mhz": fmax_mhz,
                     "fmax_error": fmax_error,
+                    "fmax_supported": self._supports_fmax,
+                    "backend_id": self._backend_id,
+                    "backend_version": self._backend_version,
                 }
             )
         except Exception as exc:

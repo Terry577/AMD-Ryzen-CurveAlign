@@ -16,6 +16,8 @@ from curvealign.infrastructure.processes import hidden_window_subprocess_kwargs
 from curvealign.infrastructure.smu.parser import (
     parse_core_statuses,
     parse_fmax,
+    parse_legacy_core_statuses,
+    parse_legacy_offsets_terse,
     parse_offsets_terse,
 )
 
@@ -32,7 +34,13 @@ class CommandResult:
 class RyzenSmuCliReader:
     """Expose the read-only commands used by CurveAlign."""
 
-    def __init__(self, executable_path: Path, *, timeout_seconds: float = 10.0) -> None:
+    def __init__(
+        self,
+        executable_path: Path,
+        *,
+        timeout_seconds: float = 10.0,
+        legacy_output: bool = False,
+    ) -> None:
         path = executable_path.expanduser().resolve()
         if not path.is_file():
             raise BackendError(f"ryzen-smu-cli executable not found: {path}")
@@ -42,6 +50,7 @@ class RyzenSmuCliReader:
             raise ValueError("timeout_seconds must be positive")
         self._executable_path = path
         self._timeout_seconds = timeout_seconds
+        self._legacy_output = legacy_output
 
     @property
     def executable_path(self) -> Path:
@@ -55,17 +64,20 @@ class RyzenSmuCliReader:
     def offsets(self) -> tuple[list[int], CommandResult]:
         """Read and parse enabled-core offsets."""
         result = self._run_read_only("--get-offsets-terse")
-        return parse_offsets_terse(result.stdout), result
+        parser = parse_legacy_offsets_terse if self._legacy_output else parse_offsets_terse
+        return parser(result.stdout), result
 
     def enabled_cores(self) -> tuple[dict[int, bool], CommandResult]:
         """Read and parse the runtime enabled status reported by the CLI."""
         result = self._run_read_only("--get-enabled-cores")
-        return parse_core_statuses(result.stdout), result
+        parser = parse_legacy_core_statuses if self._legacy_output else parse_core_statuses
+        return parser(result.stdout), result
 
     def physical_cores(self) -> tuple[dict[int, bool], CommandResult]:
         """Read and parse physical fused-core status."""
         result = self._run_read_only("--get-physical-cores")
-        return parse_core_statuses(result.stdout), result
+        parser = parse_legacy_core_statuses if self._legacy_output else parse_core_statuses
+        return parser(result.stdout), result
 
     def fmax(self) -> tuple[int, CommandResult]:
         """Read and parse the current maximum-frequency limit."""
@@ -121,11 +133,13 @@ class RyzenSmuCliBackend:
         *,
         hardware_writes_enabled: bool,
         timeout_seconds: float = 10.0,
+        legacy_output: bool = False,
         command_logger: Callable[[CommandResult], None] | None = None,
     ) -> None:
         self._reader = RyzenSmuCliReader(
             executable_path,
             timeout_seconds=timeout_seconds,
+            legacy_output=legacy_output,
         )
         self._topology = topology
         self._writes_enabled = hardware_writes_enabled
