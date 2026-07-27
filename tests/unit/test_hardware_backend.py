@@ -21,7 +21,7 @@ def test_hardware_backend_write_is_complete_shell_free_and_verified(tmp_path) ->
     topology = CoreTopology({0: (0, 2), 1: (1, 3)})
     responses = [
         subprocess.CompletedProcess([], 0, "Applied\n", ""),
-        subprocess.CompletedProcess([], 0, "Current PBO offsets:\n0,-7\n", ""),
+        subprocess.CompletedProcess([], 0, "0,-7\n", ""),
     ]
     backend = RyzenSmuCliBackend(
         executable(tmp_path),

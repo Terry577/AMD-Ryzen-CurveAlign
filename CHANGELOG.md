@@ -2,6 +2,48 @@
 
 按历史标签归纳的技术改动。有关平台、驱动、安装和兼容性的内容描述当时版本。当前用法见[主分支](https://github.com/Terry577/CurveAlign)。
 
+## v0.3.0 - 2026-07-27
+
+### SMU 核心升级
+
+- 固定后端从已停止维护的原版 ryzen-smu-cli 0.1.3 切换为
+  `Terry577/Arca-ryzen-smu-cli` v0.3.0。
+- 内嵌完整未修改的 Windows x64 framework-dependent 发行包；构建时固定验证
+  `ryzen-smu-cli.exe` 与 `inpoutx64.dll` 的 SHA-256。
+- 适配 v0.3.0 的纯 CSV offsets、物理核心状态和 enabled-core 映射输出。
+- 保留隐藏后台调用、绝对路径、`shell=False`、超时、退出码、完整布局读回和一次
+  有限重试。
+
+### 安全边界
+
+- 产品 CO 硬边界从 `-100..0` 收紧到 Arca 后端的负压子集 `-50..0`；任何越界值
+  直接拒绝，不进行裁剪或绕过后端验证。
+- 低、中、高预设调整为 `-30/-40/-50`，自定义范围调整为 `-50..-1`。
+- CurveAlign 继续只暴露 CO 布局写入，不接入 Arca 后端的 FMax、PBO Scalar、
+  核心禁用或 enable-all 写命令。
+- 明确使用官方签名 PawnIO 驱动；驱动必须由用户交互式安装，CurveAlign 不执行
+  静默内核驱动安装。
+
+### 来源与许可
+
+- 更新第三方声明、精确 Release 资产哈希、源提交和 ZenStates-Core v1.90 子模块
+  提交。
+- 保留发行包提供的 GPL-3.0、PawnIO、InpOut 和第三方声明，并补入发行包遗漏的固定
+  ZenStates-Core GPL-3.0 许可证文本。
+- 新增 ADR-016，记录后端替换、`-50` 边界和 PawnIO 安装边界。
+
+### 验证
+
+- Arca ryzen-smu-cli v0.3.0 上游源代码测试通过：66 passed。
+- CurveAlign 新增固定发行文件、SHA-256、来源文本、输出解析和 Windows
+  `--version` 回归测试。
+- CurveAlign 全套检查通过：157 passed，2 skipped；Ruff、格式和 mypy 均通过。
+- 在管理员 PowerShell 中实机运行且仅运行四条只读命令：`--version`、
+  `--get-offsets-terse`、`--get-enabled-cores`、`--get-physical-cores`；版本、
+  8 核状态和 offsets 均成功读取，未发出任何 CO 写命令。
+- Windows 单文件构建、GUI 子系统、内嵌后端/许可文件、Release ZIP 四项结构、
+  空白配置解析和 SHA-256 校验通过。
+
 ## v0.2.7 - 2026-07-27
 
 ### 后台运行修复

@@ -44,3 +44,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-26 | `arca/v0.2.6` | fix: show default voltage profile as voltage only |
 | 2026-07-26 |  | docs: align v0.2.6 documentation with product behavior |
 | 2026-07-27 | `arca/v0.2.7` | fix: hide Windows helper console windows |
+| 2026-07-27 | `arca/v0.3.0` | feat: adopt Arca SMU backend for v0.3.0 |

@@ -1,6 +1,6 @@
 # ADR-012: Extend the hard CO lower bound and expose conservative presets
 
-Status: Accepted
+Status: Superseded by ADR-016
 
 ## Context
 

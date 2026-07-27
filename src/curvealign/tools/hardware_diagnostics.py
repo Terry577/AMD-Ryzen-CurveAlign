@@ -260,7 +260,7 @@ def main() -> int:
             f"{topology.logical_processor_count} logical; Windows native mapping parsed"
         )
         details["SMU/Windows cross-mapping"] = (
-            "ryzen-smu-cli 0.1.x does not expose a complete Windows SMT mapping; "
+            "Arca ryzen-smu-cli exposes physical slots but not a complete Windows SMT mapping; "
             "informational and non-blocking for this read-only Phase 0 scope"
         )
     except OSError as exc:

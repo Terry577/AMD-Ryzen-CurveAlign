@@ -2,6 +2,19 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.3.0 - 2026-07-27
+
+### Maintained SMU backend
+
+- Replaced the abandoned original backend with
+  `Terry577/Arca-ryzen-smu-cli v0.3.0`.
+- Bundled the complete pinned Windows x64 framework-dependent release and verified hashes
+  for the executable and native dependency during every build.
+- Adapted pure CSV offsets, physical-core status, and enabled-core mapping.
+- Retained hidden subprocess execution, absolute paths, `shell=False`, timeouts, exit-code
+  checks, full-layout read-back, and one bounded retry.
+- Tightened the product CO boundary to the backend-supported negative subset `-50..0`.
+
 ## v0.2.7 - 2026-07-27
 
 - Hid SMU CLI, Sensor Helper, and Workload Helper console windows with

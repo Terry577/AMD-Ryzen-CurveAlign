@@ -41,9 +41,9 @@ def collect_probe(executable: Path) -> dict[str, Any]:
             **_command_payload(physical_result.stdout, physical_result.stderr),
         },
         "mapping_warning": (
-            "ryzen-smu-cli 0.1.x core-status output does not itself expose the complete "
-            "Windows physical-core/SMT-thread mapping; do not infer that mapping from "
-            "line order alone."
+            "Arca ryzen-smu-cli exposes enabled-core to physical-slot mapping, but it "
+            "does not expose the complete Windows physical-core/SMT-thread mapping; "
+            "do not infer Windows logical processor IDs from line order alone."
         ),
     }
 

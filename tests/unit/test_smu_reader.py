@@ -19,7 +19,7 @@ def test_reader_uses_absolute_allowlisted_shell_free_command(tmp_path: Path) -> 
     completed = subprocess.CompletedProcess(
         args=[],
         returncode=0,
-        stdout="Current PBO offsets:\n0,-7\n",
+        stdout="0,-7\n",
         stderr="",
     )
     with patch("subprocess.run", return_value=completed) as run:
