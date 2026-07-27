@@ -53,3 +53,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-27 | `arca/v0.3.4` | feat: redesign bilingual UI for v0.3.4 |
 | 2026-07-27 |  | docs: complete project documentation and architecture |
 | 2026-07-27 | `arca/v0.4.0` | feat: migrate CurveAlign to C# for v0.4.0 |
+| 2026-07-27 |  | ci: publish v0.4.0 release |
