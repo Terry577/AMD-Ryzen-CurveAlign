@@ -20,6 +20,7 @@ public static class ProcessRunner
             FileName = Path.GetFullPath(executable),
             UseShellExecute = false,
             CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,

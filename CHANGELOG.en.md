@@ -2,6 +2,50 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.4.1 - 2026-07-28
+
+### Interface clarity
+
+- Removed whole-window `Viewbox` scaling so WPF lays out the interface at the active
+  monitor DPI, fixing blurred text, borders, and tables at fractional scale factors.
+- Enabled explicit Per-Monitor V2 DPI awareness, layout rounding, device-pixel snapping,
+  ClearType, fixed text hinting, integer font sizes, and stable bilingual font fallback.
+- Realigned table headers, cells, status labels, and information cards. On highly scaled
+  or small work areas, results scroll within the available space instead of shrinking
+  the entire interface.
+- Matched the horizontal origin of result headers and values, corrected the version
+  badge, ranking input, and configuration row spacing, restored the minimize button,
+  and moved the compact FMax control into the bottom action bar.
+- Added the current reading to each voltage-sensor option and immediately synchronized
+  the selected value to the voltage display. The voltage and core-ranking summary boxes
+  now share the same height and vertical position as their adjacent buttons.
+- Automatically prefer Vcore when no valid saved sensor exists, reducing accidental
+  selection of auxiliary board rails. Replaced the native warning message box with a
+  WPF card dialog matching the application, with cancel as the keyboard-safe default.
+- Unified error, information, risk, phrase, custom-sampling, and CO-floor windows and
+  removed user-visible system message boxes. Risk copy is a concise two-line block,
+  Continue appears before Cancel, and hazardous actions are never the keyboard default.
+- Rebuilt General and About settings with write boundaries, recovery limitations,
+  crash/data-loss risk, author Terry577, project home, supported platform, SMU backends,
+  and licensing. Enabling and saving Advanced mode now requires a second warning.
+- Forced SMU, sensor, and workload child processes to start hidden without a console.
+  Settings and all secondary dialogs now reveal only after their first rendered frame,
+  eliminating occasional black console or unpainted-window flashes.
+- Restored the Python v0.3.4 live-results behavior. Every voltage sample now refreshes
+  the active row's test CO, measured voltage, reference voltage, delta, and status;
+  baseline, inherited fallback, and target-voltage stages update the table as well.
+- Fixed stale current-CO values after restoration. Once restore verification succeeds,
+  every displayed row immediately returns to CO=0 so the table matches hardware state.
+- Restored the empty-ranking flow: the input remains empty while measured ranking is
+  pending, then the actual ranking is filled in and saved. Information and completion
+  dialogs again use the v0.3.4 user-facing wording instead of claiming completion.
+- Compacted the main window, Settings, and every custom dialog into one tighter spacing
+  system. Dialog bodies now size to their content instead of clipping under fixed window
+  or line heights.
+- Reduced result-table type, row height, and column widths so three target-voltage
+  profiles fit without horizontal scrolling. The process-only Status column hides after
+  a successful run and returns when the next run starts.
+
 ## v0.4.0 - 2026-07-27
 
 ### C# / .NET migration

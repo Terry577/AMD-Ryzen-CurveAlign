@@ -7,6 +7,7 @@ using CurveAlign.Core.Domain;
 using CurveAlign.Infrastructure.Mock;
 using CurveAlign.Infrastructure.Logging;
 using CurveAlign.Infrastructure.Persistence;
+using CurveAlign.Infrastructure.Processes;
 using CurveAlign.Infrastructure.Sensors;
 using CurveAlign.Infrastructure.Smu;
 
@@ -16,6 +17,18 @@ public sealed class InfrastructureTests : IDisposable
 {
     private readonly string _temporaryDirectory =
         Path.Combine(Path.GetTempPath(), "CurveAlign.Tests", Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public void ChildProcessesAreAlwaysStartedWithoutAVisibleConsole()
+    {
+        var startInfo = ProcessRunner.CreateStartInfo("helper.exe", ["enumerate"]);
+
+        Assert.False(startInfo.UseShellExecute);
+        Assert.True(startInfo.CreateNoWindow);
+        Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, startInfo.WindowStyle);
+        Assert.True(startInfo.RedirectStandardOutput);
+        Assert.True(startInfo.RedirectStandardError);
+    }
 
     [Fact]
     public void ParsesArcaOffsetCsv()
@@ -121,7 +134,7 @@ public sealed class InfrastructureTests : IDisposable
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(1, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.4.0", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.4.1", root.GetProperty("application").GetProperty("version").GetString());
         Assert.True(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
         Assert.True(File.Exists(paths.ResultsCsv));

@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.IO;
 using CurveAlign.App.Views;
+using CurveAlign.Core.Domain;
 
 namespace CurveAlign.App;
 
@@ -13,8 +14,19 @@ public partial class App : Application
         var screenshotOptions = new[]
         {
             "--screenshot",
+            "--screenshot-compact",
             "--screenshot-settings",
             "--screenshot-changelog",
+            "--screenshot-confirmation",
+            "--screenshot-about",
+            "--screenshot-error",
+            "--screenshot-information",
+            "--screenshot-completion",
+            "--screenshot-phrase",
+            "--screenshot-sampling",
+            "--screenshot-co-floor",
+            "--screenshot-live",
+            "--screenshot-suite",
         };
         var screenshotIndex = Array.FindIndex(
             e.Args,
@@ -23,11 +35,18 @@ public partial class App : Application
         {
             DispatcherUnhandledException += (_, args) =>
             {
-                MessageBox.Show(
+                var language = System.Globalization.CultureInfo.CurrentUICulture.Name
+                    .StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+                    ? UiLanguage.ZhCn
+                    : UiLanguage.English;
+                var dialog = new NoticeWindow(
                     args.Exception.Message,
-                    "CurveAlign",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error);
+                    language == UiLanguage.ZhCn ? "错误" : "Error",
+                    language,
+                    NoticeKind.Error);
+                if (MainWindow?.IsVisible == true)
+                    dialog.Owner = MainWindow;
+                _ = dialog.ShowDialog();
                 args.Handled = true;
             };
         }
@@ -41,12 +60,37 @@ public partial class App : Application
             try
             {
                 await window.InitializationCompleted.WaitAsync(TimeSpan.FromSeconds(15));
+                if (e.Args[screenshotIndex] == "--screenshot-suite")
+                {
+                    await SaveScreenshotSuiteAsync(window, path);
+                    window.Close();
+                    return;
+                }
+                if (e.Args[screenshotIndex] == "--screenshot-compact")
+                {
+                    window.Width = 1256;
+                    window.Height = 656;
+                }
                 await Task.Delay(500);
                 Window screenshotWindow = window;
                 if (e.Args[screenshotIndex] == "--screenshot-settings")
                     screenshotWindow = window.OpenSettingsForScreenshot(0);
                 else if (e.Args[screenshotIndex] == "--screenshot-changelog")
                     screenshotWindow = window.OpenSettingsForScreenshot(2);
+                else if (e.Args[screenshotIndex] == "--screenshot-about")
+                    screenshotWindow = window.OpenSettingsForScreenshot(1);
+                else if (e.Args[screenshotIndex] == "--screenshot-confirmation")
+                    screenshotWindow = window.OpenConfirmationForScreenshot();
+                else if (e.Args[screenshotIndex] is
+                         "--screenshot-error" or
+                         "--screenshot-information" or
+                         "--screenshot-completion" or
+                         "--screenshot-phrase" or
+                         "--screenshot-sampling" or
+                         "--screenshot-co-floor")
+                    screenshotWindow = window.OpenDialogForScreenshot(e.Args[screenshotIndex]);
+                else if (e.Args[screenshotIndex] == "--screenshot-live")
+                    window.PrepareLiveStateForScreenshot();
                 if (!ReferenceEquals(screenshotWindow, window))
                     await Task.Delay(300);
                 SaveScreenshot(screenshotWindow, path);
@@ -61,6 +105,38 @@ public partial class App : Application
                     exception.ToString());
                 Shutdown(2);
             }
+        }
+    }
+
+    private static async Task SaveScreenshotSuiteAsync(
+        MainWindow mainWindow,
+        string directory)
+    {
+        Directory.CreateDirectory(directory);
+        SaveScreenshot(mainWindow, Path.Combine(directory, "main.png"));
+        mainWindow.PrepareLiveStateForScreenshot();
+        SaveScreenshot(mainWindow, Path.Combine(directory, "main-live.png"));
+        mainWindow.PrepareCompletedStateForScreenshot();
+        SaveScreenshot(mainWindow, Path.Combine(directory, "main-completed.png"));
+        var windows = new (string Name, Func<Window> Open)[]
+        {
+            ("settings-general.png", () => mainWindow.OpenSettingsForScreenshot(0)),
+            ("settings-about.png", () => mainWindow.OpenSettingsForScreenshot(1)),
+            ("settings-changelog.png", () => mainWindow.OpenSettingsForScreenshot(2)),
+            ("confirmation.png", mainWindow.OpenConfirmationForScreenshot),
+            ("error.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-error")),
+            ("information.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-information")),
+            ("completion.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-completion")),
+            ("phrase.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-phrase")),
+            ("sampling.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-sampling")),
+            ("co-floor.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-co-floor")),
+        };
+        foreach (var item in windows)
+        {
+            var window = item.Open();
+            await Task.Delay(250);
+            SaveScreenshot(window, Path.Combine(directory, item.Name));
+            window.Close();
         }
     }
 

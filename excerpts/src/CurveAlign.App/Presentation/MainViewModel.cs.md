@@ -61,11 +61,16 @@
         }
         var client = new SensorHelperClient(SensorHelperPath);
         var sensors = await client.EnumerateAsync(CancellationToken.None);
+        var preferred = SensorSelection.SelectPreferred(sensors, _settings.SelectedSensorId);
         Sensors.Clear();
         foreach (var sensor in sensors)
-            Sensors.Add(new SensorOption(sensor.SensorId, sensor.HardwareName, sensor.SensorName));
+            Sensors.Add(new SensorOption(
+                sensor.SensorId,
+                sensor.HardwareName,
+                sensor.SensorName,
+                sensor.CurrentValueV));
         SelectedSensor = Sensors.FirstOrDefault(sensor =>
-            sensor.SensorId == _settings.SelectedSensorId) ?? Sensors.FirstOrDefault();
+            sensor.SensorId == preferred?.SensorId);
     }
 
     private void InstallMockSensor()
@@ -74,7 +79,8 @@
         var sensor = new SensorOption(
             "mock/core-voltage",
             L["simulated_cpu"],
-            L["simulated_sensor"]);
+            L["simulated_sensor"],
+            1.225);
         Sensors.Add(sensor);
         SelectedSensor = sensor;
         if (_system?.IsWindows != true)
@@ -87,10 +93,19 @@
     private void ValidateRanking()
     {
         var count = _topology?.PhysicalCores.Count ?? 8;
-        var valid = TryParseRanking(count, out _);
-        _ = valid
-            ? _interaction.ShowInformationAsync(L["ranking_valid"], "CurveAlign")
-            : _interaction.ShowErrorAsync(L["ranking_invalid"], L["error"]);
+        if (string.IsNullOrWhiteSpace(RankingText))
+        {
+            ResetCoreRows(count);
+            _ = _interaction.ShowInformationAsync(L["ranking_empty_help"], L["core_ranking"]);
+            return;
+        }
+        if (!TryParseRanking(count, out var ranking))
+        {
+            _ = _interaction.ShowErrorAsync(L["ranking_invalid"], L["core_ranking"]);
+            return;
+        }
+        ApplyRanking(ranking, measured: false);
+        _ = _interaction.ShowInformationAsync(L["ranking_valid"], L["core_ranking"]);
     }
 
     private async Task RunSmokeTestAsync()
@@ -101,11 +116,11 @@
             !await _interaction.RequirePhraseAsync(
                 L["phrase_prompt"],
                 "I UNDERSTAND",
-                L["confirm_title"]))
+                L["phrase_title"]))
             return;
         if (!await _interaction.ConfirmAsync(
                 L["smoke_confirm"],
-                L["confirm_title"]))
+                L["smoke_confirm_title"]))
             return;
         var backend = new RyzenSmuCliBackend(
             _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
@@ -122,7 +137,7 @@
             throw new BackendException(final.Error ?? "Smoke-test final restore failed.");
         await _interaction.ShowInformationAsync(
             L["smoke_complete"],
-            "CurveAlign");
+            L["smoke_confirm_title"]);
     }
 
     private void EngineEventEmitted(object? sender, AlignmentEvent message)
@@ -133,6 +148,95 @@
                 message.Name == "voltage_updated" ? "debug" : "info",
                 message.Name,
                 message.Data);
+    }
+
+    internal void PrepareLiveStateForScreenshot()
+    {
+        if (CoreRows.Count < 3)
+            return;
+        var offsets = CoreRows.ToDictionary(row => row.CoreId, _ => MinimumCoOffset);
+        offsets[2] = -12;
+        ApplyEngineEvent(new AlignmentEvent(
+            "layout_verified",
+            new Dictionary<string, object?> { ["offsets"] = offsets }));
+        ApplyEngineEvent(new AlignmentEvent(
+            "baseline_completed",
+            new Dictionary<string, object?>
+            {
+                ["core_id"] = 0,
+                ["voltage_v"] = 1.2250,
+                ["scanned_cores"] = 1,
+                ["total_cores"] = CoreRows.Count,
+            }));
+        ApplyEngineEvent(new AlignmentEvent(
+            "reference_selected",
+            new Dictionary<string, object?>
+            {
+                ["core_id"] = 0,
+                ["voltage_v"] = 1.2250,
+                ["original_rank"] = 1,
+            }));
+        ApplyEngineEvent(new AlignmentEvent(
+            "candidate_started",
+            new Dictionary<string, object?>
+            {
+                ["core_id"] = 2,
+                ["offset"] = -12,
+                ["reference_voltage_v"] = 1.2250,
+            }));
+        ApplyEngineEvent(new AlignmentEvent(
+            "voltage_updated",
+            new Dictionary<string, object?>
+            {
+                ["core_id"] = 2,
+                ["offset"] = -12,
+                ["voltage_v"] = 1.2184,
+                ["reference_voltage_v"] = 1.2250,
+                ["sample_count"] = 8,
+                ["required_samples"] = 21,
+            }));
+    }
+
+    internal void PrepareCompletedStateForScreenshot()
+    {
+        var headers = new[] { "1.2250V", "1.2000V", "1.1800V" };
+        foreach (var header in headers)
+        {
+            if (ProfileHeaders.Contains(header))
+                continue;
+            ProfileHeaders.Add(header);
+            ProfileColumnAdded?.Invoke(this, header);
+        }
+        for (var index = 0; index < CoreRows.Count; index++)
+        {
+            var row = CoreRows[index];
+            row.SetProfile(headers[0], index == 0 ? 0 : -Math.Min(index * 4 + 2, 40));
+            row.SetProfile(headers[1], -Math.Min(index * 4 + 6, 40));
+            row.SetProfile(headers[2], -Math.Min(index * 4 + 11, 40));
+            row.Status = L["matched"];
+        }
+        PhaseText = L["completed"];
+        ResultStatusVisible = false;
+    }
+
+    private async Task SaveMeasuredRankingAsync(IReadOnlyList<int> ranking)
+    {
+        _settings = CollectSettings() with
+        {
+            CoreRanking = ranking,
+            UseMeasuredRanking = true,
+        };
+        try
+        {
+            await _settingsStore.SaveAsync(_settings, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            _rankingSummaryOverride = L.Format(
+                "ranking_save_failed",
+                string.Join(",", ranking));
+            RaisePropertyChanged(nameof(RankingSummary));
+        }
     }
 
     private void ApplyCompletedSession(AlignmentSessionResult session)
@@ -151,11 +255,12 @@
             row.MeasuredVoltage = result.MeasuredVoltageV;
             row.ReferenceVoltage = result.ReferenceVoltageV;
             row.VoltageDelta = result.VoltageDeltaV;
-            row.Status = AlignmentEngine.StatusValue(result.Status);
+            row.Status = TranslateStatus(AlignmentEngine.StatusValue(result.Status));
         }
         foreach (var profile in session.VoltageProfiles)
             AddProfile(profile);
         SortRows();
+        ResultStatusVisible = false;
     }
 
     private void AddProfile(VoltageProfileResult profile)
@@ -195,29 +300,43 @@
     private void ResetCoreRows(int count)
     {
         CoreRows.Clear();
+        var hasRanking = TryParseRanking(count, out var ranking);
         for (var core = 0; core < count; core++)
-            CoreRows.Add(new CoreResultRow
+        {
+            var rank = hasRanking ? ranking.ToList().IndexOf(core) + 1 : core + 1;
+            var row = new CoreResultRow
             {
                 CoreId = core,
-                Rank = core + 1,
-                Type = core == 0 ? L["reference_core"] : core == 1 ? L["silver_core"] : L["normal"],
-            });
+                Rank = rank,
+                Status = L["waiting"],
+            };
+            row.SetBaseType(!hasRanking
+                ? L["pending_core"]
+                : rank == 1 ? L["gold_core"] : rank == 2 ? L["silver_core"] : L["normal"]);
+            CoreRows.Add(row);
+        }
+        SortRows();
     }
 
-    private void ResetRunState(IReadOnlyList<int> ranking)
+    private void ResetRunState(IReadOnlyList<int> ranking, bool rankingPendingMeasurement)
     {
         ProfileHeaders.Clear();
+        ProfileColumnsReset?.Invoke(this, EventArgs.Empty);
+        ResultStatusVisible = true;
+        _reverseSearchCoreId = null;
         for (var index = 0; index < ranking.Count; index++)
         {
             var row = CoreRows.First(item => item.CoreId == ranking[index]);
             row.Rank = index + 1;
-            row.Type = index == 0 ? L["reference_core"] : index == 1 ? L["silver_core"] : L["normal"];
+            row.SetBaseType(rankingPendingMeasurement
+                ? L["pending_core"]
+                : index == 0 ? L["gold_core"] : index == 1 ? L["silver_core"] : L["normal"]);
             row.CurrentCo = 0;
             row.TestCo = null;
             row.MeasuredVoltage = null;
             row.ReferenceVoltage = null;
             row.VoltageDelta = null;
-            row.Status = "";
+            row.Status = L["waiting"];
             row.Profiles.Clear();
         }
         PhaseText = L["running"];
@@ -230,6 +349,21 @@
         LightLoadText = L["running"];
         TestFmaxText = $"{SelectedFmaxMhz} MHz";
         Progress = 0;
+        SortRows();
+    }
+
+    private void ApplyRanking(IReadOnlyList<int> ranking, bool measured)
+    {
+        for (var index = 0; index < ranking.Count; index++)
+        {
+            var row = CoreRows.First(item => item.CoreId == ranking[index]);
+            row.Rank = index + 1;
+            row.SetBaseType(index == 0
+                ? L[measured ? "measured_gold" : "gold_core"]
+                : index == 1
+                    ? L[measured ? "measured_silver" : "silver_core"]
+                    : L["normal"]);
+        }
         SortRows();
     }
 
@@ -270,17 +404,36 @@
 
     private string TranslateState(string state) => state switch
     {
+        "idle" => L["idle"],
+        "preflight" => L.Language == UiLanguage.ZhCn ? "运行前检查" : "Preflight checks",
+        "saving_initial_state" => L.Language == UiLanguage.ZhCn ? "读取当前设置" : "Reading current settings",
+        "resetting_to_zero" => L.Language == UiLanguage.ZhCn ? "全部核心归零" : "Resetting all cores to zero",
+        "starting_sensor" => L.Language == UiLanguage.ZhCn ? "启动电压传感器" : "Starting voltage sensor",
+        "calibrating_sensor" => L.Language == UiLanguage.ZhCn ? "校准电压传感器" : "Calibrating voltage sensor",
+        "ranking_cores" => L.Language == UiLanguage.ZhCn ? "载入核心排名" : "Loading core ranking",
+        "starting_workload" => L.Language == UiLanguage.ZhCn ? "启动轻负载" : "Starting light load",
         "completed" => L["completed"],
         "cancelled" => L["stopped"],
+        "failed" => L["failed"],
         "restoring_zero" => HardwareMode
-            ? (L.Language == UiLanguage.ZhCn ? "正在恢复硬件" : "Restoring hardware")
-            : (L.Language == UiLanguage.ZhCn ? "正在收尾" : "Finalizing"),
-        "measuring_reference" => L.Language == UiLanguage.ZhCn ? "测量参考" : "Measuring reference",
-        "testing_core" => L.Language == UiLanguage.ZhCn ? "测试核心" : "Testing core",
-        "sampling" => L.Language == UiLanguage.ZhCn ? "采样" : "Sampling",
-        "settling" => L.Language == UiLanguage.ZhCn ? "等待稳定" : "Settling",
+            ? (L.Language == UiLanguage.ZhCn ? "恢复硬件设置" : "Restoring hardware settings")
+            : (L.Language == UiLanguage.ZhCn ? "恢复模拟设置" : "Restoring simulated settings"),
+        "measuring_reference" => L.Language == UiLanguage.ZhCn ? "测量参考电压" : "Measuring reference voltage",
+        "testing_core" => L.Language == UiLanguage.ZhCn ? "测试当前核心" : "Testing current core",
+        "applying_candidate" => L.Language == UiLanguage.ZhCn ? "写入候选 CO" : "Applying candidate CO",
+        "sampling" => L.Language == UiLanguage.ZhCn ? "采集电压样本" : "Collecting voltage samples",
+        "settling" => L.Language == UiLanguage.ZhCn ? "等待电压稳定" : "Waiting for voltage to settle",
+        "evaluating" => L.Language == UiLanguage.ZhCn ? "比较参考电压" : "Comparing reference voltage",
+        "saving_result" => L.Language == UiLanguage.ZhCn ? "保存核心结果" : "Saving core result",
+        "exporting" => L.Language == UiLanguage.ZhCn ? "导出结果" : "Exporting results",
         _ => state.Replace('_', ' '),
     };
+
+    private string TranslateStatus(string status) =>
+        status is "matched" or "nearest_match" or "limit_reached" or
+            "measurement_unstable" or "sensor_failure" or "cancelled" or "failed"
+            ? L[status]
+            : status.Replace('_', ' ');
 
     private void StartStopwatch()
     {

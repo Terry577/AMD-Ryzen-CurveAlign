@@ -8,19 +8,30 @@ public sealed record ChoiceItem<T>(T Value, string Label);
 public sealed class SensorOption(
     string sensorId,
     string hardwareName,
-    string sensorName) : ObservableObject
+    string sensorName,
+    double? currentVoltageV) : ObservableObject
 {
     public string SensorId { get; } = sensorId;
     public string HardwareName { get; } = hardwareName;
     public string SensorName { get; } = sensorName;
-    public string DisplayName =>
-        string.IsNullOrWhiteSpace(HardwareName) ? SensorName : $"{SensorName} · {HardwareName}";
+    public double? CurrentVoltageV { get; } = currentVoltageV;
+    public string VoltageText => CurrentVoltageV is null ? "—" : $"{CurrentVoltageV:F4} V";
+    public string DisplayName
+    {
+        get
+        {
+            return string.IsNullOrWhiteSpace(HardwareName)
+                ? $"{SensorName}    {VoltageText}"
+                : $"{SensorName}    {VoltageText}    {HardwareName}";
+        }
+    }
 }
 
 public sealed class CoreResultRow : ObservableObject
 {
     private int _rank;
     private string _type = "";
+    private string _baseType = "";
     private int _currentCo;
     private int? _testCo;
     private double? _measuredVoltage;
@@ -31,6 +42,7 @@ public sealed class CoreResultRow : ObservableObject
     public required int CoreId { get; init; }
     public int Rank { get => _rank; set => SetProperty(ref _rank, value); }
     public string Type { get => _type; set => SetProperty(ref _type, value); }
+    public string BaseType => _baseType;
     public int CurrentCo { get => _currentCo; set => SetProperty(ref _currentCo, value); }
     public int? TestCo { get => _testCo; set => SetProperty(ref _testCo, value); }
     public double? MeasuredVoltage
@@ -65,6 +77,17 @@ public sealed class CoreResultRow : ObservableObject
     public string MeasuredVoltageText => MeasuredVoltage is null ? "—" : $"{MeasuredVoltage:F4} V";
     public string ReferenceVoltageText => ReferenceVoltage is null ? "—" : $"{ReferenceVoltage:F4} V";
     public string VoltageDeltaText => VoltageDelta is null ? "—" : $"{VoltageDelta * 1000:+0.0;-0.0;+0.0} mV";
+
+    public void SetBaseType(string value)
+    {
+        _baseType = value;
+        Type = value;
+    }
+
+    public void MarkAsReference(string referenceLabel) =>
+        Type = $"{_baseType}  {referenceLabel}";
+
+    public void ClearReference() => Type = _baseType;
 
     public void SetProfile(string header, int offset)
     {

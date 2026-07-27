@@ -1,4 +1,5 @@
 using CurveAlign.Core.Algorithm;
+using CurveAlign.Core.Application;
 using CurveAlign.Core.Configuration;
 using CurveAlign.Core.Domain;
 using CurveAlign.Infrastructure.Mock;
@@ -7,6 +8,27 @@ namespace CurveAlign.Tests;
 
 public sealed class AlgorithmTests
 {
+    [Fact]
+    public void SensorSelectionUsesSavedChoiceBeforeAutomaticDefault()
+    {
+        var sensors = Sensors();
+        Assert.Equal("chipset", SensorSelection.SelectPreferred(sensors, "chipset")?.SensorId);
+    }
+
+    [Fact]
+    public void SensorSelectionDefaultsToVcore()
+    {
+        var sensors = Sensors();
+        Assert.Equal("vcore", SensorSelection.SelectPreferred(sensors, "")?.SensorId);
+    }
+
+    [Fact]
+    public void SensorSelectionFallsBackToFirstAvailableSensor()
+    {
+        var sensors = Sensors().Where(sensor => sensor.SensorId != "vcore").ToArray();
+        Assert.Equal("+12v", SensorSelection.SelectPreferred(sensors, "")?.SensorId);
+    }
+
     [Theory]
     [InlineData(-50)]
     [InlineData(-1)]
@@ -191,6 +213,13 @@ public sealed class AlgorithmTests
         CoreTopology.Create(Enumerable.Range(0, cores).ToDictionary(
             id => id,
             id => (IEnumerable<int>)[id, id + cores]));
+
+    private static VoltageSensor[] Sensors() =>
+    [
+        new("+12v", "Nuvoton", "+12V", "Voltage", 11.976, "test"),
+        new("vcore", "Nuvoton", "Vcore", "Voltage", 1.212, "test"),
+        new("chipset", "Nuvoton", "Chipset", "Voltage", 0.402, "test"),
+    ];
 
     private static VoltageStatistics Statistics() =>
         new(2, 1.2, 1.2, 1.2, 1.2, 1.2, 0, 1, 1);

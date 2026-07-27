@@ -22,6 +22,8 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         _viewModel = new MainViewModel(this);
         DataContext = _viewModel;
         _viewModel.ProfileColumnAdded += (_, header) => AddProfileColumn(header);
+        _viewModel.ProfileColumnsReset += (_, _) => ResetProfileColumns();
+        _viewModel.PropertyChanged += ViewModel_PropertyChanged;
         _viewModel.SoftwareSettingsRequested += (_, _) => OpenSettingsWindow();
     }
 
@@ -30,8 +32,8 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         var workArea = SystemParameters.WorkArea;
-        Width = Math.Min(1500, Math.Max(1000, workArea.Width - 24));
-        Height = Math.Min(900, Math.Max(650, workArea.Height - 24));
+        Width = Math.Min(1340, Math.Max(960, workArea.Width - 24));
+        Height = Math.Min(830, Math.Max(640, workArea.Height - 24));
         try
         {
             await _viewModel.InitializeAsync();
@@ -54,8 +56,8 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
             _viewModel.StopCommand.Execute(null);
             _ = ShowInformationAsync(
                 _viewModel.L.Language == UiLanguage.ZhCn
-                    ? "正在停止并恢复硬件状态。恢复完成后才能关闭窗口。"
-                    : "Stopping and restoring hardware state. The window can close after recovery.",
+                    ? "正在停止计算并恢复硬件设置\n完成后即可关闭窗口"
+                    : "Stopping the run and restoring hardware settings\nThe window can close when restoration is complete",
                 "CurveAlign");
         }
     }
@@ -109,6 +111,58 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         return window;
     }
 
+    internal ConfirmationWindow OpenConfirmationForScreenshot()
+    {
+        var window = new ConfirmationWindow(
+            _viewModel.L["hardware_warning"],
+            _viewModel.L["hardware_confirm_title"],
+            _viewModel.L.Language)
+        { Owner = this };
+        window.Show();
+        return window;
+    }
+
+    internal Window OpenDialogForScreenshot(string option)
+    {
+        Window window = option switch
+        {
+            "--screenshot-error" => new NoticeWindow(
+                _viewModel.L["ranking_invalid"],
+                _viewModel.L["error"],
+                _viewModel.L.Language,
+                NoticeKind.Error),
+            "--screenshot-information" => new NoticeWindow(
+                _viewModel.L["ranking_empty_help"],
+                _viewModel.L["core_ranking"],
+                _viewModel.L.Language,
+                NoticeKind.Information),
+            "--screenshot-completion" => new NoticeWindow(
+                _viewModel.L.Format(
+                    "session_cancelled",
+                    _viewModel.L["fmax_restored_suffix"]),
+                "CurveAlign",
+                _viewModel.L.Language,
+                NoticeKind.Information),
+            "--screenshot-phrase" => new PhraseConfirmationWindow(
+                _viewModel.L["phrase_prompt"],
+                "I UNDERSTAND",
+                _viewModel.L["phrase_title"],
+                _viewModel.L.Language),
+            "--screenshot-sampling" => new CustomSamplingWindow(_viewModel),
+            "--screenshot-co-floor" => new CustomCoFloorWindow(_viewModel),
+            _ => throw new ArgumentOutOfRangeException(nameof(option)),
+        };
+        window.Owner = this;
+        window.Show();
+        return window;
+    }
+
+    internal void PrepareLiveStateForScreenshot() =>
+        _viewModel.PrepareLiveStateForScreenshot();
+
+    internal void PrepareCompletedStateForScreenshot() =>
+        _viewModel.PrepareCompletedStateForScreenshot();
+
     private void Sampling_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded || _viewModel.SelectedSamplingPreset != SamplingPreset.Custom)
@@ -129,12 +183,30 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     {
         if (ResultsGrid.Columns.Any(column => Equals(column.Header, header)))
             return;
-        ResultsGrid.Columns.Add(new DataGridTextColumn
+        ResultsGrid.Columns.Insert(ResultsGrid.Columns.Count - 1, new DataGridTextColumn
         {
             Header = header,
             Binding = new Binding($"Profiles[{header}]"),
-            Width = new DataGridLength(76),
+            Width = new DataGridLength(68),
+            ElementStyle = (Style)FindResource("ResultCellText"),
         });
+    }
+
+    private void ResetProfileColumns()
+    {
+        while (ResultsGrid.Columns.Count > 9)
+            ResultsGrid.Columns.RemoveAt(ResultsGrid.Columns.Count - 2);
+        StatusColumn.Visibility = Visibility.Visible;
+    }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.ResultStatusVisible))
+        {
+            StatusColumn.Visibility = _viewModel.ResultStatusVisible
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
     }
 
     private void LocalizeResultHeaders()
@@ -149,6 +221,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
             "measured_voltage",
             "reference_voltage",
             "voltage_delta",
+            "status",
         };
         for (var index = 0; index < keys.Length; index++)
             ResultsGrid.Columns[index].Header = _viewModel.L[keys[index]];
@@ -156,12 +229,14 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
 
     public Task<bool> ConfirmAsync(string message, string title) =>
         OnUiThreadAsync(() =>
-            MessageBox.Show(
-                this,
+        {
+            var dialog = new ConfirmationWindow(
                 message,
                 title,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Warning) == MessageBoxResult.Yes);
+                _viewModel.L.Language)
+            { Owner = this };
+            return dialog.ShowDialog() == true;
+        });
 
     public Task<bool> RequirePhraseAsync(string prompt, string phrase, string title) =>
         OnUiThreadAsync(() =>
@@ -178,14 +253,26 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     public Task ShowInformationAsync(string message, string title) =>
         OnUiThreadAsync(() =>
         {
-            MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            var dialog = new NoticeWindow(
+                message,
+                title,
+                _viewModel.L.Language,
+                NoticeKind.Information)
+            { Owner = this };
+            _ = dialog.ShowDialog();
             return true;
         });
 
     public Task ShowErrorAsync(string message, string title) =>
         OnUiThreadAsync(() =>
         {
-            MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+            var dialog = new NoticeWindow(
+                message,
+                title,
+                _viewModel.L.Language,
+                NoticeKind.Error)
+            { Owner = this };
+            _ = dialog.ShowDialog();
             return true;
         });
 
