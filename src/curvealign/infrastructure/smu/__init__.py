@@ -1,1 +1,0 @@
-"""Curve Optimizer backend adapters."""

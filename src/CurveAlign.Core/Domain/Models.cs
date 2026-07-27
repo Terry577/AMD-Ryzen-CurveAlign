@@ -1,0 +1,116 @@
+using System.Collections.ObjectModel;
+
+namespace CurveAlign.Core.Domain;
+
+public sealed record CpuInfo(
+    string Manufacturer,
+    string Model,
+    int PhysicalCoreCount,
+    int LogicalProcessorCount,
+    bool SmtEnabled);
+
+public sealed record CoreTopology(IReadOnlyDictionary<int, IReadOnlyList<int>> PhysicalToLogical)
+{
+    public IReadOnlyList<int> PhysicalCoreIds =>
+        PhysicalToLogical.Keys.Order().ToArray();
+
+    public IReadOnlyList<int> LogicalIdsFor(int physicalCoreId) =>
+        PhysicalToLogical[physicalCoreId];
+
+    public static CoreTopology Create(IDictionary<int, IEnumerable<int>> mapping) =>
+        new(new ReadOnlyDictionary<int, IReadOnlyList<int>>(
+            mapping.ToDictionary(
+                pair => pair.Key,
+                pair => (IReadOnlyList<int>)pair.Value.ToArray())));
+}
+
+public sealed record RankedCore(
+    int PhysicalCoreId,
+    IReadOnlyList<int> LogicalCpuIds,
+    int Rank,
+    double? QualityScore,
+    bool IsGoldCore,
+    bool IsSilverCore,
+    string Source);
+
+public sealed record VoltageSensor(
+    string SensorId,
+    string HardwareName,
+    string SensorName,
+    string SensorType,
+    double? CurrentValueV,
+    string Provider);
+
+public sealed record VoltageSample(
+    long MonotonicNanoseconds,
+    DateTimeOffset WallTimeUtc,
+    double VoltageV,
+    string SensorId,
+    string Provider);
+
+public sealed record VoltageStatistics(
+    int SampleCount,
+    double MinimumV,
+    double MaximumV,
+    double MeanV,
+    double MedianV,
+    double TrimmedMeanV,
+    double StandardDeviationV,
+    double AverageIntervalMilliseconds,
+    double MaximumIntervalMilliseconds);
+
+public sealed record CandidateMeasurement(
+    int PhysicalCoreId,
+    int Offset,
+    double RepresentativeVoltageV,
+    double ReferenceVoltageV,
+    double AbsoluteErrorV,
+    VoltageStatistics Statistics,
+    DateTimeOffset CapturedAtUtc,
+    IReadOnlyList<VoltageSample> Samples);
+
+public sealed record CoreAlignmentResult(
+    int PhysicalCoreId,
+    IReadOnlyList<int> LogicalCpuIds,
+    int QualityRank,
+    bool IsGoldCore,
+    bool IsSilverCore,
+    int CalculatedOffset,
+    double MeasuredVoltageV,
+    double ReferenceVoltageV,
+    double VoltageDeltaV,
+    bool Matched,
+    MatchStatus Status,
+    IReadOnlyList<CandidateMeasurement> Measurements);
+
+public sealed record VoltageProfileCoreResult(
+    int PhysicalCoreId,
+    int Offset,
+    double? MeasuredVoltageV,
+    double TargetVoltageV,
+    double? VoltageDeltaV,
+    MatchStatus Status,
+    IReadOnlyList<CandidateMeasurement> Measurements);
+
+public sealed record VoltageProfileResult(
+    double TargetVoltageV,
+    bool IsDefaultProfile,
+    IReadOnlyList<VoltageProfileCoreResult> Results,
+    DateTimeOffset CompletedAtUtc);
+
+public sealed record AlignmentSessionResult(
+    string SessionId,
+    CpuInfo Cpu,
+    DateTimeOffset StartedAtUtc,
+    DateTimeOffset CompletedAtUtc,
+    int ReferenceCoreId,
+    double ReferenceVoltageV,
+    IReadOnlyList<CoreAlignmentResult> Results,
+    string Status,
+    string SensorId,
+    IReadOnlyList<int> CoreRanking,
+    bool RestoredToZero,
+    int? OriginalFmaxMhz,
+    int? TestFmaxMhz,
+    bool RestoredFmax,
+    IReadOnlyList<VoltageProfileResult> VoltageProfiles);

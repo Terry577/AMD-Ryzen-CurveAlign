@@ -2,6 +2,51 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.4.0 - 2026-07-27
+
+### C# / .NET migration
+
+- Migrated the application, domain model, alignment algorithm, state machine, hardware
+  adapters, persistence, and diagnostics to C# and .NET 8. The Python, PySide6,
+  PyInstaller, pytest, Ruff, and mypy runtime/tooling path has been removed.
+- Rebuilt the desktop UI in WPF while retaining the v0.3.4 white visual language,
+  information hierarchy, fixed adaptive window, header FMax control, configuration,
+  results, live status, actions, and Simplified Chinese / English support.
+- Introduced strongly typed ports, immutable records, async/await, cooperative
+  cancellation, and centralized restoration across Core, Infrastructure, App, Tools,
+  and the two helper processes.
+- Kept the long-lived JSON Lines protocols for Sensor Helper and Workload Helper, with
+  dedicated adapters for Windows topology, SMU CLI, external workload, settings, and
+  reports.
+
+### Interface polish
+
+- Refined the main window with a modern light canvas and white card system, consistent
+  radii, borders, shadows, spacing, inputs, tables, and button states while keeping the
+  established information hierarchy and control locations.
+- Reworked the Settings header, option layout, bilingual labels, and safety notice so
+  General, About, and Changelog share one coherent visual language.
+- Fixed the embedded changelog appearing as raw Markdown. Headings, lists, emphasis,
+  inline and fenced code, quotes, dividers, and clickable links now render correctly.
+
+### Safety and compatibility
+
+- Preserved the `-50..0` CO boundary, fixed `-1` step, full-layout write/readback,
+  repeated Hardware Mode consent, independent CO/FMax restoration, and the prohibition
+  on unrelated SMU writes.
+- Preserved the existing `settings.json` wire keys and report schema v1. Valid v0.3.4
+  settings remain readable, and saved settings always return to Dry Run.
+- Added deterministic C# regression coverage for full and cancelled Mock sessions,
+  restoration, parsers, sampling, settings, and report contracts.
+
+### Build and maintenance
+
+- Added `CurveAlign.sln`, common compiler rules, xUnit tests, a C# diagnostics CLI, and
+  a Windows WPF publish/two-ZIP packaging pipeline.
+- CI now runs `dotnet restore`, `dotnet format`, `dotnet build`, and `dotnet test`.
+  Architecture, development, release, safety, troubleshooting, and screenshot
+  documentation now describe v0.4.0.
+
 ## v0.3.4 - 2026-07-27
 
 ### Interface redesign

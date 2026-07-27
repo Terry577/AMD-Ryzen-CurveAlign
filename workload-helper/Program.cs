@@ -105,8 +105,8 @@ internal static class Program
                         iterations,
                         initialized,
                         startGate,
-                        cancellation.Token,
-                        failures))
+                        failures,
+                        cancellation.Token))
                 {
                     IsBackground = true,
                     Name = $"CurveAlign-AVX2-{workerIndex}",
@@ -200,8 +200,8 @@ internal static class Program
         long[] iterations,
         CountdownEvent initialized,
         ManualResetEventSlim startGate,
-        CancellationToken cancellation,
-        ConcurrentQueue<Exception> failures)
+        ConcurrentQueue<Exception> failures,
+        CancellationToken cancellation)
     {
         var initializationReported = false;
         try
@@ -280,7 +280,7 @@ internal static class Program
             (endVector - startVector) * VectorBytes);
     }
 
-    private static IReadOnlyList<ProcessorTarget> ParseTargets(string? value)
+    private static List<ProcessorTarget> ParseTargets(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -332,7 +332,7 @@ internal static class Program
         var memory = (byte*)NativeMemory.AlignedAlloc((nuint)allocatedBytes, VectorBytes);
         if (memory is null)
         {
-            throw new OutOfMemoryException(
+            throw new InvalidOperationException(
                 $"Could not allocate {allocatedBytes} bytes for the memory workload.");
         }
         return (nint)memory;

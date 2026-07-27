@@ -1,0 +1,134 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using CurveAlign.Core.Algorithm;
+using CurveAlign.Core.Domain;
+
+namespace CurveAlign.Infrastructure.Smu;
+
+public static partial class SmuOutputParser
+{
+    public static IReadOnlyList<int> ParseOffsets(string standardOutput)
+    {
+        var lines = NonEmptyLines(standardOutput);
+        if (lines.Length != 1)
+            throw new BackendException("Terse offset response must contain exactly one CSV line.");
+        return ParseOffsetCsv(lines[0], "Malformed terse offset list.");
+    }
+
+    public static IReadOnlyList<int> ParseLegacyOffsets(string standardOutput)
+    {
+        var lines = NonEmptyLines(standardOutput);
+        var headings = lines
+            .Select((line, index) => (line, index))
+            .Where(item => item.line == "Current PBO offsets:")
+            .ToArray();
+        if (headings.Length != 1 || headings[0].index + 1 >= lines.Length)
+            throw new BackendException(
+                "Legacy offset response must contain one heading followed by CSV values.");
+        return ParseOffsetCsv(lines[headings[0].index + 1], "Malformed legacy offset list.");
+    }
+
+    public static int ParseFmax(string standardOutput)
+    {
+        var lines = NonEmptyLines(standardOutput);
+        if (lines.Length != 1)
+            throw new BackendException("FMax response must contain exactly one line.");
+        var match = FmaxRegex().Match(lines[0]);
+        if (!match.Success ||
+            !int.TryParse(match.Groups["mhz"].Value, CultureInfo.InvariantCulture, out var value))
+            throw new BackendException("Malformed FMax response.");
+        try
+        {
+            return Limits.ValidateFmax(value);
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            throw new BackendException($"Invalid FMax response: {exception.Message}", exception);
+        }
+    }
+
+    public static IReadOnlyDictionary<int, bool> ParseCoreStatuses(
+        string standardOutput,
+        bool legacy)
+    {
+        var statuses = new Dictionary<int, bool>();
+        var enabledMappings = new Dictionary<int, int>();
+        var unmappedEnabled = new HashSet<int>();
+        var regex = legacy ? LegacyCoreStatusRegex() : CoreStatusRegex();
+        foreach (var line in standardOutput.SplitLines())
+        {
+            var match = regex.Match(line);
+            if (!match.Success)
+                continue;
+            var core = int.Parse(match.Groups["core"].Value, CultureInfo.InvariantCulture);
+            if (statuses.ContainsKey(core))
+                throw new BackendException($"Duplicate status for core {core}.");
+            var enabled = match.Groups["status"].Value == "Enabled";
+            statuses[core] = enabled;
+            if (legacy)
+                continue;
+            var mapped = match.Groups["enabled"];
+            if (mapped.Success)
+            {
+                if (!enabled)
+                    throw new BackendException(
+                        $"Disabled physical core {core} has an enabled-core mapping.");
+                var index = int.Parse(mapped.Value, CultureInfo.InvariantCulture);
+                if (!enabledMappings.TryAdd(index, core))
+                    throw new BackendException($"Duplicate enabled-core mapping {index}.");
+            }
+            else if (enabled)
+            {
+                unmappedEnabled.Add(core);
+            }
+        }
+        if (statuses.Count == 0)
+            throw new BackendException("No core status lines found.");
+        if (!statuses.Keys.Order().SequenceEqual(Enumerable.Range(0, statuses.Count)))
+            throw new BackendException("Core status identifiers are not contiguous from zero.");
+        if (enabledMappings.Count != 0 &&
+            (unmappedEnabled.Count != 0 ||
+             !enabledMappings.Keys.Order().SequenceEqual(
+                 Enumerable.Range(0, enabledMappings.Count))))
+            throw new BackendException("Enabled-core mapping is incomplete or non-contiguous.");
+        return statuses;
+    }
+
+    private static int[] ParseOffsetCsv(string csv, string malformedMessage)
+    {
+        var raw = csv.Split(',');
+        if (raw.Length == 0 || raw.Any(value => string.IsNullOrWhiteSpace(value)))
+            throw new BackendException(malformedMessage);
+        try
+        {
+            return raw.Select(value => Limits.ValidateCoOffset(
+                int.Parse(value.Trim(), CultureInfo.InvariantCulture))).ToArray();
+        }
+        catch (Exception exception) when (
+            exception is FormatException or ArgumentOutOfRangeException)
+        {
+            throw new BackendException(malformedMessage, exception);
+        }
+    }
+
+    private static string[] NonEmptyLines(string value) =>
+        value.SplitLines().Select(line => line.Trim()).Where(line => line.Length != 0).ToArray();
+
+    private static string[] SplitLines(this string value) =>
+        value.ReplaceLineEndings("\n").Split('\n');
+
+    [GeneratedRegex(
+        @"^\s*Physical\s+core\s+(?<core>\d+)\s*:\s*(?<status>Enabled|Disabled)(?:\s+\(enabled\s+core\s+(?<enabled>\d+)\))?\s*$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex CoreStatusRegex();
+
+    [GeneratedRegex(
+        @"^\s*Core\s+(?<core>\d+)\s*:\s*(?<status>Enabled|Disabled)\s*$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex LegacyCoreStatusRegex();
+
+    [GeneratedRegex(
+        @"^\s*Current\s+FMax:\s*(?<mhz>\d+)\s+MHz\.\s*$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex FmaxRegex();
+}

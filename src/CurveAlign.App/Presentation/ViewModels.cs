@@ -1,0 +1,84 @@
+using System.Collections.ObjectModel;
+using CurveAlign.Core.Domain;
+
+namespace CurveAlign.App.Presentation;
+
+public sealed record ChoiceItem<T>(T Value, string Label);
+
+public sealed class SensorOption(
+    string sensorId,
+    string hardwareName,
+    string sensorName) : ObservableObject
+{
+    public string SensorId { get; } = sensorId;
+    public string HardwareName { get; } = hardwareName;
+    public string SensorName { get; } = sensorName;
+    public string DisplayName =>
+        string.IsNullOrWhiteSpace(HardwareName) ? SensorName : $"{SensorName} · {HardwareName}";
+}
+
+public sealed class CoreResultRow : ObservableObject
+{
+    private int _rank;
+    private string _type = "";
+    private int _currentCo;
+    private int? _testCo;
+    private double? _measuredVoltage;
+    private double? _referenceVoltage;
+    private double? _voltageDelta;
+    private string _status = "";
+
+    public required int CoreId { get; init; }
+    public int Rank { get => _rank; set => SetProperty(ref _rank, value); }
+    public string Type { get => _type; set => SetProperty(ref _type, value); }
+    public int CurrentCo { get => _currentCo; set => SetProperty(ref _currentCo, value); }
+    public int? TestCo { get => _testCo; set => SetProperty(ref _testCo, value); }
+    public double? MeasuredVoltage
+    {
+        get => _measuredVoltage;
+        set
+        {
+            if (SetProperty(ref _measuredVoltage, value))
+                RaisePropertyChanged(nameof(MeasuredVoltageText));
+        }
+    }
+    public double? ReferenceVoltage
+    {
+        get => _referenceVoltage;
+        set
+        {
+            if (SetProperty(ref _referenceVoltage, value))
+                RaisePropertyChanged(nameof(ReferenceVoltageText));
+        }
+    }
+    public double? VoltageDelta
+    {
+        get => _voltageDelta;
+        set
+        {
+            if (SetProperty(ref _voltageDelta, value))
+                RaisePropertyChanged(nameof(VoltageDeltaText));
+        }
+    }
+    public string Status { get => _status; set => SetProperty(ref _status, value); }
+    public Dictionary<string, string> Profiles { get; } = new(StringComparer.Ordinal);
+    public string MeasuredVoltageText => MeasuredVoltage is null ? "—" : $"{MeasuredVoltage:F4} V";
+    public string ReferenceVoltageText => ReferenceVoltage is null ? "—" : $"{ReferenceVoltage:F4} V";
+    public string VoltageDeltaText => VoltageDelta is null ? "—" : $"{VoltageDelta * 1000:+0.0;-0.0;+0.0} mV";
+
+    public void SetProfile(string header, int offset)
+    {
+        Profiles[header] = offset.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        RaisePropertyChanged(nameof(Profiles));
+        RaisePropertyChanged("Item[]");
+    }
+}
+
+public interface IUserInteraction
+{
+    Task<bool> ConfirmAsync(string message, string title);
+    Task<bool> RequirePhraseAsync(string prompt, string phrase, string title);
+    Task ShowInformationAsync(string message, string title);
+    Task ShowErrorAsync(string message, string title);
+    void OpenFolder(string path);
+}
