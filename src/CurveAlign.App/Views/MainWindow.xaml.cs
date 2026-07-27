@@ -17,10 +17,14 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     private bool _updatingHardwareCheck;
     private bool _closeWhenIdle;
 
-    public MainWindow()
+    public MainWindow() : this(null, null)
+    {
+    }
+
+    public MainWindow(string? componentRoot, string? dotnetRoot)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(this);
+        _viewModel = new MainViewModel(this, componentRoot, dotnetRoot);
         DataContext = _viewModel;
         _viewModel.ProfileColumnAdded += (_, header) => AddProfileColumn(header);
         _viewModel.ProfileColumnsReset += (_, _) => ResetProfileColumns();

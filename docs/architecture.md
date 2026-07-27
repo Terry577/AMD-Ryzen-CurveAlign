@@ -1,4 +1,4 @@
-# CurveAlign v0.4.2 架构
+# CurveAlign v0.4.3 架构
 
 v0.4.0 将主程序从 Python/PySide6 完整迁移到 C#/.NET 8/WPF，同时保持 v0.3.4
 界面结构、算法语义、Helper 协议、报告 schema 和硬件安全边界。
@@ -52,6 +52,12 @@ flowchart TB
     WorkloadClient --> WH[Workload Helper]
     VM --> Reports[ReportWriter]
     VM --> Logs[SessionLogger]
+    Bundle[Embedded component bundle] --> Cache[Versioned verified cache]
+    Cache --> Arca
+    Cache --> Legacy
+    Cache --> SH
+    Cache --> WH
+    Cache --> Runtime[Private .NET 8 x64 runtime]
 ```
 
 WPF 使用 `MainViewModel` 管理产品状态。`AlignmentEngine` 发出强类型
@@ -111,7 +117,10 @@ stateDiagram-v2
 - 所有进程使用绝对路径、`UseShellExecute=false`、隐藏窗口、超时和退出码检查；
 - Sensor Helper 是长生命周期 stdout JSON Lines 流；
 - Workload Helper 使用 stdout 心跳和 stdin `stop`；
-- 正式包从应用目录加载固定组件，不接受设置中的任意可执行路径；
+- 正式包把固定组件与共享 .NET 运行时内嵌在主 EXE，首次启动释放到按组件包 SHA-256
+  命名的本机缓存；逐文件哈希不匹配、缺失或存在清单外文件时重建；
+- 所有 framework-dependent 子进程显式使用该私有运行时并禁止多级运行时查找，
+  不接受设置中的任意可执行路径，也不依赖系统安装的 .NET；
 - PawnIO 必须由用户交互式安装。
 
 ## 持久化契约
@@ -120,4 +129,5 @@ stateDiagram-v2
 `ReportWriter` 保持 `schema_version: 1` 和原有 JSON/CSV 字段语义。公开字段改名、
 删除或单位改变时必须提升 schema。
 
-当前仍没有跨进程崩溃恢复、温度保护或单实例锁。
+当前仍没有跨进程崩溃恢复或温度保护。全局单实例锁只防止两个 CurveAlign 进程同时
+竞争 SMU，不能替代硬锁、断电或进程被强制终止后的恢复。

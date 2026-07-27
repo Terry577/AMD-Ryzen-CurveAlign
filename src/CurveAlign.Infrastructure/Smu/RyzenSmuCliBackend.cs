@@ -24,6 +24,7 @@ public sealed class RyzenSmuCliBackend :
     private readonly bool _legacyOutput;
     private readonly TimeSpan _timeout;
     private readonly Action<CommandResult>? _commandLogger;
+    private readonly string? _dotnetRoot;
 
     public RyzenSmuCliBackend(
         string executable,
@@ -31,7 +32,8 @@ public sealed class RyzenSmuCliBackend :
         bool hardwareWritesEnabled,
         bool legacyOutput = false,
         TimeSpan? timeout = null,
-        Action<CommandResult>? commandLogger = null)
+        Action<CommandResult>? commandLogger = null,
+        string? dotnetRoot = null)
     {
         _executable = Path.GetFullPath(executable);
         if (!File.Exists(_executable) ||
@@ -46,6 +48,7 @@ public sealed class RyzenSmuCliBackend :
             TimeSpan.Zero,
             nameof(timeout));
         _commandLogger = commandLogger;
+        _dotnetRoot = dotnetRoot;
     }
 
     public async Task<string> GetVersionAsync(CancellationToken cancellationToken) =>
@@ -201,7 +204,8 @@ public sealed class RyzenSmuCliBackend :
             _executable,
             [option],
             _timeout,
-            cancellationToken);
+            cancellationToken,
+            _dotnetRoot);
         _commandLogger?.Invoke(result);
         return result;
     }
@@ -217,7 +221,8 @@ public sealed class RyzenSmuCliBackend :
             _executable,
             [option, value],
             _timeout,
-            cancellationToken);
+            cancellationToken,
+            _dotnetRoot);
         _commandLogger?.Invoke(result);
     }
 

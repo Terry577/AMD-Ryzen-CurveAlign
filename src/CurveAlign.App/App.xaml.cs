@@ -5,6 +5,7 @@ using System.IO;
 using System.Diagnostics.CodeAnalysis;
 using CurveAlign.App.Views;
 using CurveAlign.Core.Domain;
+using CurveAlign.Infrastructure.Deployment;
 
 namespace CurveAlign.App;
 
@@ -74,7 +75,31 @@ public partial class App : Application
             Shutdown();
             return;
         }
-        var window = new MainWindow();
+        ComponentDeploymentResult components;
+        try
+        {
+            components = ComponentDeployment.Prepare(
+                typeof(App).Assembly,
+                AppContext.BaseDirectory);
+        }
+        catch (Exception exception)
+        {
+            var language = System.Globalization.CultureInfo.CurrentUICulture.Name
+                .StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+                ? UiLanguage.ZhCn
+                : UiLanguage.English;
+            var message = language == UiLanguage.ZhCn
+                ? $"内嵌组件初始化失败\n{exception.Message}"
+                : $"Embedded component initialization failed\n{exception.Message}";
+            _ = new NoticeWindow(
+                message,
+                "CurveAlign",
+                language,
+                NoticeKind.Error).ShowDialog();
+            Shutdown(2);
+            return;
+        }
+        var window = new MainWindow(components.ComponentRoot, components.DotnetRoot);
         MainWindow = window;
         window.Show();
         if (screenshotIndex >= 0 && screenshotIndex + 1 < e.Args.Length)

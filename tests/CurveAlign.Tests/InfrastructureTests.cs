@@ -1,4 +1,7 @@
 using System.Text.Json;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 using CurveAlign.Core.Abstractions;
 using CurveAlign.Core.Algorithm;
 using CurveAlign.Core.Application;
@@ -12,6 +15,7 @@ using CurveAlign.Infrastructure.Sensors;
 using CurveAlign.Infrastructure.Smu;
 using CurveAlign.Infrastructure.Topology;
 using CurveAlign.Infrastructure.Diagnostics;
+using CurveAlign.Infrastructure.Deployment;
 using System.Runtime.InteropServices;
 
 namespace CurveAlign.Tests;
@@ -31,6 +35,64 @@ public sealed class InfrastructureTests : IDisposable
         Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, startInfo.WindowStyle);
         Assert.True(startInfo.RedirectStandardOutput);
         Assert.True(startInfo.RedirectStandardError);
+    }
+
+    [Fact]
+    public void ChildProcessesUseThePrivateDotnetRuntimeWhenProvided()
+    {
+        var runtimeRoot = Path.Combine(_temporaryDirectory, "runtime");
+        Directory.CreateDirectory(runtimeRoot);
+        File.WriteAllText(Path.Combine(runtimeRoot, "dotnet.exe"), "");
+
+        var startInfo = ProcessRunner.CreateStartInfo(
+            "helper.exe",
+            ["enumerate"],
+            runtimeRoot);
+
+        Assert.Equal(Path.GetFullPath(runtimeRoot), startInfo.Environment["DOTNET_ROOT"]);
+        Assert.Equal(Path.GetFullPath(runtimeRoot), startInfo.Environment["DOTNET_ROOT_X64"]);
+        Assert.Equal("0", startInfo.Environment["DOTNET_MULTILEVEL_LOOKUP"]);
+    }
+
+    [Fact]
+    public void EmbeddedComponentsAreVerifiedAndTamperingIsRepaired()
+    {
+        var cacheRoot = Path.Combine(_temporaryDirectory, "components");
+        using var bundle = CreateComponentBundle(
+            ("runtime/dotnet.exe", "runtime"),
+            ("runtime/host/fxr/8.0.29/hostfxr.dll", "host"),
+            ("sensor-helper/CurveAlign.SensorHelper.exe", "sensor"));
+
+        var first = ComponentDeployment.Deploy(bundle, cacheRoot);
+        var sensorPath = Path.Combine(
+            first.ComponentRoot,
+            "sensor-helper",
+            "CurveAlign.SensorHelper.exe");
+        Assert.True(first.IsEmbeddedBundle);
+        Assert.Equal("sensor", File.ReadAllText(sensorPath));
+
+        File.WriteAllText(sensorPath, "tampered");
+        File.WriteAllText(Path.Combine(first.ComponentRoot, "unexpected.dll"), "unexpected");
+        var repaired = ComponentDeployment.Deploy(bundle, cacheRoot);
+
+        Assert.Equal(first.ComponentRoot, repaired.ComponentRoot);
+        Assert.Equal("sensor", File.ReadAllText(sensorPath));
+        Assert.False(File.Exists(Path.Combine(first.ComponentRoot, "unexpected.dll")));
+    }
+
+    [Fact]
+    public void EmbeddedComponentsRejectPathsOutsideTheCache()
+    {
+        using var bundle = CreateComponentBundle(
+            ("runtime/dotnet.exe", "runtime"),
+            ("runtime/host/fxr/8.0.29/hostfxr.dll", "host"),
+            ("../outside.exe", "escape"));
+
+        Assert.Throws<InvalidDataException>(() =>
+            ComponentDeployment.Deploy(
+                bundle,
+                Path.Combine(_temporaryDirectory, "components")));
+        Assert.False(File.Exists(Path.Combine(_temporaryDirectory, "outside.exe")));
     }
 
     [Theory]
@@ -431,7 +493,7 @@ public sealed class InfrastructureTests : IDisposable
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(1, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.4.2", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.4.3", root.GetProperty("application").GetProperty("version").GetString());
         Assert.True(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
         Assert.True(File.Exists(paths.ResultsCsv));
@@ -527,6 +589,47 @@ public sealed class InfrastructureTests : IDisposable
             BitConverter.GetBytes(checked((uint)mask)).CopyTo(bytes, 32);
         BitConverter.GetBytes(group).CopyTo(bytes, 32 + IntPtr.Size);
         return bytes;
+    }
+
+    private static MemoryStream CreateComponentBundle(
+        params (string Path, string Content)[] files)
+    {
+        var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var file in files)
+            {
+                var entry = archive.CreateEntry(file.Path);
+                using var writer = new StreamWriter(
+                    entry.Open(),
+                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                writer.Write(file.Content);
+            }
+
+            var manifest = new
+            {
+                schema_version = 1,
+                runtime_version = "8.0.29",
+                runtime_root = "runtime",
+                files = files.Select(file =>
+                {
+                    var bytes = Encoding.UTF8.GetBytes(file.Content);
+                    return new
+                    {
+                        path = file.Path,
+                        length = bytes.LongLength,
+                        sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+                    };
+                }).ToArray(),
+            };
+            var manifestEntry = archive.CreateEntry("components.manifest.json");
+            using var manifestWriter = new StreamWriter(
+                manifestEntry.Open(),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            manifestWriter.Write(JsonSerializer.Serialize(manifest));
+        }
+        stream.Position = 0;
+        return stream;
     }
 
     private static AlignmentSessionResult SampleSession()

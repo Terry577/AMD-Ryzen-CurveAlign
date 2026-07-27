@@ -13,7 +13,8 @@ public static class ProcessRunner
 {
     public static ProcessStartInfo CreateStartInfo(
         string executable,
-        IEnumerable<string> arguments)
+        IEnumerable<string> arguments,
+        string? dotnetRoot = null)
     {
         var info = new ProcessStartInfo
         {
@@ -26,6 +27,17 @@ public static class ProcessRunner
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        if (!string.IsNullOrWhiteSpace(dotnetRoot))
+        {
+            dotnetRoot = Path.GetFullPath(dotnetRoot);
+            if (!File.Exists(Path.Combine(dotnetRoot, "dotnet.exe")))
+                throw new FileNotFoundException(
+                    "The private .NET runtime is incomplete.",
+                    Path.Combine(dotnetRoot, "dotnet.exe"));
+            info.Environment["DOTNET_ROOT"] = dotnetRoot;
+            info.Environment["DOTNET_ROOT_X64"] = dotnetRoot;
+            info.Environment["DOTNET_MULTILEVEL_LOOKUP"] = "0";
+        }
         foreach (var argument in arguments)
             info.ArgumentList.Add(argument);
         return info;
@@ -35,12 +47,16 @@ public static class ProcessRunner
         string executable,
         IReadOnlyList<string> arguments,
         TimeSpan timeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? dotnetRoot = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
         if (!File.Exists(executable))
             throw new BackendException($"Executable not found: {Path.GetFullPath(executable)}");
-        using var process = new Process { StartInfo = CreateStartInfo(executable, arguments) };
+        using var process = new Process
+        {
+            StartInfo = CreateStartInfo(executable, arguments, dotnetRoot),
+        };
         try
         {
             if (!process.Start())

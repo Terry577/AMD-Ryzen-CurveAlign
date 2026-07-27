@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Navigation;
@@ -12,6 +13,8 @@ namespace CurveAlign.App.Views;
 public partial class SettingsWindow : SmoothWindow
 {
     private readonly MainViewModel _viewModel;
+    private bool _isSaving;
+    private bool _closeAfterSave;
 
     public SettingsWindow(MainViewModel viewModel)
     {
@@ -45,34 +48,71 @@ public partial class SettingsWindow : SmoothWindow
 
     private async void Save_Click(object sender, RoutedEventArgs e)
     {
-        var language = Enum.Parse<UiLanguage>(
-            ((ComboBoxItem)LanguageCombo.SelectedItem).Tag.ToString()!,
-            ignoreCase: true);
-        var backend = Enum.Parse<SmuBackendKind>(
-            ((ComboBoxItem)BackendCombo.SelectedItem).Tag.ToString()!,
-            ignoreCase: true);
-        var advancedEnabled = AdvancedCheck.IsChecked == true;
-        if (advancedEnabled && !_viewModel.Settings.AdvancedModeEnabled)
+        if (_isSaving)
+            return;
+        _isSaving = true;
+        SettingsTabs.IsEnabled = false;
+        CancelButton.IsEnabled = false;
+        SaveButton.IsEnabled = false;
+        try
         {
-            var confirm = new ConfirmationWindow(
-                _viewModel.L.Language == UiLanguage.ZhCn
-                    ? "进阶模式会减少 I UNDERSTAND 口令确认。\n它不会降低真实硬件写入、崩溃或数据丢失风险。"
-                    : "Advanced mode removes repeated I UNDERSTAND phrase prompts.\nIt does not reduce hardware-write, crash, or data-loss risk.",
-                _viewModel.L.Language == UiLanguage.ZhCn
-                    ? "确认启用进阶模式"
-                    : "Enable advanced mode?",
-                _viewModel.L.Language)
-            { Owner = this };
-            if (confirm.ShowDialog() != true)
-                return;
+            var language = Enum.Parse<UiLanguage>(
+                ((ComboBoxItem)LanguageCombo.SelectedItem).Tag.ToString()!,
+                ignoreCase: true);
+            var backend = Enum.Parse<SmuBackendKind>(
+                ((ComboBoxItem)BackendCombo.SelectedItem).Tag.ToString()!,
+                ignoreCase: true);
+            var advancedEnabled = AdvancedCheck.IsChecked == true;
+            if (advancedEnabled && !_viewModel.Settings.AdvancedModeEnabled)
+            {
+                var confirm = new ConfirmationWindow(
+                    _viewModel.L.Language == UiLanguage.ZhCn
+                        ? "进阶模式会减少 I UNDERSTAND 口令确认。\n它不会降低真实硬件写入、崩溃或数据丢失风险。"
+                        : "Advanced mode removes repeated I UNDERSTAND phrase prompts.\nIt does not reduce hardware-write, crash, or data-loss risk.",
+                    _viewModel.L.Language == UiLanguage.ZhCn
+                        ? "确认启用进阶模式"
+                        : "Enable advanced mode?",
+                    _viewModel.L.Language)
+                { Owner = this };
+                if (confirm.ShowDialog() != true)
+                    return;
+            }
+            await _viewModel.ApplySoftwareSettingsAsync(_viewModel.Settings with
+            {
+                UiLanguage = language,
+                SmuBackend = backend,
+                AdvancedModeEnabled = advancedEnabled,
+            });
+            _closeAfterSave = true;
+            Close();
         }
-        await _viewModel.ApplySoftwareSettingsAsync(_viewModel.Settings with
+        catch (Exception exception)
         {
-            UiLanguage = language,
-            SmuBackend = backend,
-            AdvancedModeEnabled = advancedEnabled,
-        });
-        DialogResult = true;
+            var dialog = new NoticeWindow(
+                exception.Message,
+                _viewModel.L["error"],
+                _viewModel.L.Language,
+                NoticeKind.Error)
+            { Owner = this };
+            _ = dialog.ShowDialog();
+        }
+        finally
+        {
+            _isSaving = false;
+            if (IsLoaded)
+            {
+                SettingsTabs.IsEnabled = true;
+                CancelButton.IsEnabled = true;
+                SaveButton.IsEnabled = true;
+            }
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_isSaving && !_closeAfterSave)
+            e.Cancel = true;
     }
 
     private void ProjectLink_RequestNavigate(

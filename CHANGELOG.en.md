@@ -2,6 +2,27 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.4.3 - 2026-07-28
+
+### Portable packaging
+
+- Published the Windows x64 desktop app as a self-contained single file and embedded a
+  pinned, SHA-512-verified official Microsoft .NET 8 runtime. The app, Sensor Helper,
+  Workload Helper, and both SMU CLIs now run on machines without a system .NET install.
+- Combined the helpers, SMU CLIs, and shared runtime into an embedded component bundle.
+  First launch deploys it to a local cache named by the bundle SHA-256; every launch
+  verifies the complete file set, sizes, and hashes and repairs missing, changed, or
+  unlisted files.
+- Reduced the standard ZIP root to `CurveAlign.exe`, `README.txt`, `settings.json`,
+  `logs`, and `reports`. The second ZIP adds only the unmodified official PawnIO 2.2.0
+  installer and never installs the driver automatically or silently.
+
+### Fixed
+
+- Prevented repeated Save clicks or closing Settings during asynchronous SMU backend
+  detection from producing a WPF `DialogResult` state error. Settings now lock while a
+  save is in progress and reject duplicate submissions.
+
 ## v0.4.2 - 2026-07-28
 
 ### Hardware safety and migration completeness

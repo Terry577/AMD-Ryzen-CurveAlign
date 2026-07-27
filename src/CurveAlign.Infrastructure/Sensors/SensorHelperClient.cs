@@ -170,8 +170,12 @@ public sealed class SensorHelperClient
 {
     private readonly string _executable;
     private readonly TimeSpan _timeout;
+    private readonly string? _dotnetRoot;
 
-    public SensorHelperClient(string executable, TimeSpan? timeout = null)
+    public SensorHelperClient(
+        string executable,
+        TimeSpan? timeout = null,
+        string? dotnetRoot = null)
     {
         _executable = Path.GetFullPath(executable);
         if (!File.Exists(_executable))
@@ -179,6 +183,7 @@ public sealed class SensorHelperClient
         _timeout = timeout ?? TimeSpan.FromSeconds(10);
         if (_timeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(timeout));
+        _dotnetRoot = dotnetRoot;
     }
 
     public async Task<IReadOnlyList<VoltageSensor>> EnumerateAsync(
@@ -191,7 +196,8 @@ public sealed class SensorHelperClient
                 _executable,
                 ["enumerate"],
                 _timeout,
-                cancellationToken);
+                cancellationToken,
+                _dotnetRoot);
         }
         catch (BackendException exception)
         {
@@ -216,6 +222,7 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
     private readonly TimeSpan _staleAfter;
     private readonly int _maximumConsecutiveFailures;
     private readonly SensorHelperClient _client;
+    private readonly string? _dotnetRoot;
     private Channel<string?> _lines = CreateChannel();
     private Process? _process;
     private Task? _readerTask;
@@ -230,7 +237,8 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
         string executable,
         int intervalMilliseconds = 150,
         TimeSpan? staleAfter = null,
-        int maximumConsecutiveFailures = 3)
+        int maximumConsecutiveFailures = 3,
+        string? dotnetRoot = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(intervalMilliseconds, 10);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumConsecutiveFailures, 1);
@@ -240,7 +248,8 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
         _intervalMilliseconds = intervalMilliseconds;
         _staleAfter = staleAfter ?? TimeSpan.FromSeconds(3);
         _maximumConsecutiveFailures = maximumConsecutiveFailures;
-        _client = new SensorHelperClient(_executable);
+        _dotnetRoot = dotnetRoot;
+        _client = new SensorHelperClient(_executable, dotnetRoot: dotnetRoot);
     }
 
     public Task InitializeAsync(CancellationToken cancellationToken)
@@ -274,7 +283,8 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
                 "--sensor-id", sensorId,
                 "--interval-ms", _intervalMilliseconds.ToString(CultureInfo.InvariantCulture),
                 "--duration-ms", "86400000",
-            ]);
+            ],
+            _dotnetRoot);
         _process = new Process { StartInfo = startInfo };
         try
         {

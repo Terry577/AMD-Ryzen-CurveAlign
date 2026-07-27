@@ -2,6 +2,25 @@
 
 按历史标签归纳的技术改动。有关平台、驱动、安装和兼容性的内容描述当时版本。当前用法见[主分支](https://github.com/Terry577/CurveAlign)。
 
+## v0.4.3 - 2026-07-28
+
+### 免安装封装
+
+- 主程序改为 Windows x64 self-contained 单文件发布，并内嵌固定版本、固定 SHA-512
+  的官方 Microsoft .NET 8 运行时；未安装 .NET 的电脑也能启动主程序、Sensor Helper、
+  Workload Helper 和两个 SMU CLI。
+- Helper、SMU CLI 和共享运行时组合为内嵌组件包，首次启动释放到按组件包 SHA-256
+  命名的本机缓存；每次启动核对完整文件清单、大小和 SHA-256，损坏、缺失或混入
+  清单外文件时自动重建。
+- 标准 ZIP 顶层只保留 `CurveAlign.exe`、`README.txt`、`settings.json`、`logs`
+  和 `reports`；第二个 ZIP 只额外加入未修改的官方 PawnIO 2.2.0 安装器，不自动
+  或静默安装驱动。
+
+### 修复
+
+- 修复切换 SMU 后端时重复点击“保存设置”或在异步检测期间关闭设置窗口，可能触发
+  WPF `DialogResult` 状态异常的问题；保存期间现在锁定设置并拒绝重复提交。
+
 ## v0.4.2 - 2026-07-28
 
 ### 硬件安全与迁移完整性

@@ -3,11 +3,18 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
-    public MainViewModel(IUserInteraction interaction)
+    public MainViewModel(
+        IUserInteraction interaction,
+        string? componentRoot = null,
+        string? dotnetRoot = null)
     {
         _interaction = interaction;
         _uiContext = SynchronizationContext.Current ?? new SynchronizationContext();
         _applicationRoot = AppContext.BaseDirectory;
+        _componentRoot = Path.GetFullPath(componentRoot ?? _applicationRoot);
+        _dotnetRoot = string.IsNullOrWhiteSpace(dotnetRoot)
+            ? null
+            : Path.GetFullPath(dotnetRoot);
         _settingsStore = new SettingsStore(Path.Combine(_applicationRoot, "settings.json"));
         L = new Localizer(UiLanguage.System);
         DetectCommand = new AsyncCommand(DetectEnvironmentAsync, () => IsIdle, HandleCommandError);
@@ -95,7 +102,9 @@
             InstallMockSensor();
             return;
         }
-        var client = new SensorHelperClient(SensorHelperPath);
+        var client = new SensorHelperClient(
+            SensorHelperPath,
+            dotnetRoot: _dotnetRoot);
         var sensors = await client.EnumerateAsync(CancellationToken.None);
         var preferred = SensorSelection.SelectPreferred(
             sensors,
@@ -473,13 +482,16 @@
             _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
             _topology.ToCoreTopology(),
             false,
-            _settings.SmuBackend == SmuBackendKind.Legacy);
+            _settings.SmuBackend == SmuBackendKind.Legacy,
+            dotnetRoot: _dotnetRoot);
         _ = await backend.ValidateTopologyAsync(CancellationToken.None);
         if (!requireSelectedSensor)
             return;
         if (SelectedSensor is null)
             throw new SensorException(L["select_sensor"]);
-        var sensors = await new SensorHelperClient(SensorHelperPath)
+        var sensors = await new SensorHelperClient(
+                SensorHelperPath,
+                dotnetRoot: _dotnetRoot)
             .EnumerateAsync(CancellationToken.None);
         if (!sensors.Any(sensor =>
                 sensor.SensorId == SelectedSensor.SensorId &&

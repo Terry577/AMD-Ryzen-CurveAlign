@@ -20,6 +20,7 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
     private readonly IReadOnlyList<LogicalProcessorLocation> _targets;
     private readonly TimeSpan _startupTimeout;
     private readonly TimeSpan _heartbeatTimeout;
+    private readonly string? _dotnetRoot;
     private readonly Channel<WorkloadMessage> _messages = Channel.CreateUnbounded<WorkloadMessage>();
     private Process? _process;
     private Task? _readerTask;
@@ -31,7 +32,8 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
         string executable,
         IReadOnlyList<LogicalProcessorLocation> targets,
         TimeSpan? startupTimeout = null,
-        TimeSpan? heartbeatTimeout = null)
+        TimeSpan? heartbeatTimeout = null,
+        string? dotnetRoot = null)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("The workload helper requires Windows.");
@@ -51,6 +53,7 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
             _heartbeatTimeout,
             TimeSpan.Zero,
             nameof(heartbeatTimeout));
+        _dotnetRoot = dotnetRoot;
     }
 
     public int WorkerCount => _targets.Count;
@@ -100,7 +103,8 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
                     CultureInfo.InvariantCulture),
                 "--targets",
                 targetSpecification,
-            ]);
+            ],
+            _dotnetRoot);
         info.RedirectStandardInput = true;
         _process = new Process { StartInfo = info };
         try
