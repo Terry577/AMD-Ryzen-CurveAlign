@@ -55,3 +55,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-27 | `arca/v0.4.0` | feat: migrate CurveAlign to C# for v0.4.0 |
 | 2026-07-27 |  | ci: publish v0.4.0 release |
 | 2026-07-27 |  | ci: add explicit release trigger |
+| 2026-07-27 |  | ci: expose release workflow progress |
