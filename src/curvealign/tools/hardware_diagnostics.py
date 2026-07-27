@@ -232,8 +232,8 @@ def main() -> int:
     checks["AMD CPU"] = DiagnosticStatus.PASS if system.is_amd else DiagnosticStatus.FAIL
     checks["CPU model"] = (
         DiagnosticStatus.PASS
-        if "9800X3D" in system.cpu_model.upper()
-        else DiagnosticStatus.UNVERIFIED
+        if system.is_amd and bool(system.cpu_model.strip())
+        else DiagnosticStatus.FAIL
     )
     details["CPU model"] = system.cpu_model or "unavailable"
 
@@ -246,9 +246,7 @@ def main() -> int:
             for logical in core.logical_processors
         }
         checks["Physical core count"] = (
-            DiagnosticStatus.PASS
-            if len(topology.physical_cores) == 8
-            else DiagnosticStatus.UNVERIFIED
+            DiagnosticStatus.PASS if len(topology.physical_cores) >= 2 else DiagnosticStatus.FAIL
         )
         mapping_valid = len(unique_logical) == topology.logical_processor_count and all(
             core.logical_processors for core in topology.physical_cores

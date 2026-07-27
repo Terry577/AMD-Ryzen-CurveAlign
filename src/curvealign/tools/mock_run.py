@@ -42,7 +42,7 @@ def run_mock(output_directory: Path) -> dict[int, int]:
         ranking_provider=ranking,
         cpu_info=CpuInfo(
             manufacturer="AuthenticAMD",
-            model="Mock AMD Ryzen 7 9800X3D",
+            model="Mock AMD Ryzen",
             physical_core_count=8,
             logical_processor_count=16,
             smt_enabled=True,

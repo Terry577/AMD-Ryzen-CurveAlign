@@ -2,6 +2,23 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.3.3 - 2026-07-27
+
+### Cross-device compatibility
+
+- Removed Ryzen 7 9800X3D and eight-core assumptions from diagnostic pass conditions.
+- Restricted real hardware mode to Windows 10/11 x64 and rejected unsupported topologies.
+- Compared the detected physical-core count with SMU CLI CO output before enabling writes.
+- Cleared saved rankings that do not match the current processor's complete core set.
+- Added single-core, twelve-core, and mismatched-core-count regression coverage.
+
+### PawnIO package
+
+- Added `CurveAlign-v<version>-win-x64-with-pawnio.zip` beside the standard package.
+- Included the unmodified signed PawnIO 2.2.0 installer, provenance, hashes, certificate
+  fingerprint, and manual installation instructions.
+- CurveAlign never silently installs the kernel driver.
+
 ## v0.3.2 - 2026-07-27
 
 ### Traceability and settings

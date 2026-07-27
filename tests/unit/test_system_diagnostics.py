@@ -55,3 +55,25 @@ def test_mock_windows_snapshot_reads_registry_and_admin() -> None:
     assert snapshot.is_administrator
     assert snapshot.is_amd
     assert snapshot.cpu_model.endswith("9800X3D")
+
+
+def test_windows_arm64_is_not_treated_as_supported_hardware_mode() -> None:
+    with (
+        patch.object(system.os, "name", "nt"),
+        patch.object(system.importlib, "import_module", side_effect=ImportError),
+        patch.dict(
+            system.os.environ,
+            {
+                "PROCESSOR_ARCHITEW6432": "ARM64",
+                "PROCESSOR_ARCHITECTURE": "AMD64",
+            },
+            clear=True,
+        ),
+        patch.object(system.platform, "release", return_value="11"),
+        patch.object(system.platform, "machine", return_value="AMD64"),
+        patch.object(system.platform, "system", return_value="Windows"),
+    ):
+        snapshot = system.collect_system_snapshot()
+    assert snapshot.is_windows
+    assert not snapshot.windows_supported
+    assert snapshot.architecture == "ARM64"

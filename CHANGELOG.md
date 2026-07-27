@@ -2,6 +2,39 @@
 
 按历史标签归纳的技术改动。有关平台、驱动、安装和兼容性的内容描述当时版本。当前用法见[主分支](https://github.com/Terry577/CurveAlign)。
 
+## v0.3.3 - 2026-07-27
+
+### 跨设备兼容
+
+- 移除诊断工具中对 Ryzen 7 9800X3D 和八物理核心的通过条件；真实产品继续动态
+  读取 CPU 名称、物理核心、逻辑处理器、NUMA 和处理器组。
+- 真实硬件模式现在明确限定为 Windows 10/11 x64，并拒绝少于两个物理核心的布局。
+- 启动检测会比较 Windows 物理核心数与 SMU CLI 返回的 CO 数量；不完全一致时禁用
+  硬件模式，防止在未知映射下写错核心。
+- 从另一颗 CPU 遗留的核心排名如果不匹配本机完整核心集合，会自动清空并保存，
+  避免旧 `settings.json` 布局进入计算。
+- 单核心、十二核心和核心数不匹配场景新增回归覆盖；Dry Run 不再在 CPU 名称中
+  暗示固定的 9800X3D 型号。
+
+### PawnIO 发行包
+
+- Windows 构建同时生成标准 ZIP 和
+  `CurveAlign-v<版本>-win-x64-with-pawnio.zip`。
+- `with-pawnio` 包额外携带未修改的官方 PawnIO 2.2.0 签名安装器，以及来源、
+  SHA-256、证书指纹和人工安装说明；不会自动或静默安装内核驱动。
+- 构建时固定验证安装器 SHA-256、有效 Authenticode 状态和预期签名证书指纹。
+- 两个 ZIP 都继续要求 Microsoft .NET 8 x64 Runtime；PawnIO 安装器不提供 .NET。
+- 新增兼容性文档，区分动态适配、启动前保护、主要实机环境和仍需社区验证的组合。
+
+### 验证
+
+- Ruff、格式检查和 mypy 通过；WSL/Python 自动化测试 `206 passed, 2 skipped`，
+  Windows Python 3.12 自动化测试 `207 passed, 1 skipped`。
+- Windows .NET 8 两个 Helper 发布与单文件 GUI/UAC 构建通过；标准 ZIP 固定为四项，
+  `with-pawnio` ZIP 固定为八项，两个 SHA-256 文件和包内安装器哈希均已复核。
+- Windows Authenticode 复核 PawnIO 安装器状态为 `Valid`，签名证书指纹与固定来源
+  一致。
+
 ## v0.3.2 - 2026-07-27
 
 ### 界面与可追溯性

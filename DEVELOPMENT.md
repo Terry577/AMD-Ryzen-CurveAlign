@@ -47,3 +47,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-27 | `arca/v0.3.0` | feat: adopt Arca SMU backend for v0.3.0 |
 | 2026-07-27 | `arca/v0.3.1` | feat: add session-scoped FMax control for v0.3.1 |
 | 2026-07-27 | `arca/v0.3.2` | feat: add legacy SMU compatibility for v0.3.2 |
+| 2026-07-27 | `arca/v0.3.3` | feat: improve hardware compatibility for v0.3.3 |
