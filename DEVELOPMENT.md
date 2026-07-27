@@ -58,3 +58,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-27 |  | ci: expose release workflow progress |
 | 2026-07-27 |  | ci: capture release build diagnostics |
 | 2026-07-27 |  | fix: support PowerShell 7 release builds |
+| 2026-07-27 |  | ci: finalize reusable release workflow |
