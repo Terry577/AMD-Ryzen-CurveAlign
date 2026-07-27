@@ -49,3 +49,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-27 | `arca/v0.3.2` | feat: add legacy SMU compatibility for v0.3.2 |
 | 2026-07-27 | `arca/v0.3.3` | feat: improve hardware compatibility for v0.3.3 |
 | 2026-07-27 |  | ci: preserve pinned third-party file hashes |
+| 2026-07-27 |  | ci: update GitHub Actions runtimes |
