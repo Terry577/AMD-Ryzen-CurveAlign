@@ -48,6 +48,10 @@ class AlignmentWorker(QObject):
     voltage_profile_completed = Signal(object)
     target_confirmation_requested = Signal(object)
     progress_updated = Signal(int)
+    fmax_saved = Signal(int, int)
+    fmax_applied = Signal(int, int)
+    fmax_restore_started = Signal(int)
+    fmax_restore_completed = Signal(bool, int)
     restore_started = Signal()
     restore_completed = Signal(bool)
     session_completed = Signal(object, object)
@@ -155,6 +159,23 @@ class AlignmentWorker(QObject):
             )
         elif event == "voltage_profile_completed":
             self.voltage_profile_completed.emit(payload["profile"])
+        elif event == "fmax_saved":
+            self.fmax_saved.emit(
+                int(cast(Any, payload["original_fmax_mhz"])),
+                int(cast(Any, payload["target_fmax_mhz"])),
+            )
+        elif event == "fmax_applied":
+            self.fmax_applied.emit(
+                int(cast(Any, payload["original_fmax_mhz"])),
+                int(cast(Any, payload["target_fmax_mhz"])),
+            )
+        elif event == "fmax_restore_started":
+            self.fmax_restore_started.emit(int(cast(Any, payload["original_fmax_mhz"])))
+        elif event == "fmax_restore_completed":
+            self.fmax_restore_completed.emit(
+                bool(payload["success"]),
+                int(cast(Any, payload["original_fmax_mhz"])),
+            )
         elif event == "restore_started":
             self.restore_started.emit()
         elif event == "restore_completed":
@@ -222,10 +243,18 @@ class SmuTestWorker(QObject):
             reader = RyzenSmuCliReader(self._executable)
             version = reader.version()
             offsets, _ = reader.offsets()
+            fmax_mhz: int | None = None
+            fmax_error: str | None = None
+            try:
+                fmax_mhz, _ = reader.fmax()
+            except Exception as exc:
+                fmax_error = str(exc)
             self.completed.emit(
                 {
                     "version": version.stdout.strip(),
                     "offsets": offsets,
+                    "fmax_mhz": fmax_mhz,
+                    "fmax_error": fmax_error,
                 }
             )
         except Exception as exc:

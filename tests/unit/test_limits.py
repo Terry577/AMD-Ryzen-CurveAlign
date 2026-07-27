@@ -1,6 +1,11 @@
 import pytest
 
-from curvealign.algorithm.limits import candidate_offsets, validate_co_offset, validate_offsets
+from curvealign.algorithm.limits import (
+    candidate_offsets,
+    validate_co_offset,
+    validate_fmax_mhz,
+    validate_offsets,
+)
 from curvealign.domain.errors import OffsetOutOfRangeError
 
 
@@ -33,3 +38,15 @@ def test_offset_mapping_requires_valid_core_ids() -> None:
         validate_offsets({})
     with pytest.raises(OffsetOutOfRangeError):
         validate_offsets({-1: -5})
+
+
+@pytest.mark.parametrize("megahertz", [25, 5225, 5250, 0xFFFFF])
+def test_valid_fmax_values_use_twenty_five_mhz_steps(megahertz: int) -> None:
+    assert megahertz % 25 == 0
+    assert validate_fmax_mhz(megahertz) == megahertz
+
+
+@pytest.mark.parametrize("megahertz", [0, -25, 5226, 0xFFFFF + 10, True, 5250.0])
+def test_invalid_fmax_values_are_rejected(megahertz: object) -> None:
+    with pytest.raises(ValueError):
+        validate_fmax_mhz(megahertz)  # type: ignore[arg-type]

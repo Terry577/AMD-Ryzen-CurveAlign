@@ -513,6 +513,209 @@ def test_cancel_is_cooperative_and_restores_zero() -> None:
     assert engine.state_machine.state is SessionState.CANCELLED
 
 
+def test_completed_session_applies_and_restores_saved_fmax() -> None:
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology, initial_fmax_mhz=5225)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: 0, 1: -7})
+    events: list[tuple[str, dict[str, object]]] = []
+    engine = AlignmentEngine(
+        backend=backend,
+        fmax_backend=backend,
+        target_fmax_mhz=5250,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        settle=lambda _seconds: None,
+        event_callback=lambda event, payload: events.append((event, payload)),
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert session.original_fmax_mhz == 5225
+    assert session.test_fmax_mhz == 5250
+    assert session.restored_fmax
+    assert backend.fmax_write_history == [5250, 5225]
+    assert backend.get_fmax() == 5225
+    assert [event for event, _payload in events if event.startswith("fmax_")] == [
+        "fmax_saved",
+        "fmax_applied",
+        "fmax_restore_started",
+        "fmax_restore_completed",
+    ]
+
+
+def test_unchanged_fmax_is_verified_without_an_unnecessary_write() -> None:
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology, initial_fmax_mhz=5225)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: 0, 1: -7})
+    engine = AlignmentEngine(
+        backend=backend,
+        fmax_backend=backend,
+        target_fmax_mhz=5225,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        settle=lambda _seconds: None,
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert session.restored_fmax
+    assert backend.fmax_write_history == []
+    assert backend.get_fmax() == 5225
+
+
+def test_unchanged_target_is_restored_if_fmax_drifts_during_the_session() -> None:
+    class DriftingFmaxBackend(MockCurveOptimizerBackend):
+        def __init__(self, topology: CoreTopology) -> None:
+            super().__init__(topology, initial_fmax_mhz=5225)
+            self._fmax_reads = 0
+
+        def get_fmax(self) -> int:
+            self._fmax_reads += 1
+            if self._fmax_reads == 2:
+                self._fmax_mhz = 5250
+            return super().get_fmax()
+
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = DriftingFmaxBackend(topology)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: 0, 1: -7})
+    engine = AlignmentEngine(
+        backend=backend,
+        fmax_backend=backend,
+        target_fmax_mhz=5225,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        settle=lambda _seconds: None,
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert session.restored_fmax
+    assert backend.fmax_write_history == [5225]
+    assert backend.get_fmax() == 5225
+
+
+def test_cancelled_session_restores_saved_fmax() -> None:
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology, initial_fmax_mhz=5225)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: 0, 1: -7})
+    cancellation = CancellationToken()
+    cancellation.cancel()
+    engine = AlignmentEngine(
+        backend=backend,
+        fmax_backend=backend,
+        target_fmax_mhz=5200,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        cancellation=cancellation,
+        settle=lambda _seconds: None,
+    )
+
+    session = engine.run("mock/core-voltage")
+
+    assert session.status == "cancelled"
+    assert session.restored_fmax
+    assert backend.fmax_write_history == [5200, 5225]
+    assert backend.get_fmax() == 5225
+
+
+def test_failed_fmax_application_still_restores_saved_value() -> None:
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = MockCurveOptimizerBackend(topology, initial_fmax_mhz=5225)
+    backend.fail_on_fmax_write_number = 1
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: 0, 1: -7})
+    engine = AlignmentEngine(
+        backend=backend,
+        fmax_backend=backend,
+        target_fmax_mhz=5250,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        settle=lambda _seconds: None,
+    )
+
+    with pytest.raises(BackendError, match="injected mock FMax write failure"):
+        engine.run("mock/core-voltage")
+
+    assert backend.get_offsets() == {0: 0, 1: 0}
+    assert backend.get_fmax() == 5225
+    assert backend.fmax_write_history == [5225]
+    assert engine.state_machine.state is SessionState.FAILED
+
+
+def test_fmax_restore_failure_is_reported_after_co_reaches_zero() -> None:
+    class FailingFmaxRestoreBackend(MockCurveOptimizerBackend):
+        def set_fmax(self, megahertz: int) -> None:
+            if megahertz == 5225 and self.get_fmax() != 5225:
+                raise BackendError("persistent FMax restore failure")
+            super().set_fmax(megahertz)
+
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = FailingFmaxRestoreBackend(topology, initial_fmax_mhz=5225)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: 0, 1: -7})
+    engine = AlignmentEngine(
+        backend=backend,
+        fmax_backend=backend,
+        target_fmax_mhz=5250,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        settle=lambda _seconds: None,
+    )
+
+    with pytest.raises(BackendError, match="FMax=5225 MHz"):
+        engine.run("mock/core-voltage")
+
+    assert backend.get_offsets() == {0: 0, 1: 0}
+    assert backend.get_fmax() == 5250
+    assert engine.state_machine.state is SessionState.FAILED
+
+
+def test_fmax_is_restored_even_when_co_restoration_fails() -> None:
+    class FailingCoRestoreBackend(MockCurveOptimizerBackend):
+        def set_all_offsets(self, offset: int) -> None:
+            if offset == 0:
+                raise BackendError("persistent CO restore failure")
+            super().set_all_offsets(offset)
+
+    topology = CoreTopology({0: (0,), 1: (1,)})
+    backend = FailingCoRestoreBackend(topology, initial_fmax_mhz=5225)
+    workload = MockWorkloadController(topology)
+    voltage = MockVoltageProvider(backend, workload, {0: 0, 1: -7})
+    engine = AlignmentEngine(
+        backend=backend,
+        fmax_backend=backend,
+        target_fmax_mhz=5250,
+        voltage_provider=voltage,
+        workload=workload,
+        ranking_provider=MockCoreRankingProvider(topology, [0, 1]),
+        cpu_info=CpuInfo("AuthenticAMD", "Mock Ryzen", 2, 2, False),
+        settle=lambda _seconds: None,
+    )
+
+    with pytest.raises(BackendError, match="all-core CO=0"):
+        engine.run("mock/core-voltage")
+
+    assert backend.get_fmax() == 5225
+    assert backend.fmax_write_history == [5250, 5225]
+    assert engine.state_machine.state is SessionState.FAILED
+
+
 def test_write_failure_aborts_before_sampling_and_restores_zero() -> None:
     class FailingNonZeroBackend(MockCurveOptimizerBackend):
         def set_offsets(self, offsets: dict[int, int]) -> None:

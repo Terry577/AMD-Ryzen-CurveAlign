@@ -2,7 +2,7 @@
 
 import re
 
-from curvealign.algorithm.limits import validate_co_offset
+from curvealign.algorithm.limits import validate_co_offset, validate_fmax_mhz
 from curvealign.domain.errors import BackendError
 
 _CORE_STATUS_RE = re.compile(
@@ -10,6 +10,7 @@ _CORE_STATUS_RE = re.compile(
     r"(?P<status>Enabled|Disabled)"
     r"(?:\s+\(enabled\s+core\s+(?P<enabled>\d+)\))?\s*$"
 )
+_FMAX_RE = re.compile(r"^\s*Current\s+FMax:\s*(?P<mhz>\d+)\s+MHz\.\s*$")
 
 
 def parse_offsets_terse(stdout: str) -> list[int]:
@@ -24,6 +25,20 @@ def parse_offsets_terse(stdout: str) -> list[int]:
         return [validate_co_offset(int(value)) for value in raw_values]
     except ValueError as exc:
         raise BackendError("invalid offset in terse response") from exc
+
+
+def parse_fmax(stdout: str) -> int:
+    """Parse the canonical `Current FMax: N MHz.` response."""
+    lines = [line for line in stdout.splitlines() if line.strip()]
+    if len(lines) != 1:
+        raise BackendError("FMax response must contain exactly one line")
+    match = _FMAX_RE.match(lines[0])
+    if match is None:
+        raise BackendError("malformed FMax response")
+    try:
+        return validate_fmax_mhz(int(match.group("mhz")))
+    except ValueError as exc:
+        raise BackendError(f"invalid FMax response: {exc}") from exc
 
 
 def parse_core_statuses(stdout: str) -> dict[int, bool]:

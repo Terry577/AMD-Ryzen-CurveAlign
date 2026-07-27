@@ -34,6 +34,18 @@ class CurveOptimizerBackend(Protocol):
         ...
 
 
+class FrequencyLimitBackend(Protocol):
+    """Read and write the all-core maximum boost-frequency limit."""
+
+    def get_fmax(self) -> int:
+        """Return the current FMax limit in MHz."""
+        ...
+
+    def set_fmax(self, megahertz: int) -> None:
+        """Apply one validated FMax limit in MHz."""
+        ...
+
+
 class VoltageProvider(Protocol):
     """Provide fresh voltage observations."""
 

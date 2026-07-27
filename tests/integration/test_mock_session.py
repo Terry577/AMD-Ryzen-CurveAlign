@@ -13,6 +13,9 @@ def test_required_eight_core_mock_flow_and_reports(tmp_path) -> None:
     assert report["configuration"]["boost_override_mhz"] == 0
     assert report["configuration"]["minimum_offset"] == -30
     assert report["session"]["status"] == "completed"
+    assert report["session"]["original_fmax_mhz"] is None
+    assert report["session"]["test_fmax_mhz"] is None
+    assert report["session"]["restored_original_fmax"] is True
     assert report["voltage_profiles"] == []
     assert all(item["measurements"] for item in report["results"])
     assert all(

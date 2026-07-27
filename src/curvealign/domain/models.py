@@ -154,4 +154,7 @@ class AlignmentSessionResult:
     sensor_id: str
     core_ranking: tuple[int, ...]
     restored_to_zero: bool
+    original_fmax_mhz: int | None
+    test_fmax_mhz: int | None
+    restored_fmax: bool
     voltage_profiles: tuple[VoltageProfileResult, ...] = ()

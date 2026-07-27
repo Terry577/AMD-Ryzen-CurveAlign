@@ -7,7 +7,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from curvealign.algorithm.limits import candidate_offsets, validate_offsets
+from curvealign.algorithm.limits import (
+    candidate_offsets,
+    validate_fmax_mhz,
+    validate_offsets,
+)
 from curvealign.algorithm.matching import (
     crossed_reference,
     is_voltage_match,
@@ -20,7 +24,7 @@ from curvealign.algorithm.voltage_profiles import (
     next_lower_target_voltage,
 )
 from curvealign.application.cancellation import CancellationToken
-from curvealign.application.controller import restore_all_cores_to_zero
+from curvealign.application.controller import restore_all_cores_to_zero, restore_fmax
 from curvealign.application.state_machine import SessionStateMachine
 from curvealign.config.schema import AlgorithmSettings, SamplingSettings
 from curvealign.domain.enums import MatchStatus, SessionState
@@ -42,6 +46,7 @@ from curvealign.domain.models import (
 from curvealign.domain.protocols import (
     CoreRankingProvider,
     CurveOptimizerBackend,
+    FrequencyLimitBackend,
     VoltageProvider,
     WorkloadController,
 )
@@ -64,6 +69,8 @@ class AlignmentEngine:
         settle: Callable[[float], None] | None = None,
         event_callback: Callable[[str, dict[str, object]], None] | None = None,
         target_decision_callback: Callable[[float, float], bool] | None = None,
+        fmax_backend: FrequencyLimitBackend | None = None,
+        target_fmax_mhz: int | None = None,
     ) -> None:
         self._backend = backend
         self._voltage_provider = voltage_provider
@@ -76,6 +83,12 @@ class AlignmentEngine:
         self._settle_override = settle
         self._event_callback = event_callback
         self._target_decision_callback = target_decision_callback
+        self._fmax_backend = fmax_backend
+        self._target_fmax_mhz = (
+            validate_fmax_mhz(target_fmax_mhz) if target_fmax_mhz is not None else None
+        )
+        if self._target_fmax_mhz is not None and self._fmax_backend is None:
+            raise ValueError("an FMax backend is required when a target FMax is configured")
         self.state_machine = SessionStateMachine()
 
     def set_event_callback(
@@ -109,6 +122,10 @@ class AlignmentEngine:
         reference_core: RankedCore | None = None
         reference_v = math.nan
         restored_to_zero = False
+        original_fmax_mhz: int | None = None
+        test_fmax_mhz: int | None = None
+        fmax_restore_required = False
+        restored_fmax = self._target_fmax_mhz is None
         voltage_profiles: list[VoltageProfileResult] = []
 
         self._transition(SessionState.PREFLIGHT)
@@ -118,6 +135,29 @@ class AlignmentEngine:
             initial_offsets = validate_offsets(self._backend.get_offsets())
             if set(initial_offsets) != set(topology.physical_core_ids):
                 raise BackendError("backend did not return every physical core offset")
+            if self._target_fmax_mhz is not None:
+                assert self._fmax_backend is not None
+                original_fmax_mhz = validate_fmax_mhz(self._fmax_backend.get_fmax())
+                test_fmax_mhz = self._target_fmax_mhz
+                self._emit(
+                    "fmax_saved",
+                    original_fmax_mhz=original_fmax_mhz,
+                    target_fmax_mhz=test_fmax_mhz,
+                )
+                if test_fmax_mhz != original_fmax_mhz:
+                    fmax_restore_required = True
+                    self._fmax_backend.set_fmax(test_fmax_mhz)
+                    applied_fmax_mhz = validate_fmax_mhz(self._fmax_backend.get_fmax())
+                    if applied_fmax_mhz != test_fmax_mhz:
+                        raise BackendError(
+                            f"FMax write verification expected {test_fmax_mhz} MHz "
+                            f"but read {applied_fmax_mhz} MHz"
+                        )
+                self._emit(
+                    "fmax_applied",
+                    original_fmax_mhz=original_fmax_mhz,
+                    target_fmax_mhz=test_fmax_mhz,
+                )
 
             self._transition(SessionState.RESETTING_TO_ZERO)
             self._write_and_verify(dict.fromkeys(topology.physical_core_ids, 0))
@@ -290,6 +330,46 @@ class AlignmentEngine:
             except Exception as exc:
                 restore_error = exc
                 failed = True
+            fmax_restore_error: Exception | None = None
+            if original_fmax_mhz is not None and self._fmax_backend is not None:
+                self._emit(
+                    "fmax_restore_started",
+                    original_fmax_mhz=original_fmax_mhz,
+                    target_fmax_mhz=test_fmax_mhz,
+                )
+                try:
+                    if fmax_restore_required:
+                        fmax_restore = restore_fmax(
+                            self._fmax_backend,
+                            original_fmax_mhz,
+                        )
+                        restored_fmax = fmax_restore.success
+                        if not fmax_restore.success:
+                            raise BackendError(
+                                fmax_restore.error or "unknown FMax restoration failure"
+                            )
+                    else:
+                        current_fmax_mhz = validate_fmax_mhz(self._fmax_backend.get_fmax())
+                        if current_fmax_mhz == original_fmax_mhz:
+                            restored_fmax = True
+                        else:
+                            fmax_restore = restore_fmax(
+                                self._fmax_backend,
+                                original_fmax_mhz,
+                            )
+                            restored_fmax = fmax_restore.success
+                            if not restored_fmax:
+                                raise BackendError(
+                                    fmax_restore.error or "unknown FMax restoration failure"
+                                )
+                except Exception as exc:
+                    fmax_restore_error = exc
+                    failed = True
+                self._emit(
+                    "fmax_restore_completed",
+                    success=restored_fmax,
+                    original_fmax_mhz=original_fmax_mhz,
+                )
             try:
                 if provider_initialized:
                     self._voltage_provider.close()
@@ -297,9 +377,17 @@ class AlignmentEngine:
                 cleanup_error = cleanup_error or exc
                 failed = True
             self._emit("restore_completed", success=restored_to_zero)
-            if restore_error is not None:
+            if restore_error is not None or fmax_restore_error is not None:
                 self._transition(SessionState.FAILED)
-                raise BackendError("failed to restore every core to CO=0") from restore_error
+                failures = []
+                if restore_error is not None:
+                    failures.append("all-core CO=0")
+                if fmax_restore_error is not None:
+                    failures.append(f"FMax={original_fmax_mhz} MHz")
+                primary_error = restore_error or fmax_restore_error
+                raise BackendError(
+                    "failed to restore session hardware state: " + ", ".join(failures)
+                ) from primary_error
             if cleanup_error is not None and caught_error is None:
                 caught_error = cleanup_error
                 failed = True
@@ -327,6 +415,9 @@ class AlignmentEngine:
             sensor_id=sensor_id,
             core_ranking=tuple(core.physical_core_id for core in ranking),
             restored_to_zero=restored_to_zero,
+            original_fmax_mhz=original_fmax_mhz,
+            test_fmax_mhz=test_fmax_mhz,
+            restored_fmax=restored_fmax,
             voltage_profiles=tuple(voltage_profiles),
         )
 

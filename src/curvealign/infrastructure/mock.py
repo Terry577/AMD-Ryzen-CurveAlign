@@ -2,7 +2,11 @@
 
 from datetime import UTC, datetime, timedelta
 
-from curvealign.algorithm.limits import validate_co_offset, validate_offsets
+from curvealign.algorithm.limits import (
+    validate_co_offset,
+    validate_fmax_mhz,
+    validate_offsets,
+)
 from curvealign.domain.errors import BackendError, MeasurementError
 from curvealign.domain.models import (
     CoreTopology,
@@ -15,12 +19,16 @@ from curvealign.domain.models import (
 class MockCurveOptimizerBackend:
     """In-memory CO backend with the same validation contract as hardware."""
 
-    def __init__(self, topology: CoreTopology) -> None:
+    def __init__(self, topology: CoreTopology, *, initial_fmax_mhz: int = 5225) -> None:
         self._topology = topology
         self._offsets = dict.fromkeys(topology.physical_core_ids, 0)
+        self._fmax_mhz = validate_fmax_mhz(initial_fmax_mhz)
         self.write_history: list[dict[int, int]] = []
+        self.fmax_write_history: list[int] = []
         self.fail_on_write_number: int | None = None
+        self.fail_on_fmax_write_number: int | None = None
         self._write_count = 0
+        self._fmax_write_count = 0
 
     def get_offsets(self) -> dict[int, int]:
         """Return a copy of current physical-core offsets."""
@@ -57,6 +65,19 @@ class MockCurveOptimizerBackend:
     def get_enabled_core_mapping(self) -> CoreTopology:
         """Return the configured physical/logical topology."""
         return self._topology
+
+    def get_fmax(self) -> int:
+        """Return the simulated all-core maximum-frequency limit."""
+        return self._fmax_mhz
+
+    def set_fmax(self, megahertz: int) -> None:
+        """Validate and apply a simulated FMax limit."""
+        value = validate_fmax_mhz(megahertz)
+        self._fmax_write_count += 1
+        if self.fail_on_fmax_write_number == self._fmax_write_count:
+            raise BackendError("injected mock FMax write failure")
+        self._fmax_mhz = value
+        self.fmax_write_history.append(value)
 
 
 class MockWorkloadController:

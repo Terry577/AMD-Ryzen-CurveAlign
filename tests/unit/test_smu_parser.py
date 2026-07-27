@@ -1,11 +1,33 @@
 import pytest
 
 from curvealign.domain.errors import BackendError
-from curvealign.infrastructure.smu.parser import parse_core_statuses, parse_offsets_terse
+from curvealign.infrastructure.smu.parser import (
+    parse_core_statuses,
+    parse_fmax,
+    parse_offsets_terse,
+)
 
 
 def test_parse_offsets_terse() -> None:
     assert parse_offsets_terse("0,-7,-21,-50\n") == [0, -7, -21, -50]
+
+
+def test_parse_fmax() -> None:
+    assert parse_fmax("Current FMax: 5225 MHz.\n") == 5225
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        "",
+        "5225\n",
+        "Current FMax: 5226 MHz.\n",
+        "Current FMax: 5225 MHz.\nnoise\n",
+    ],
+)
+def test_malformed_fmax_is_rejected(stdout: str) -> None:
+    with pytest.raises(BackendError):
+        parse_fmax(stdout)
 
 
 @pytest.mark.parametrize(

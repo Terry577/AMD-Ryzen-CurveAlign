@@ -21,6 +21,7 @@ def collect_probe(executable: Path) -> dict[str, Any]:
     offsets, offset_result = reader.offsets()
     enabled, enabled_result = reader.enabled_cores()
     physical, physical_result = reader.physical_cores()
+    fmax_mhz, fmax_result = reader.fmax()
     return {
         "schema_version": 1,
         "probe": "smu-read-only",
@@ -39,6 +40,10 @@ def collect_probe(executable: Path) -> dict[str, Any]:
         "physical_cores": {
             "statuses": {str(key): value for key, value in physical.items()},
             **_command_payload(physical_result.stdout, physical_result.stderr),
+        },
+        "fmax": {
+            "megahertz": fmax_mhz,
+            **_command_payload(fmax_result.stdout, fmax_result.stderr),
         },
         "mapping_warning": (
             "Arca ryzen-smu-cli exposes enabled-core to physical-slot mapping, but it "

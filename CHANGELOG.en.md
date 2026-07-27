@@ -2,6 +2,18 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.3.1 - 2026-07-27
+
+### FMax session control
+
+- Read current FMax automatically with Arca `--get-fmax`.
+- Added 25 MHz Test FMax adjustment.
+- Re-read and recorded FMax at run start, applied the selected value with read-back
+  verification, and restored the original value on completion, stop, or handled failure.
+- Recorded original FMax, test FMax, and restoration state in `result.json`.
+- Kept CO restoration and FMax restoration independent so one attempt cannot suppress the
+  other.
+
 ## v0.3.0 - 2026-07-27
 
 ### Maintained SMU backend

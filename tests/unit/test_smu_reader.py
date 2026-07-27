@@ -33,6 +33,19 @@ def test_reader_uses_absolute_allowlisted_shell_free_command(tmp_path: Path) -> 
     assert "creationflags" in run.call_args.kwargs
 
 
+def test_reader_parses_allowlisted_fmax_command(tmp_path: Path) -> None:
+    completed = subprocess.CompletedProcess(
+        args=[],
+        returncode=0,
+        stdout="Current FMax: 5225 MHz.\n",
+        stderr="",
+    )
+    with patch("subprocess.run", return_value=completed) as run:
+        fmax, _ = RyzenSmuCliReader(make_executable(tmp_path)).fmax()
+    assert fmax == 5225
+    assert run.call_args.args[0][1:] == ["--get-fmax"]
+
+
 def test_timeout_becomes_backend_error(tmp_path: Path) -> None:
     executable = make_executable(tmp_path)
     timeout = subprocess.TimeoutExpired(cmd="test", timeout=10)

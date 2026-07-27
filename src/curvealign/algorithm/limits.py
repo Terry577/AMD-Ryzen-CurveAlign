@@ -4,8 +4,11 @@ from collections.abc import Iterator, Mapping
 
 from curvealign.config.defaults import (
     DEFAULT_SEARCH_MINIMUM_OFFSET,
+    FMAX_STEP_MHZ,
     MAX_CO_OFFSET,
+    MAX_FMAX_MHZ,
     MIN_CO_OFFSET,
+    MIN_FMAX_MHZ,
     OFFSET_STEP,
 )
 from curvealign.domain.errors import OffsetOutOfRangeError
@@ -32,6 +35,17 @@ def validate_offsets(offsets: Mapping[int, int]) -> dict[int, int]:
             raise OffsetOutOfRangeError(f"invalid physical core id {core_id!r}")
         validated[core_id] = validate_co_offset(offset)
     return validated
+
+
+def validate_fmax_mhz(megahertz: int) -> int:
+    """Return an Arca-compatible FMax value without clamping it."""
+    if isinstance(megahertz, bool) or not isinstance(megahertz, int):
+        raise ValueError(f"FMax must be an integer MHz value, got {megahertz!r}")
+    if not MIN_FMAX_MHZ <= megahertz <= MAX_FMAX_MHZ:
+        raise ValueError(f"FMax {megahertz} MHz is outside [{MIN_FMAX_MHZ}, {MAX_FMAX_MHZ}]")
+    if megahertz % FMAX_STEP_MHZ != 0:
+        raise ValueError(f"FMax must use {FMAX_STEP_MHZ} MHz steps")
+    return megahertz
 
 
 def candidate_offsets(

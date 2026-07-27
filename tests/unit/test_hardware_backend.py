@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 
-from curvealign.application.controller import restore_all_cores_to_zero
+from curvealign.application.controller import restore_all_cores_to_zero, restore_fmax
 from curvealign.domain.errors import BackendError, OffsetOutOfRangeError
 from curvealign.domain.models import CoreTopology
 from curvealign.infrastructure.mock import MockCurveOptimizerBackend
@@ -58,6 +58,47 @@ def test_hardware_backend_gate_bounds_and_complete_layout(tmp_path) -> None:
         enabled.set_offsets({0: 0, 1: -101})
 
 
+def test_hardware_backend_reads_sets_and_verifies_fmax(tmp_path) -> None:
+    topology = CoreTopology({0: (0,)})
+    responses = [
+        subprocess.CompletedProcess([], 0, "Current FMax: 5225 MHz.\n", ""),
+        subprocess.CompletedProcess([], 0, "Set FMax to 5250 MHz.\n", ""),
+        subprocess.CompletedProcess([], 0, "Current FMax: 5250 MHz.\n", ""),
+    ]
+    backend = RyzenSmuCliBackend(
+        executable(tmp_path),
+        topology,
+        hardware_writes_enabled=True,
+    )
+    with patch("subprocess.run", side_effect=responses) as run:
+        assert backend.get_fmax() == 5225
+        backend.set_fmax(5250)
+        assert backend.get_fmax() == 5250
+    assert [call.args[0][1:] for call in run.call_args_list] == [
+        ["--get-fmax"],
+        ["--set-fmax", "5250"],
+        ["--get-fmax"],
+    ]
+
+
+def test_hardware_backend_fmax_respects_write_gate_and_step(tmp_path) -> None:
+    topology = CoreTopology({0: (0,)})
+    disabled = RyzenSmuCliBackend(
+        executable(tmp_path),
+        topology,
+        hardware_writes_enabled=False,
+    )
+    with pytest.raises(BackendError, match="disabled"):
+        disabled.set_fmax(5250)
+    enabled = RyzenSmuCliBackend(
+        executable(tmp_path),
+        topology,
+        hardware_writes_enabled=True,
+    )
+    with pytest.raises(ValueError, match="25 MHz"):
+        enabled.set_fmax(5226)
+
+
 def test_restore_retries_once_and_verifies_zero() -> None:
     class FailFirstWriteBackend(MockCurveOptimizerBackend):
         def __init__(self, topology: CoreTopology) -> None:
@@ -76,3 +117,16 @@ def test_restore_retries_once_and_verifies_zero() -> None:
     assert result.success
     assert result.attempts == 2
     assert backend.get_offsets() == {0: 0, 1: 0}
+
+
+def test_restore_fmax_retries_once_and_verifies_saved_value() -> None:
+    topology = CoreTopology({0: (0,)})
+    backend = MockCurveOptimizerBackend(topology, initial_fmax_mhz=5225)
+    backend.set_fmax(5250)
+    backend.fail_on_fmax_write_number = 2
+
+    result = restore_fmax(backend, 5225)
+
+    assert result.success
+    assert result.attempts == 2
+    assert backend.get_fmax() == 5225

@@ -138,6 +138,9 @@ def session_to_dict(
             "status": session.status,
             "user_stopped": session.status == "cancelled",
             "restored_all_cores_to_zero": session.restored_to_zero,
+            "original_fmax_mhz": session.original_fmax_mhz,
+            "test_fmax_mhz": session.test_fmax_mhz,
+            "restored_original_fmax": session.restored_fmax,
             "sensor_id": session.sensor_id,
             "core_ranking": list(session.core_ranking),
         },
@@ -162,8 +165,9 @@ def session_to_dict(
         "voltage_profiles": voltage_profiles,
         "disclaimer": (
             "Fixed-light-load voltage-alignment suggestion only; not a stability "
-            "certification. CurveAlign 0.1 does not change Boost Clock Override or "
-            "retain calculated offsets."
+            "certification. CurveAlign may temporarily change FMax for one session, "
+            "does not change Boost Clock Override, and does not retain calculated "
+            "offsets."
         ),
     }
 

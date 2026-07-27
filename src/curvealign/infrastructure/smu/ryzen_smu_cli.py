@@ -5,11 +5,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from curvealign.algorithm.limits import validate_co_offset, validate_offsets
+from curvealign.algorithm.limits import (
+    validate_co_offset,
+    validate_fmax_mhz,
+    validate_offsets,
+)
 from curvealign.domain.errors import BackendError
 from curvealign.domain.models import CoreTopology
 from curvealign.infrastructure.processes import hidden_window_subprocess_kwargs
-from curvealign.infrastructure.smu.parser import parse_core_statuses, parse_offsets_terse
+from curvealign.infrastructure.smu.parser import (
+    parse_core_statuses,
+    parse_fmax,
+    parse_offsets_terse,
+)
 
 
 @dataclass(frozen=True)
@@ -22,7 +30,7 @@ class CommandResult:
 
 
 class RyzenSmuCliReader:
-    """Expose only the four read-only commands authorized in development round one."""
+    """Expose the read-only commands used by CurveAlign."""
 
     def __init__(self, executable_path: Path, *, timeout_seconds: float = 10.0) -> None:
         path = executable_path.expanduser().resolve()
@@ -59,12 +67,18 @@ class RyzenSmuCliReader:
         result = self._run_read_only("--get-physical-cores")
         return parse_core_statuses(result.stdout), result
 
+    def fmax(self) -> tuple[int, CommandResult]:
+        """Read and parse the current maximum-frequency limit."""
+        result = self._run_read_only("--get-fmax")
+        return parse_fmax(result.stdout), result
+
     def _run_read_only(self, option: str) -> CommandResult:
         allowed = {
             "--version",
             "--get-offsets-terse",
             "--get-enabled-cores",
             "--get-physical-cores",
+            "--get-fmax",
         }
         if option not in allowed:
             raise BackendError(f"round-one probe forbids CLI option {option!r}")
@@ -168,8 +182,20 @@ class RyzenSmuCliBackend:
         """Return the Windows-native topology supplied at construction."""
         return self._topology
 
+    def get_fmax(self) -> int:
+        """Read the current all-core maximum-frequency limit."""
+        value, result = self._reader.fmax()
+        self._log(result)
+        return value
+
+    def set_fmax(self, megahertz: int) -> None:
+        """Apply one validated maximum-frequency limit."""
+        if not self._writes_enabled:
+            raise BackendError("hardware writes are disabled")
+        self._run_write("--set-fmax", str(validate_fmax_mhz(megahertz)))
+
     def _run_write(self, option: str, value: str) -> CommandResult:
-        if option != "--offset":
+        if option not in {"--offset", "--set-fmax"}:
             raise BackendError(f"unsupported write option {option!r}")
         arguments = (str(self.executable_path), option, value)
         try:
