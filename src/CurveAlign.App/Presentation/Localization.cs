@@ -92,7 +92,7 @@ public sealed class Localizer
             ["mode_search"] = ("CO 范围 {0} 至 0", "CO range {0} to 0"),
             ["select_sensor"] = ("请先选择电压传感器", "Select a voltage sensor first"),
             ["simulated_sensor"] = ("CPU Core Voltage (SVI3 TFN)", "CPU Core Voltage (SVI3 TFN)"),
-            ["simulated_cpu"] = ("AMD Ryzen 7 9800X3D 8-Core Processor", "AMD Ryzen 7 9800X3D 8-Core Processor"),
+            ["simulated_cpu"] = ("AMD Ryzen 模拟 8 核处理器", "Simulated 8-core AMD Ryzen processor"),
             ["confirm_title"] = ("请确认", "Confirmation"),
             ["hardware_confirm_title"] = ("启用硬件模式", "Enable Hardware Mode"),
             ["run_confirm_title"] = ("开始硬件计算", "Start hardware alignment"),
@@ -106,6 +106,9 @@ public sealed class Localizer
             ["hardware_requirements"] = (
                 "硬件模式需要 Windows 10 或 11 x64 管理员权限 AMD Ryzen 处理器以及已就绪的内置组件",
                 "Hardware Mode requires Windows 10 or 11 x64, administrator rights, an AMD Ryzen processor, and ready bundled components"),
+            ["already_running"] = (
+                "CurveAlign 已经在运行 请先关闭现有窗口",
+                "CurveAlign is already running. Close the existing window first"),
             ["start_warning"] = (
                 "本轮会写入真实的 Curve Optimizer 和 FMax\n结束或停止时会尝试恢复原值\n系统冻结或断电后无法保证恢复  请先保存所有工作",
                 "This run writes real Curve Optimizer and FMax values\nCurveAlign attempts to restore the original values when the run ends or stops\nRecovery is not guaranteed after a hard lock or power loss"),
@@ -131,11 +134,17 @@ public sealed class Localizer
                 "实测排名已回填，但配置保存失败  {0}",
                 "Measured ranking was filled in, but saving failed  {0}"),
             ["smoke_confirm"] = (
-                "自检只会将全部核心写入 CO=0 并验证读回\n两秒后会再次写入并验证 CO=0",
-                "This check writes CO=0 to every core and verifies the read-back\nIt repeats the write and verification after two seconds"),
+                "当前 CO  {0}\n\n自检只会将全部核心写入 CO=0 并验证读回\n两秒后会再次写入并验证 CO=0",
+                "Current CO  {0}\n\nThis check writes CO=0 to every core and verifies the read-back\nIt repeats the write and verification after two seconds"),
             ["smoke_complete"] = (
-                "硬件写入自检通过\n全部核心已两次确认恢复为 CO=0",
-                "Hardware write check passed\nAll cores were confirmed at CO=0 twice"),
+                "硬件写入自检通过\n初始 CO  {0}\n全部核心已两次确认恢复为 CO=0",
+                "Hardware write check passed\nInitial CO  {0}\nAll cores were confirmed at CO=0 twice"),
+            ["smoke_close_wait"] = (
+                "正在完成全核心 CO=0 验证\n验证结束后窗口会自动关闭",
+                "Completing the all-core CO=0 verification\nThe window will close automatically afterward"),
+            ["run_close_wait"] = (
+                "正在停止计算并恢复硬件设置\n恢复结束后窗口会自动关闭",
+                "Stopping the run and restoring hardware settings\nThe window will close automatically afterward"),
             ["error"] = ("错误", "Error"),
             ["session_complete"] = (
                 "计算已完成并导出结果，CO 已恢复{0}。",

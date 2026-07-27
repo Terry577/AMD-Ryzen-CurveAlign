@@ -43,6 +43,14 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
         _targets = targets.OrderBy(item => item.GlobalId).ToArray();
         _startupTimeout = startupTimeout ?? TimeSpan.FromSeconds(120);
         _heartbeatTimeout = heartbeatTimeout ?? TimeSpan.FromSeconds(5);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(
+            _startupTimeout,
+            TimeSpan.Zero,
+            nameof(startupTimeout));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(
+            _heartbeatTimeout,
+            TimeSpan.Zero,
+            nameof(heartbeatTimeout));
     }
 
     public int WorkerCount => _targets.Count;

@@ -49,6 +49,7 @@ internal static class Program
                     System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture,
                     out var memoryPercent)
+                || !double.IsFinite(memoryPercent)
                 || memoryPercent < 1.0
                 || memoryPercent > 25.0)
             {

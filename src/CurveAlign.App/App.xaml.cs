@@ -2,13 +2,21 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.IO;
+using System.Diagnostics.CodeAnalysis;
 using CurveAlign.App.Views;
 using CurveAlign.Core.Domain;
 
 namespace CurveAlign.App;
 
+[SuppressMessage(
+    "Design",
+    "CA1001:Types that own disposable fields should be disposable",
+    Justification = "WPF Application owns the process-lifetime mutex and disposes it in OnExit.")]
 public partial class App : Application
 {
+    private Mutex? _singleInstanceMutex;
+    private bool _ownsSingleInstanceMutex;
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         var screenshotOptions = new[]
@@ -51,6 +59,21 @@ public partial class App : Application
             };
         }
         base.OnStartup(e);
+        if (!AcquireSingleInstance())
+        {
+            var language = System.Globalization.CultureInfo.CurrentUICulture.Name
+                .StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+                ? UiLanguage.ZhCn
+                : UiLanguage.English;
+            var localizer = new Presentation.Localizer(language);
+            _ = new NoticeWindow(
+                localizer["already_running"],
+                "CurveAlign",
+                language,
+                NoticeKind.Information).ShowDialog();
+            Shutdown();
+            return;
+        }
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
@@ -105,6 +128,39 @@ public partial class App : Application
                     exception.ToString());
                 Shutdown(2);
             }
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (_ownsSingleInstanceMutex)
+        {
+            try
+            {
+                _singleInstanceMutex?.ReleaseMutex();
+            }
+            catch (ApplicationException)
+            {
+            }
+        }
+        _singleInstanceMutex?.Dispose();
+        base.OnExit(e);
+    }
+
+    private bool AcquireSingleInstance()
+    {
+        try
+        {
+            _singleInstanceMutex = new Mutex(
+                initiallyOwned: true,
+                @"Global\CurveAlign-AMD-Ryzen-CurveAlign-ARCA",
+                out var createdNew);
+            _ownsSingleInstanceMutex = createdNew;
+            return createdNew;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

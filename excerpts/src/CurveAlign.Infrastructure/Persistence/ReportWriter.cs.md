@@ -137,13 +137,14 @@
     {
         var lines = new List<string>
         {
-            "core_id,candidate_offset,monotonic_ns,wall_time_utc,voltage_v,sensor_id,provider",
+            "core_id,rank,candidate_offset,monotonic_ns,wall_time_utc,voltage_v,sensor_id,provider",
         };
         foreach (var result in session.Results)
             foreach (var measurement in result.Measurements)
                 foreach (var sample in measurement.Samples)
                     lines.Add(Csv(
                         result.PhysicalCoreId,
+                        result.QualityRank,
                         measurement.Offset,
                         sample.MonotonicNanoseconds,
                         sample.WallTimeUtc.ToString("O", CultureInfo.InvariantCulture),
@@ -160,14 +161,15 @@
     {
         var lines = new List<string>
         {
-            "target_voltage_v,is_default_profile,physical_core_id,offset,measured_voltage_v," +
-            "voltage_delta_v,status",
+            "target_voltage_v,is_default_profile,completed_at,physical_core_id,offset," +
+            "measured_voltage_v,voltage_delta_v,status",
         };
         foreach (var profile in session.VoltageProfiles)
             foreach (var result in profile.Results)
                 lines.Add(Csv(
                     Number(profile.TargetVoltageV),
                     profile.IsDefaultProfile.ToString().ToLowerInvariant(),
+                    profile.CompletedAtUtc.ToString("O", CultureInfo.InvariantCulture),
                     result.PhysicalCoreId,
                     result.Offset,
                     result.MeasuredVoltageV is null ? "" : Number(result.MeasuredVoltageV.Value),

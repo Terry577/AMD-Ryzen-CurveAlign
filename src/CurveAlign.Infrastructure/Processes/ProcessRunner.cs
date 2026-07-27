@@ -37,6 +37,7 @@ public static class ProcessRunner
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero);
         if (!File.Exists(executable))
             throw new BackendException($"Executable not found: {Path.GetFullPath(executable)}");
         using var process = new Process { StartInfo = CreateStartInfo(executable, arguments) };

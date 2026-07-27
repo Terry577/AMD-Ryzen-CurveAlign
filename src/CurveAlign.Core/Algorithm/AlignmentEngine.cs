@@ -45,6 +45,7 @@ public sealed class AlignmentEngine
         _targetFmaxMhz = targetFmaxMhz is null ? null : Limits.ValidateFmax(targetFmaxMhz.Value);
         _settleOverride = settleOverride;
         _algorithm.Validate();
+        _sampling.Validate();
         if (_targetFmaxMhz is not null && _fmaxBackend is null)
             throw new ArgumentException("An FMax backend is required for a target FMax.");
     }

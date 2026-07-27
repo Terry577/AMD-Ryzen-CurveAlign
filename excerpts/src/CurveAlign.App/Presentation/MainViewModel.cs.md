@@ -10,14 +10,16 @@
         _applicationRoot = AppContext.BaseDirectory;
         _settingsStore = new SettingsStore(Path.Combine(_applicationRoot, "settings.json"));
         L = new Localizer(UiLanguage.System);
-        DetectCommand = new AsyncCommand(DetectEnvironmentAsync, () => !IsBusy, HandleCommandError);
-        RefreshSensorsCommand = new AsyncCommand(RefreshSensorsAsync, () => !IsBusy, HandleCommandError);
-        ValidateRankingCommand = new RelayCommand(ValidateRanking);
-        StartCommand = new AsyncCommand(StartAlignmentAsync, () => !IsBusy, HandleCommandError);
-        StopCommand = new RelayCommand(StopAlignment, () => IsBusy);
-        SmokeTestCommand = new AsyncCommand(RunSmokeTestAsync, () => !IsBusy && HardwareMode, HandleCommandError);
-        DecreaseFmaxCommand = new RelayCommand(() => AdjustFmax(-25), () => !IsBusy && FmaxAvailable);
-        IncreaseFmaxCommand = new RelayCommand(() => AdjustFmax(25), () => !IsBusy && FmaxAvailable);
+        DetectCommand = new AsyncCommand(DetectEnvironmentAsync, () => IsIdle, HandleCommandError);
+        RefreshSensorsCommand = new AsyncCommand(RefreshSensorsAsync, () => IsIdle, HandleCommandError);
+        ValidateRankingCommand = new RelayCommand(ValidateRanking, () => IsIdle);
+        StartCommand = new AsyncCommand(StartAlignmentAsync, () => IsIdle, HandleCommandError);
+        StopCommand = new RelayCommand(
+            StopAlignment,
+            () => IsBusy && !IsSmokeTestRunning);
+        SmokeTestCommand = new AsyncCommand(RunSmokeTestAsync, () => IsIdle && HardwareMode, HandleCommandError);
+        DecreaseFmaxCommand = new RelayCommand(() => AdjustFmax(-25), () => IsIdle && FmaxAvailable);
+        IncreaseFmaxCommand = new RelayCommand(() => AdjustFmax(25), () => IsIdle && FmaxAvailable);
         OpenResultsCommand = new RelayCommand(
             () => _interaction.OpenFolder(_lastReportDirectory ?? ReportsRoot),
             () => Directory.Exists(_lastReportDirectory ?? ReportsRoot));
@@ -52,7 +54,41 @@
         MinimumCoOffset = value;
     }
 
+    private async Task DetectEnvironmentAsync()
+    {
+        if (IsBusy)
+            return;
+        var ownsOperationState = !IsInitializing;
+        if (ownsOperationState)
+            IsInitializing = true;
+        try
+        {
+            await DetectEnvironmentCoreAsync();
+        }
+        finally
+        {
+            if (ownsOperationState)
+                IsInitializing = false;
+        }
+    }
+
     private async Task RefreshSensorsAsync()
+    {
+        var ownsOperationState = !IsInitializing;
+        if (ownsOperationState)
+            IsInitializing = true;
+        try
+        {
+            await RefreshSensorsCoreAsync();
+        }
+        finally
+        {
+            if (ownsOperationState)
+                IsInitializing = false;
+        }
+    }
+
+    private async Task RefreshSensorsCoreAsync()
     {
         if (!HardwareMode)
         {
@@ -61,16 +97,25 @@
         }
         var client = new SensorHelperClient(SensorHelperPath);
         var sensors = await client.EnumerateAsync(CancellationToken.None);
-        var preferred = SensorSelection.SelectPreferred(sensors, _settings.SelectedSensorId);
+        var preferred = SensorSelection.SelectPreferred(
+            sensors,
+            _settings.SelectedSensorId,
+            _settings.SelectedHardwareId,
+            _settings.SelectedSensorName);
         Sensors.Clear();
         foreach (var sensor in sensors)
             Sensors.Add(new SensorOption(
                 sensor.SensorId,
+                sensor.HardwareId,
                 sensor.HardwareName,
                 sensor.SensorName,
                 sensor.CurrentValueV));
-        SelectedSensor = Sensors.FirstOrDefault(sensor =>
-            sensor.SensorId == preferred?.SensorId);
+        SelectedSensor = preferred is null
+            ? null
+            : Sensors.FirstOrDefault(sensor =>
+                sensor.SensorId == preferred.SensorId &&
+                sensor.HardwareId == preferred.HardwareId &&
+                sensor.SensorName == preferred.SensorName);
     }
 
     private void InstallMockSensor()
@@ -78,6 +123,7 @@
         Sensors.Clear();
         var sensor = new SensorOption(
             "mock/core-voltage",
+            "mock/cpu/0",
             L["simulated_cpu"],
             L["simulated_sensor"],
             1.225);
@@ -106,38 +152,6 @@
         }
         ApplyRanking(ranking, measured: false);
         _ = _interaction.ShowInformationAsync(L["ranking_valid"], L["core_ranking"]);
-    }
-
-    private async Task RunSmokeTestAsync()
-    {
-        if (!HardwareMode || _topology is null)
-            return;
-        if (!_settings.AdvancedModeEnabled &&
-            !await _interaction.RequirePhraseAsync(
-                L["phrase_prompt"],
-                "I UNDERSTAND",
-                L["phrase_title"]))
-            return;
-        if (!await _interaction.ConfirmAsync(
-                L["smoke_confirm"],
-                L["smoke_confirm_title"]))
-            return;
-        var backend = new RyzenSmuCliBackend(
-            _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
-            _topology.ToCoreTopology(),
-            true,
-            _settings.SmuBackend == SmuBackendKind.Legacy);
-        _ = await backend.GetOffsetsAsync(CancellationToken.None);
-        var first = await HardwareRecovery.RestoreAllCoresToZeroAsync(backend);
-        if (!first.Success)
-            throw new BackendException(first.Error ?? "Smoke-test zero write failed.");
-        await Task.Delay(TimeSpan.FromSeconds(2));
-        var final = await HardwareRecovery.RestoreAllCoresToZeroAsync(backend);
-        if (!final.Success)
-            throw new BackendException(final.Error ?? "Smoke-test final restore failed.");
-        await _interaction.ShowInformationAsync(
-            L["smoke_complete"],
-            L["smoke_confirm_title"]);
     }
 
     private void EngineEventEmitted(object? sender, AlignmentEvent message)
@@ -449,10 +463,38 @@
             TimeSpan.FromSeconds(1));
     }
 
+    private async Task ValidateCurrentHardwareEnvironmentAsync(
+        bool requireSelectedSensor)
+    {
+        if (!HardwareEnvironmentReady(requireComponents: true) ||
+            _topology is null)
+            throw new InvalidOperationException(L["hardware_requirements"]);
+        var backend = new RyzenSmuCliBackend(
+            _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
+            _topology.ToCoreTopology(),
+            false,
+            _settings.SmuBackend == SmuBackendKind.Legacy);
+        _ = await backend.ValidateTopologyAsync(CancellationToken.None);
+        if (!requireSelectedSensor)
+            return;
+        if (SelectedSensor is null)
+            throw new SensorException(L["select_sensor"]);
+        var sensors = await new SensorHelperClient(SensorHelperPath)
+            .EnumerateAsync(CancellationToken.None);
+        if (!sensors.Any(sensor =>
+                sensor.SensorId == SelectedSensor.SensorId &&
+                sensor.HardwareId == SelectedSensor.HardwareId &&
+                sensor.SensorName == SelectedSensor.SensorName &&
+                sensor.CurrentValueV is > 0 &&
+                double.IsFinite(sensor.CurrentValueV.Value)))
+            throw new SensorException(L["select_sensor"]);
+    }
+
     private void RaiseCommandStates()
     {
         DetectCommand.RaiseCanExecuteChanged();
         RefreshSensorsCommand.RaiseCanExecuteChanged();
+        ValidateRankingCommand.RaiseCanExecuteChanged();
         StartCommand.RaiseCanExecuteChanged();
         StopCommand.RaiseCanExecuteChanged();
         SmokeTestCommand.RaiseCanExecuteChanged();

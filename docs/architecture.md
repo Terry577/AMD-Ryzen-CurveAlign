@@ -1,4 +1,4 @@
-# CurveAlign v0.4.1 架构
+# CurveAlign v0.4.2 架构
 
 v0.4.0 将主程序从 Python/PySide6 完整迁移到 C#/.NET 8/WPF，同时保持 v0.3.4
 界面结构、算法语义、Helper 协议、报告 schema 和硬件安全边界。

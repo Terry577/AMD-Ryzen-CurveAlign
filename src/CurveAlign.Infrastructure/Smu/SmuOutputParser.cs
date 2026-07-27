@@ -5,6 +5,15 @@ using CurveAlign.Core.Domain;
 
 namespace CurveAlign.Infrastructure.Smu;
 
+public sealed record SmuCoreLayout(
+    IReadOnlyDictionary<int, bool> CoreStatuses,
+    IReadOnlyDictionary<int, int> EnabledCoreToPhysicalCore)
+{
+    public int EnabledCoreCount => EnabledCoreToPhysicalCore.Count != 0
+        ? EnabledCoreToPhysicalCore.Count
+        : CoreStatuses.Count(pair => pair.Value);
+}
+
 public static partial class SmuOutputParser
 {
     public static IReadOnlyList<int> ParseOffsets(string standardOutput)
@@ -49,6 +58,11 @@ public static partial class SmuOutputParser
 
     public static IReadOnlyDictionary<int, bool> ParseCoreStatuses(
         string standardOutput,
+        bool legacy) =>
+        ParseCoreLayout(standardOutput, legacy).CoreStatuses;
+
+    public static SmuCoreLayout ParseCoreLayout(
+        string standardOutput,
         bool legacy)
     {
         var statuses = new Dictionary<int, bool>();
@@ -91,7 +105,7 @@ public static partial class SmuOutputParser
              !enabledMappings.Keys.Order().SequenceEqual(
                  Enumerable.Range(0, enabledMappings.Count))))
             throw new BackendException("Enabled-core mapping is incomplete or non-contiguous.");
-        return statuses;
+        return new SmuCoreLayout(statuses, enabledMappings);
     }
 
     private static int[] ParseOffsetCsv(string csv, string malformedMessage)

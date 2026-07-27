@@ -5,6 +5,13 @@ using CurveAlign.Infrastructure.Processes;
 
 namespace CurveAlign.Infrastructure.Smu;
 
+public sealed record SmuTopologyValidation(
+    int WindowsPhysicalCoreCount,
+    int OffsetCount,
+    int EnabledCoreCount,
+    int PhysicalCoreSlotCount,
+    IReadOnlyDictionary<int, int> EnabledCoreToPhysicalCore);
+
 public sealed class RyzenSmuCliBackend :
     ICurveOptimizerBackend,
     IFrequencyLimitBackend
@@ -34,6 +41,10 @@ public sealed class RyzenSmuCliBackend :
         _writesEnabled = hardwareWritesEnabled;
         _legacyOutput = legacyOutput;
         _timeout = timeout ?? TimeSpan.FromSeconds(10);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(
+            _timeout,
+            TimeSpan.Zero,
+            nameof(timeout));
         _commandLogger = commandLogger;
     }
 
@@ -42,15 +53,79 @@ public sealed class RyzenSmuCliBackend :
 
     public async Task<IReadOnlyDictionary<int, bool>> GetEnabledCoreStatusesAsync(
         CancellationToken cancellationToken) =>
-        SmuOutputParser.ParseCoreStatuses(
+        SmuOutputParser.ParseCoreLayout(
             (await RunReadAsync("--get-enabled-cores", cancellationToken)).StandardOutput,
-            _legacyOutput);
+            _legacyOutput).CoreStatuses;
 
     public async Task<IReadOnlyDictionary<int, bool>> GetPhysicalCoreStatusesAsync(
         CancellationToken cancellationToken) =>
-        SmuOutputParser.ParseCoreStatuses(
+        SmuOutputParser.ParseCoreLayout(
+            (await RunReadAsync("--get-physical-cores", cancellationToken)).StandardOutput,
+            _legacyOutput).CoreStatuses;
+
+    public async Task<SmuTopologyValidation> ValidateTopologyAsync(
+        CancellationToken cancellationToken)
+    {
+        var offsets = await GetOffsetsAsync(cancellationToken);
+        var enabledLayout = SmuOutputParser.ParseCoreLayout(
+            (await RunReadAsync("--get-enabled-cores", cancellationToken)).StandardOutput,
+            _legacyOutput);
+        var physicalLayout = SmuOutputParser.ParseCoreLayout(
             (await RunReadAsync("--get-physical-cores", cancellationToken)).StandardOutput,
             _legacyOutput);
+        return ValidateTopology(
+            _topology,
+            offsets.Count,
+            enabledLayout,
+            physicalLayout,
+            _legacyOutput);
+    }
+
+    public static SmuTopologyValidation ValidateTopology(
+        CoreTopology topology,
+        int offsetCount,
+        SmuCoreLayout enabledLayout,
+        SmuCoreLayout physicalLayout,
+        bool legacyOutput)
+    {
+        var expectedCoreIds = Enumerable.Range(0, topology.PhysicalCoreIds.Count).ToArray();
+        if (!topology.PhysicalCoreIds.SequenceEqual(expectedCoreIds))
+            throw new BackendException(
+                "Windows physical core IDs are not compact enabled-core indices.");
+        if (offsetCount != expectedCoreIds.Length)
+            throw new BackendException(
+                $"SMU returned {offsetCount} offsets while Windows reports " +
+                $"{expectedCoreIds.Length} physical cores.");
+        if (enabledLayout.EnabledCoreCount != expectedCoreIds.Length)
+            throw new BackendException(
+                $"SMU reports {enabledLayout.EnabledCoreCount} enabled cores while Windows " +
+                $"reports {expectedCoreIds.Length} physical cores.");
+        if (physicalLayout.CoreStatuses.Count(pair => pair.Value) <
+            enabledLayout.EnabledCoreCount)
+            throw new BackendException(
+                "SMU physical-core state contains fewer usable slots than the enabled-core map.");
+
+        if (!legacyOutput)
+        {
+            if (!enabledLayout.EnabledCoreToPhysicalCore.Keys.Order().SequenceEqual(expectedCoreIds))
+                throw new BackendException(
+                    "SMU enabled-core mapping is missing or not compact from zero.");
+            foreach (var physicalCore in enabledLayout.EnabledCoreToPhysicalCore.Values)
+            {
+                if (!enabledLayout.CoreStatuses.GetValueOrDefault(physicalCore) ||
+                    !physicalLayout.CoreStatuses.GetValueOrDefault(physicalCore))
+                    throw new BackendException(
+                        $"SMU enabled core maps to unavailable physical slot {physicalCore}.");
+            }
+        }
+
+        return new SmuTopologyValidation(
+            expectedCoreIds.Length,
+            offsetCount,
+            enabledLayout.EnabledCoreCount,
+            physicalLayout.CoreStatuses.Count,
+            enabledLayout.EnabledCoreToPhysicalCore);
+    }
 
     public async Task<IReadOnlyDictionary<int, int>> GetOffsetsAsync(
         CancellationToken cancellationToken)

@@ -17,11 +17,40 @@ public sealed record CoreTopology(IReadOnlyDictionary<int, IReadOnlyList<int>> P
     public IReadOnlyList<int> LogicalIdsFor(int physicalCoreId) =>
         PhysicalToLogical[physicalCoreId];
 
-    public static CoreTopology Create(IDictionary<int, IEnumerable<int>> mapping) =>
-        new(new ReadOnlyDictionary<int, IReadOnlyList<int>>(
-            mapping.ToDictionary(
-                pair => pair.Key,
-                pair => (IReadOnlyList<int>)pair.Value.ToArray())));
+    public static CoreTopology Create(IDictionary<int, IEnumerable<int>> mapping)
+    {
+        ArgumentNullException.ThrowIfNull(mapping);
+        if (mapping.Count == 0)
+            throw new ArgumentException("At least one physical core is required.", nameof(mapping));
+        if (!mapping.Keys.Order().SequenceEqual(Enumerable.Range(0, mapping.Count)))
+            throw new ArgumentException(
+                "Physical core IDs must be contiguous from zero.",
+                nameof(mapping));
+
+        var normalized = new Dictionary<int, IReadOnlyList<int>>();
+        var allLogicalIds = new HashSet<int>();
+        foreach (var pair in mapping.OrderBy(pair => pair.Key))
+        {
+            if (pair.Value is null)
+                throw new ArgumentException(
+                    $"Physical core {pair.Key} has no logical processor mapping.",
+                    nameof(mapping));
+            var logicalIds = pair.Value.Order().ToArray();
+            if (logicalIds.Length == 0 || logicalIds.Any(id => id < 0))
+                throw new ArgumentException(
+                    $"Physical core {pair.Key} has an invalid logical processor mapping.",
+                    nameof(mapping));
+            if (logicalIds.Distinct().Count() != logicalIds.Length ||
+                logicalIds.Any(id => !allLogicalIds.Add(id)))
+                throw new ArgumentException(
+                    "Logical processor IDs must be unique across the topology.",
+                    nameof(mapping));
+            normalized[pair.Key] = logicalIds;
+        }
+
+        return new CoreTopology(
+            new ReadOnlyDictionary<int, IReadOnlyList<int>>(normalized));
+    }
 }
 
 public sealed record RankedCore(
@@ -39,14 +68,25 @@ public sealed record VoltageSensor(
     string SensorName,
     string SensorType,
     double? CurrentValueV,
-    string Provider);
+    string Provider)
+{
+    public string HardwareId { get; init; } = "";
+    public string HardwareType { get; init; } = "";
+    public long UpdateSequence { get; init; }
+    public bool VoltageCandidate { get; init; }
+}
 
 public sealed record VoltageSample(
     long MonotonicNanoseconds,
     DateTimeOffset WallTimeUtc,
     double VoltageV,
     string SensorId,
-    string Provider);
+    string Provider)
+{
+    public long Sequence { get; init; }
+    public long UpdateSequence { get; init; }
+    public bool ValueChanged { get; init; }
+}
 
 public sealed record VoltageStatistics(
     int SampleCount,

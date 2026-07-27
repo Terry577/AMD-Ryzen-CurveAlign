@@ -24,7 +24,10 @@ public sealed class SessionLogger : IAsyncDisposable
     public SessionLogger(string logDirectory)
     {
         Directory.CreateDirectory(logDirectory);
-        var stamp = DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+        var stamp =
+            DateTimeOffset.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) +
+            "-" +
+            Guid.NewGuid().ToString("N")[..8];
         TextPath = Path.Combine(logDirectory, $"session-{stamp}.log");
         JsonLinesPath = Path.Combine(logDirectory, $"session-{stamp}.jsonl");
         _text = CreateWriter(TextPath);

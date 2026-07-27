@@ -7,11 +7,13 @@ public sealed record ChoiceItem<T>(T Value, string Label);
 
 public sealed class SensorOption(
     string sensorId,
+    string hardwareId,
     string hardwareName,
     string sensorName,
     double? currentVoltageV) : ObservableObject
 {
     public string SensorId { get; } = sensorId;
+    public string HardwareId { get; } = hardwareId;
     public string HardwareName { get; } = hardwareName;
     public string SensorName { get; } = sensorName;
     public double? CurrentVoltageV { get; } = currentVoltageV;

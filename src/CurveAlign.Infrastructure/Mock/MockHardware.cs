@@ -203,7 +203,12 @@ public sealed class MockVoltageProvider : IVoltageProvider
         _targetOffsets = targetOffsets;
         _referenceVoltage = referenceVoltage;
         _voltsPerStep = voltsPerStep;
-        _intervalNanoseconds = (long)((interval ?? TimeSpan.FromMilliseconds(150)).TotalSeconds *
+        var sampleInterval = interval ?? TimeSpan.FromMilliseconds(150);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(
+            sampleInterval,
+            TimeSpan.Zero,
+            nameof(interval));
+        _intervalNanoseconds = (long)(sampleInterval.TotalSeconds *
                                       1_000_000_000);
     }
 

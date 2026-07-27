@@ -10,6 +10,9 @@ using CurveAlign.Infrastructure.Persistence;
 using CurveAlign.Infrastructure.Processes;
 using CurveAlign.Infrastructure.Sensors;
 using CurveAlign.Infrastructure.Smu;
+using CurveAlign.Infrastructure.Topology;
+using CurveAlign.Infrastructure.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace CurveAlign.Tests;
 
@@ -28,6 +31,134 @@ public sealed class InfrastructureTests : IDisposable
         Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, startInfo.WindowStyle);
         Assert.True(startInfo.RedirectStandardOutput);
         Assert.True(startInfo.RedirectStandardError);
+    }
+
+    [Theory]
+    [InlineData(Architecture.X64, 10, false, true)]
+    [InlineData(Architecture.Arm64, 10, false, false)]
+    [InlineData(Architecture.X64, 6, false, false)]
+    [InlineData(Architecture.X64, 10, true, false)]
+    public void HardwareModeOnlySupportsWindowsClientX64(
+        Architecture architecture,
+        int majorVersion,
+        bool isServer,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            WindowsSystemProbe.IsSupportedWindows(
+                true,
+                architecture,
+                new Version(majorVersion, 0),
+                isServer));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(16, true)]
+    public void HardwareModeRequiresAtLeastTwoPhysicalCores(int count, bool expected) =>
+        Assert.Equal(expected, WindowsSystemProbe.HasMinimumPhysicalCoreCount(count));
+
+    [Theory]
+    [InlineData(true, "AMD Ryzen 9 9950X 16-Core Processor", true)]
+    [InlineData(true, "AMD Ryzen Threadripper PRO 7995WX", true)]
+    [InlineData(true, "AMD EPYC 9654", false)]
+    [InlineData(true, "AMD Athlon 3000G", false)]
+    [InlineData(false, "AMD Ryzen 9 9950X", false)]
+    public void HardwareModeRequiresRyzenBrand(
+        bool isAmd,
+        string model,
+        bool expected) =>
+        Assert.Equal(expected, WindowsSystemProbe.IsRyzenProcessor(isAmd, model));
+
+    [Fact]
+    public void RankingEnvironmentIdentityChangesWithMachineOrTopology()
+    {
+        var original = WindowsSystemProbe.CreateEnvironmentIdentity(
+            "machine-a",
+            "AuthenticAMD",
+            "AMD Ryzen 9 9950X",
+            16,
+            32);
+        var same = WindowsSystemProbe.CreateEnvironmentIdentity(
+            "machine-a",
+            "AuthenticAMD",
+            "AMD Ryzen 9 9950X",
+            16,
+            32);
+        var otherMachine = WindowsSystemProbe.CreateEnvironmentIdentity(
+            "machine-b",
+            "AuthenticAMD",
+            "AMD Ryzen 9 9950X",
+            16,
+            32);
+        var otherTopology = WindowsSystemProbe.CreateEnvironmentIdentity(
+            "machine-a",
+            "AuthenticAMD",
+            "AMD Ryzen 9 9950X",
+            12,
+            24);
+
+        Assert.Equal(64, original.Length);
+        Assert.Equal(original, same);
+        Assert.NotEqual(original, otherMachine);
+        Assert.NotEqual(original, otherTopology);
+    }
+
+    [Fact]
+    public void ProcessorCoreRecordsAreCanonicalizedByLogicalProcessorOrder()
+    {
+        var laterCore = ProcessorCoreRecord(0b1100, 0);
+        var earlierCore = ProcessorCoreRecord(0b0011, 0);
+        var cores = WindowsSystemProbe.ParseProcessorCores(
+            [.. laterCore, .. earlierCore],
+            [4]);
+
+        Assert.Equal([0, 1], cores.Select(core => core.PhysicalCoreId));
+        Assert.Equal([0, 1], cores[0].LogicalProcessors.Select(item => item.GlobalId));
+        Assert.Equal([2, 3], cores[1].LogicalProcessors.Select(item => item.GlobalId));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(65)]
+    public void ProcessorCoreParserRejectsInvalidGroupSize(int activeProcessorCount) =>
+        Assert.Throws<InvalidDataException>(() =>
+            WindowsSystemProbe.ParseProcessorCores(
+                ProcessorCoreRecord(1, 0),
+                [activeProcessorCount]));
+
+    [Fact]
+    public void CoreTopologyRejectsGapsAndDuplicateLogicalProcessors()
+    {
+        Assert.Throws<ArgumentException>(() => CoreTopology.Create(
+            new Dictionary<int, IEnumerable<int>>
+            {
+                [0] = [0, 1],
+                [2] = [2, 3],
+            }));
+        Assert.Throws<ArgumentException>(() => CoreTopology.Create(
+            new Dictionary<int, IEnumerable<int>>
+            {
+                [0] = [0, 1],
+                [1] = [1, 2],
+            }));
+    }
+
+    [Fact]
+    public void ParsesUniqueNumaNodeIdentifiers()
+    {
+        var bytes = new byte[24];
+        BitConverter.GetBytes(1u).CopyTo(bytes, 0);
+        BitConverter.GetBytes(12u).CopyTo(bytes, 4);
+        BitConverter.GetBytes(3u).CopyTo(bytes, 8);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 12);
+        BitConverter.GetBytes(12u).CopyTo(bytes, 16);
+        BitConverter.GetBytes(1u).CopyTo(bytes, 20);
+
+        Assert.Equal([1, 3], WindowsSystemProbe.ParseNumaNodes(bytes));
     }
 
     [Fact]
@@ -74,6 +205,69 @@ public sealed class InfrastructureTests : IDisposable
     }
 
     [Fact]
+    public void ValidatesDisabledPhysicalSlotWithCompactEnabledCoreMapping()
+    {
+        var topology = CoreTopology.Create(new Dictionary<int, IEnumerable<int>>
+        {
+            [0] = [0, 2],
+            [1] = [1, 3],
+        });
+        var enabled = SmuOutputParser.ParseCoreLayout(
+            """
+            Physical core 0: Enabled (enabled core 0)
+            Physical core 1: Disabled
+            Physical core 2: Enabled (enabled core 1)
+            """,
+            legacy: false);
+        var physical = SmuOutputParser.ParseCoreLayout(
+            """
+            Physical core 0: Enabled
+            Physical core 1: Enabled
+            Physical core 2: Enabled
+            """,
+            legacy: false);
+
+        var validation = RyzenSmuCliBackend.ValidateTopology(
+            topology,
+            2,
+            enabled,
+            physical,
+            legacyOutput: false);
+
+        Assert.Equal(2, validation.EnabledCoreCount);
+        Assert.Equal(2, validation.EnabledCoreToPhysicalCore[1]);
+    }
+
+    [Fact]
+    public void RejectsMissingOrMismatchedEnabledCoreMapping()
+    {
+        var topology = CoreTopology.Create(new Dictionary<int, IEnumerable<int>>
+        {
+            [0] = [0, 2],
+            [1] = [1, 3],
+        });
+        var missingMapping = SmuOutputParser.ParseCoreLayout(
+            "Physical core 0: Enabled\nPhysical core 1: Enabled\n",
+            legacy: false);
+        var physical = SmuOutputParser.ParseCoreLayout(
+            "Physical core 0: Enabled\nPhysical core 1: Enabled\n",
+            legacy: false);
+
+        Assert.Throws<BackendException>(() => RyzenSmuCliBackend.ValidateTopology(
+            topology,
+            2,
+            missingMapping,
+            physical,
+            legacyOutput: false));
+        Assert.Throws<BackendException>(() => RyzenSmuCliBackend.ValidateTopology(
+            topology,
+            1,
+            missingMapping,
+            physical,
+            legacyOutput: false));
+    }
+
+    [Fact]
     public void ParsesLegacyCoreStatuses()
     {
         var statuses = SmuOutputParser.ParseCoreStatuses(
@@ -87,13 +281,99 @@ public sealed class InfrastructureTests : IDisposable
     public void SensorProtocolParsesDescriptionAndVoltage()
     {
         var sensor = SensorProtocol.ParseSensor(
-            """{"kind":"sensor","sensor_id":"/cpu/0","hardware_name":"CPU","sensor_name":"Vcore","sensor_type":"Voltage","value":1.2,"update_sequence":1}""");
+            """{"kind":"sensor","hardware_id":"/cpu","sensor_id":"/cpu/0","hardware_name":"CPU","hardware_type":"Cpu","sensor_name":"Vcore","sensor_type":"Voltage","value":1.2,"update_sequence":1,"voltage_candidate":true}""");
         var sample = SensorProtocol.ParseVoltage(
-            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00Z","sequence":1,"update_sequence":1,"voltage_v":1.225,"value_changed":true}""",
+            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00Z","sensor_id":"/cpu/0","sequence":1,"update_sequence":1,"voltage_v":1.225,"value_changed":true}""",
             sensor.SensorId);
         Assert.Equal("/cpu/0", sensor.SensorId);
+        Assert.Equal("/cpu", sensor.HardwareId);
+        Assert.True(sensor.VoltageCandidate);
         Assert.Equal(1.225, sample.VoltageV, 6);
+        Assert.Equal(1, sample.Sequence);
         Assert.Equal(TimeSpan.Zero, sample.WallTimeUtc.Offset);
+    }
+
+    [Fact]
+    public void SensorProtocolRejectsWrongSensorAndIncompleteSequenceMetadata()
+    {
+        const string wrongSensor =
+            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00Z","sensor_id":"/cpu/1","sequence":1,"update_sequence":1,"voltage_v":1.225,"value_changed":true}""";
+        const string missingSequence =
+            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00Z","sensor_id":"/cpu/0","update_sequence":1,"voltage_v":1.225,"value_changed":true}""";
+
+        Assert.Throws<SensorException>(() => SensorProtocol.ParseVoltage(wrongSensor, "/cpu/0"));
+        Assert.Throws<SensorException>(() => SensorProtocol.ParseVoltage(missingSequence, "/cpu/0"));
+    }
+
+    [Fact]
+    public void SensorProtocolRequiresExplicitWallClockTimezone()
+    {
+        const string line =
+            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00","sensor_id":"/cpu/0","sequence":1,"update_sequence":1,"voltage_v":1.225,"value_changed":true}""";
+
+        Assert.Throws<SensorException>(() => SensorProtocol.ParseVoltage(line, "/cpu/0"));
+    }
+
+    [Fact]
+    public void SensorDiagnosticsSeparatePollingFromValueRefresh()
+    {
+        var samples = Enumerable.Range(1, 8)
+            .Select(index => new VoltageSample(
+                index * 150_000_000L,
+                DateTimeOffset.UnixEpoch.AddMilliseconds(index * 150),
+                1.2 + index % 2 * 0.001,
+                "/cpu/0",
+                "sensor_helper")
+            {
+                Sequence = index,
+                UpdateSequence = index,
+                ValueChanged = true,
+            })
+            .ToArray();
+
+        var summary = SensorDiagnostics.Analyze(samples, 150);
+
+        Assert.Equal(DiagnosticStatus.Pass, summary.PollingStatus);
+        Assert.Equal(DiagnosticStatus.Pass, summary.RefreshStatus);
+        Assert.Equal(0, summary.LostSequenceCount);
+        Assert.Equal(7, summary.ValueChangeCount);
+    }
+
+    [Fact]
+    public void SensorDiagnosticsRejectSequenceLoss()
+    {
+        var samples = new[]
+        {
+            DiagnosticSample(1, 150, 1.2),
+            DiagnosticSample(3, 300, 1.201),
+        };
+
+        var summary = SensorDiagnostics.Analyze(samples, 150);
+
+        Assert.Equal(DiagnosticStatus.Fail, summary.PollingStatus);
+        Assert.Equal(1, summary.LostSequenceCount);
+    }
+
+    [Fact]
+    public void UnifiedDiagnosticConclusionRequiresEveryCriticalPass()
+    {
+        var checks = new Dictionary<string, DiagnosticStatus>
+        {
+            ["system"] = DiagnosticStatus.Pass,
+            ["sensor"] = DiagnosticStatus.Unverified,
+        };
+
+        Assert.Equal(
+            DiagnosticStatus.Unverified,
+            DiagnosticReporting.Conclusion(checks, ["system", "sensor"]));
+        checks["sensor"] = DiagnosticStatus.Pass;
+        Assert.Equal(
+            DiagnosticStatus.Pass,
+            DiagnosticReporting.Conclusion(checks, ["system", "sensor"]));
+        checks["sensor"] = DiagnosticStatus.Fail;
+        Assert.Equal(
+            DiagnosticStatus.Fail,
+            DiagnosticReporting.Conclusion(checks, ["system", "sensor"]));
     }
 
     [Fact]
@@ -107,6 +387,7 @@ public sealed class InfrastructureTests : IDisposable
             UiLanguage = UiLanguage.ZhCn,
             SmuBackend = SmuBackendKind.Legacy,
             CoreRanking = [1, 0],
+            RankingEnvironmentId = new string('a', 64),
             HardwareModeEnabled = true,
         }, CancellationToken.None);
 
@@ -116,8 +397,24 @@ public sealed class InfrastructureTests : IDisposable
         Assert.Contains("\"ui_language\": \"zh_CN\"", json, StringComparison.Ordinal);
         Assert.Contains("\"smu_backend\": \"legacy\"", json, StringComparison.Ordinal);
         Assert.Contains("\"sample_interval_ms\": 150", json, StringComparison.Ordinal);
+        Assert.Contains("\"ranking_environment_id\"", json, StringComparison.Ordinal);
         Assert.False(loaded.HardwareModeEnabled);
         Assert.Equal([1, 0], loaded.CoreRanking);
+        Assert.Equal(new string('a', 64), loaded.RankingEnvironmentId);
+    }
+
+    [Theory]
+    [InlineData("""{"core_ranking":null}""")]
+    [InlineData("""{"ranking_environment_id":null}""")]
+    [InlineData("""{"selected_sensor_id":null}""")]
+    public async Task SettingsStoreRejectsNullValuesAsInvalidData(string json)
+    {
+        Directory.CreateDirectory(_temporaryDirectory);
+        var path = Path.Combine(_temporaryDirectory, "settings.json");
+        await File.WriteAllTextAsync(path, json);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            new SettingsStore(path).LoadAsync(CancellationToken.None));
     }
 
     [Fact]
@@ -134,13 +431,21 @@ public sealed class InfrastructureTests : IDisposable
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(1, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.4.1", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.4.2", root.GetProperty("application").GetProperty("version").GetString());
         Assert.True(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
         Assert.True(File.Exists(paths.ResultsCsv));
         Assert.True(File.Exists(paths.CandidatesCsv));
         Assert.True(File.Exists(paths.SamplesCsv));
         Assert.True(File.Exists(paths.VoltageProfilesCsv));
+        Assert.StartsWith(
+            "core_id,rank,candidate_offset,",
+            await File.ReadAllTextAsync(paths.SamplesCsv),
+            StringComparison.Ordinal);
+        Assert.StartsWith(
+            "target_voltage_v,is_default_profile,completed_at,",
+            await File.ReadAllTextAsync(paths.VoltageProfilesCsv),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -190,6 +495,38 @@ public sealed class InfrastructureTests : IDisposable
         if (Directory.Exists(_temporaryDirectory))
             Directory.Delete(_temporaryDirectory, recursive: true);
         GC.SuppressFinalize(this);
+    }
+
+    private static VoltageSample DiagnosticSample(
+        long sequence,
+        long milliseconds,
+        double voltage) =>
+        new(
+            milliseconds * 1_000_000,
+            DateTimeOffset.UnixEpoch.AddMilliseconds(milliseconds),
+            voltage,
+            "/cpu/0",
+            "sensor_helper")
+        {
+            Sequence = sequence,
+            UpdateSequence = sequence,
+            ValueChanged = true,
+        };
+
+    private static byte[] ProcessorCoreRecord(ulong mask, ushort group)
+    {
+        var affinitySize = IntPtr.Size + 8;
+        var bytes = new byte[32 + affinitySize];
+        BitConverter.GetBytes(0u).CopyTo(bytes, 0);
+        BitConverter.GetBytes((uint)bytes.Length).CopyTo(bytes, 4);
+        bytes[8] = 1;
+        BitConverter.GetBytes((ushort)1).CopyTo(bytes, 30);
+        if (IntPtr.Size == 8)
+            BitConverter.GetBytes(mask).CopyTo(bytes, 32);
+        else
+            BitConverter.GetBytes(checked((uint)mask)).CopyTo(bytes, 32);
+        BitConverter.GetBytes(group).CopyTo(bytes, 32 + IntPtr.Size);
+        return bytes;
     }
 
     private static AlignmentSessionResult SampleSession()

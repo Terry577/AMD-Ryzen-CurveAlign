@@ -15,6 +15,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     private readonly TaskCompletionSource _initializationCompleted =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _updatingHardwareCheck;
+    private bool _closeWhenIdle;
 
     public MainWindow()
     {
@@ -50,14 +51,26 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (_viewModel.IsInitializing)
+        {
+            e.Cancel = true;
+            _closeWhenIdle = true;
+            Hide();
+            return;
+        }
         if (_viewModel.IsBusy)
         {
             e.Cancel = true;
-            _viewModel.StopCommand.Execute(null);
+            if (_closeWhenIdle)
+                return;
+            _closeWhenIdle = true;
+            if (!_viewModel.IsSmokeTestRunning)
+                _viewModel.StopCommand.Execute(null);
             _ = ShowInformationAsync(
-                _viewModel.L.Language == UiLanguage.ZhCn
-                    ? "正在停止计算并恢复硬件设置\n完成后即可关闭窗口"
-                    : "Stopping the run and restoring hardware settings\nThe window can close when restoration is complete",
+                _viewModel.L[
+                    _viewModel.IsSmokeTestRunning
+                        ? "smoke_close_wait"
+                        : "run_close_wait"],
                 "CurveAlign");
         }
     }
@@ -206,6 +219,17 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
             StatusColumn.Visibility = _viewModel.ResultStatusVisible
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+        }
+        else if ((e.PropertyName == nameof(MainViewModel.IsBusy) ||
+                  e.PropertyName == nameof(MainViewModel.IsInitializing) ||
+                  e.PropertyName == nameof(MainViewModel.IsSmokeTestRunning)) &&
+                 !_viewModel.IsBusy &&
+                 !_viewModel.IsInitializing &&
+                 !_viewModel.IsSmokeTestRunning &&
+                 _closeWhenIdle)
+        {
+            _closeWhenIdle = false;
+            Dispatcher.BeginInvoke(new Action(Close));
         }
     }
 

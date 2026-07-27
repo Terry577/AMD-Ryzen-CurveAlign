@@ -37,6 +37,7 @@ public partial class CustomSamplingWindow : SmoothWindow
             !double.TryParse(SettleInput.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var settle) ||
             !double.TryParse(WindowInput.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var window) ||
             !double.TryParse(ToleranceInput.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var tolerance) ||
+            !double.IsFinite(settle) || !double.IsFinite(window) || !double.IsFinite(tolerance) ||
             interval is < 10 or > 5000 || settle is < 0 or > 60 ||
             window is <= 0 or > 120 || tolerance is <= 0 or > 100)
         {

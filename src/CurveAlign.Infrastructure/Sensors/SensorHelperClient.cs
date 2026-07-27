@@ -19,17 +19,33 @@ public static class SensorProtocol
             ThrowIfError(root);
             if (Text(root, "kind") != "sensor")
                 throw new SensorException("Sensor Helper emitted an incomplete sensor description.");
+            double? currentValue = null;
+            if (root.TryGetProperty("value", out var value) &&
+                value.ValueKind != JsonValueKind.Null)
+            {
+                if (value.ValueKind != JsonValueKind.Number ||
+                    !value.TryGetDouble(out var parsedValue) ||
+                    !double.IsFinite(parsedValue))
+                    throw new SensorException("Sensor Helper emitted an invalid sensor value.");
+                currentValue = parsedValue;
+            }
             return new VoltageSensor(
                 RequiredText(root, "sensor_id"),
                 RequiredText(root, "hardware_name"),
                 RequiredText(root, "sensor_name"),
                 RequiredText(root, "sensor_type"),
-                root.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.Number
-                    ? value.GetDouble()
-                    : null,
-                "sensor_helper");
+                currentValue,
+                "sensor_helper")
+            {
+                HardwareId = RequiredText(root, "hardware_id"),
+                HardwareType = RequiredText(root, "hardware_type"),
+                UpdateSequence = RequiredInt64(root, "update_sequence"),
+                VoltageCandidate = RequiredBoolean(root, "voltage_candidate"),
+            };
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (
+            exception is JsonException or InvalidOperationException or
+            FormatException or OverflowException)
         {
             throw new SensorException("Sensor Helper emitted invalid JSON.", exception);
         }
@@ -42,28 +58,45 @@ public static class SensorProtocol
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
             ThrowIfError(root);
-            if (Text(root, "kind") != "voltage" ||
-                !root.TryGetProperty("timestamp_ns", out var timestamp) ||
-                !root.TryGetProperty("wall_time_utc", out var wallTimeElement) ||
-                !root.TryGetProperty("voltage_v", out var voltageElement))
+            if (Text(root, "kind") != "voltage")
                 throw new SensorException("Sensor Helper emitted an incomplete voltage reading.");
-            var voltage = voltageElement.GetDouble();
+            var receivedSensorId = RequiredText(root, "sensor_id");
+            if (!string.Equals(receivedSensorId, sensorId, StringComparison.Ordinal))
+                throw new SensorException(
+                    $"Sensor Helper returned {receivedSensorId} while {sensorId} was selected.");
+            var timestamp = RequiredInt64(root, "timestamp_ns");
+            var sequence = RequiredInt64(root, "sequence");
+            var updateSequence = RequiredInt64(root, "update_sequence");
+            var voltage = RequiredDouble(root, "voltage_v");
+            var valueChanged = RequiredBoolean(root, "value_changed");
+            if (timestamp < 0 || sequence < 1 || updateSequence < 0)
+                throw new SensorException("Sensor Helper emitted invalid sequence metadata.");
             if (!double.IsFinite(voltage) || voltage <= 0)
                 throw new SensorException("Sensor Helper emitted an invalid voltage.");
+            var wallTimeText = RequiredText(root, "wall_time_utc");
+            if (!HasExplicitTimeZone(wallTimeText))
+                throw new SensorException("Sensor Helper wall timestamp must include a timezone.");
             if (!DateTimeOffset.TryParse(
-                    wallTimeElement.GetString(),
+                    wallTimeText,
                     CultureInfo.InvariantCulture,
-                    DateTimeStyles.AssumeUniversal,
+                    DateTimeStyles.None,
                     out var wallTime))
                 throw new SensorException("Sensor Helper emitted an invalid wall timestamp.");
             return new VoltageSample(
-                timestamp.GetInt64(),
+                timestamp,
                 wallTime.ToUniversalTime(),
                 voltage,
                 sensorId,
-                "sensor_helper");
+                "sensor_helper")
+            {
+                Sequence = sequence,
+                UpdateSequence = updateSequence,
+                ValueChanged = valueChanged,
+            };
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (
+            exception is JsonException or InvalidOperationException or
+            FormatException or OverflowException)
         {
             throw new SensorException("Sensor Helper emitted invalid voltage JSON.", exception);
         }
@@ -86,6 +119,47 @@ public static class SensorProtocol
             : value;
     }
 
+    private static long RequiredInt64(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) ||
+            value.ValueKind != JsonValueKind.Number ||
+            !value.TryGetInt64(out var result))
+            throw new SensorException($"Sensor Helper omitted {name}.");
+        return result;
+    }
+
+    private static double RequiredDouble(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) ||
+            value.ValueKind != JsonValueKind.Number ||
+            !value.TryGetDouble(out var result))
+            throw new SensorException($"Sensor Helper omitted {name}.");
+        return result;
+    }
+
+    private static bool RequiredBoolean(JsonElement root, string name)
+    {
+        if (!root.TryGetProperty(name, out var value) ||
+            value.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            throw new SensorException($"Sensor Helper omitted {name}.");
+        return value.GetBoolean();
+    }
+
+    private static bool HasExplicitTimeZone(string value)
+    {
+        if (value.EndsWith('Z') || value.EndsWith('z'))
+            return true;
+        if (value.Length < 6)
+            return false;
+        var offset = value[^6..];
+        return (offset[0] is '+' or '-') &&
+               char.IsDigit(offset[1]) &&
+               char.IsDigit(offset[2]) &&
+               offset[3] == ':' &&
+               char.IsDigit(offset[4]) &&
+               char.IsDigit(offset[5]);
+    }
+
     private static string? Text(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString()
@@ -103,6 +177,8 @@ public sealed class SensorHelperClient
         if (!File.Exists(_executable))
             throw new SensorException($"Sensor Helper not found: {_executable}");
         _timeout = timeout ?? TimeSpan.FromSeconds(10);
+        if (_timeout <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(timeout));
     }
 
     public async Task<IReadOnlyList<VoltageSensor>> EnumerateAsync(
@@ -146,6 +222,9 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
     private bool _initialized;
     private string? _sensorId;
     private int _consecutiveFailures;
+    private long? _lastTimestamp;
+    private long? _lastSequence;
+    private long? _lastUpdateSequence;
 
     public SensorHelperVoltageProvider(
         string executable,
@@ -155,6 +234,8 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(intervalMilliseconds, 10);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumConsecutiveFailures, 1);
+        if (staleAfter is { } stale && stale <= TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(staleAfter));
         _executable = Path.GetFullPath(executable);
         _intervalMilliseconds = intervalMilliseconds;
         _staleAfter = staleAfter ?? TimeSpan.FromSeconds(3);
@@ -181,6 +262,10 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
             throw new SensorException("A voltage sensor must be selected.");
         await CloseStreamAsync();
         _sensorId = sensorId;
+        _consecutiveFailures = 0;
+        _lastTimestamp = null;
+        _lastSequence = null;
+        _lastUpdateSequence = null;
         _lines = CreateChannel();
         var startInfo = ProcessRunner.CreateStartInfo(
             _executable,
@@ -250,6 +335,7 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
             try
             {
                 var sample = SensorProtocol.ParseVoltage(line, _sensorId);
+                ValidateSequence(sample);
                 _consecutiveFailures = 0;
                 return sample;
             }
@@ -271,6 +357,9 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
                 _lines.Writer.TryWrite(null);
                 break;
             }
+            if (_sensorId is null)
+                throw new SensorException("No voltage sensor stream is active.");
+            ValidateSequence(SensorProtocol.ParseVoltage(line, _sensorId));
             discarded++;
         }
         return Task.FromResult(discarded);
@@ -312,4 +401,20 @@ public sealed class SensorHelperVoltageProvider : IVoltageProvider
             SingleReader = true,
             SingleWriter = false,
         });
+
+    private void ValidateSequence(VoltageSample sample)
+    {
+        if (_lastTimestamp is not null &&
+            sample.MonotonicNanoseconds <= _lastTimestamp)
+            throw new SensorException("Sensor Helper timestamps did not increase.");
+        if (_lastSequence is not null && sample.Sequence != _lastSequence + 1)
+            throw new SensorException(
+                $"Sensor Helper sequence jumped from {_lastSequence} to {sample.Sequence}.");
+        if (_lastUpdateSequence is not null &&
+            sample.UpdateSequence <= _lastUpdateSequence)
+            throw new SensorException("Sensor Helper update sequence did not increase.");
+        _lastTimestamp = sample.MonotonicNanoseconds;
+        _lastSequence = sample.Sequence;
+        _lastUpdateSequence = sample.UpdateSequence;
+    }
 }

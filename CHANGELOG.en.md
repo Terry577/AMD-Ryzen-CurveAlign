@@ -2,6 +2,42 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.4.2 - 2026-07-28
+
+### Hardware safety and migration completeness
+
+- Hardware Mode is now limited to Windows 10/11 x64 client systems, AMD Ryzen,
+  administrator privileges, and at least two Windows-visible physical cores. Eligibility
+  is checked both when enabling the mode and immediately before a run; unsupported or
+  non-AMD systems do not launch SMU or sensor component probes.
+- The hardware write check now owns an exclusive operation state. It shows the current
+  all-core CO layout before confirmation, locks competing actions, and defers window close
+  until both CO=0 write/read-back passes finish.
+- Restored the full `hardware_id + sensor_id + sensor_name` identity while remaining
+  compatible with v0.4.1 settings that stored the hardware name. Helper streams now
+  validate sensor identity, timestamps, sequence, and update sequence.
+- Restored rank in `samples.csv` and completion time in `voltage_profiles.csv`. Failed
+  sessions now write exception type, message, and stack details to structured logs, and
+  custom sampling rejects NaN and infinite values.
+- Restored NUMA topology, sensor polling/refresh/sequence analysis, and a unified read-only
+  hardware diagnostic output, with regression tests for sensor, CO-write, and FMax failure
+  recovery paths.
+- Canonicalized Windows cores by logical-processor order and cross-check the CO count,
+  compact enabled-core indices, and SMU physical-slot map before unlock, run, and smoke
+  test. Unprovable disabled-core, fused-core, dual-CCD, or processor-group layouts stop
+  before a write instead of inheriting a 9800X3D assumption.
+- Bound saved rankings to a digest of the Windows installation and CPU identity/topology,
+  so another machine with the same core count cannot inherit them. With no usable Vcore,
+  CurveAlign now leaves selection empty instead of guessing the first voltage rail; Dry
+  Run uses a generic simulated Ryzen identity.
+- Added a global single-instance lock so two elevated CurveAlign processes cannot compete
+  for the SMU. The selected sensor identity and finite live reading are also re-enumerated
+  immediately before a run.
+- Windows workload and sensor smoke scripts now enumerate every processor group instead
+  of hard-coding group 0 or stopping at 63/64 logical processors. Nulls in damaged
+  settings fail safely, while millisecond timestamps and random suffixes keep rapid
+  consecutive report and log paths distinct.
+
 ## v0.4.1 - 2026-07-28
 
 ### Interface clarity
