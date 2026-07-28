@@ -94,7 +94,7 @@
                       VerticalAlignment="Center"
                       CornerRadius="8"
                       Background="#E9F0FF">
-                <TextBlock Text="v0.5.0"
+                <TextBlock Text="v0.5.1"
                            FontSize="11"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"
@@ -114,12 +114,7 @@
                   Content="{Binding L[software_settings]}"
                   Click="Settings_Click"
                   IsEnabled="{Binding IsIdle}" />
-          <Button Height="40"
-                  MinWidth="90"
-                  Content="{Binding ModeText}"
-                  Style="{StaticResource SoftPrimaryButton}"
-                  Click="Mode_Click"
-                  IsEnabled="{Binding IsIdle}" />
+          <ContentControl x:Name="ModeToggleHost" />
         </StackPanel>
       </Grid>
 

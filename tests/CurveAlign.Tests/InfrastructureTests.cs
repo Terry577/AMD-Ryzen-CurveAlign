@@ -484,7 +484,7 @@ public sealed class InfrastructureTests : IDisposable
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(1, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.5.0", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.5.1", root.GetProperty("application").GetProperty("version").GetString());
         Assert.True(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
         Assert.True(File.Exists(paths.ResultsCsv));

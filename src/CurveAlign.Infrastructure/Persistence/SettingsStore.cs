@@ -36,7 +36,8 @@ public sealed class SettingsStore
 
     public async Task SaveAsync(ProductSettings settings, CancellationToken cancellationToken)
     {
-        var safe = settings with { HardwareModeEnabled = false };
+        var safe =
+            settings with { HardwareModeEnabled = false };
         safe.Validate();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         var temporary = _path + ".tmp";

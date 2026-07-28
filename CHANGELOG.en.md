@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.5.1 - 2026-07-29
+
+- Aligned the sampling controls and renamed Fast to Recommended. Updated tolerances and settling times. New installs default to a CO floor of −40 without replacing saved settings.
+- Clarified sampling settings and confirmation before hardware operations.
+
 ## v0.5.0 - 2026-07-29
 
 - Restored the missing track in the WPF progress template so the bar below elapsed time follows the run.

@@ -128,53 +128,6 @@ public sealed class MockWorkloadController : IWorkloadController
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }
 
-public sealed class ExternalWorkloadController : IWorkloadController
-{
-    public bool IsRunning { get; private set; }
-
-    public Task StartAsync(int logicalCpuId, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        IsRunning = true;
-        return Task.CompletedTask;
-    }
-
-    public Task StopAsync(CancellationToken cancellationToken)
-    {
-        IsRunning = false;
-        return Task.CompletedTask;
-    }
-
-    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-}
-
-public sealed class ManualCoreRankingProvider : ICoreRankingProvider
-{
-    private readonly IReadOnlyList<RankedCore> _ranking;
-
-    public ManualCoreRankingProvider(CoreTopology topology, IReadOnlyList<int> rankedCoreIds)
-    {
-        var expected = topology.PhysicalCoreIds.Order().ToArray();
-        if (!rankedCoreIds.Order().SequenceEqual(expected))
-            throw new ArgumentException("Ranking must contain every physical core exactly once.");
-        _ranking = rankedCoreIds.Select((coreId, index) => new RankedCore(
-            coreId,
-            topology.LogicalIdsFor(coreId),
-            index + 1,
-            null,
-            index == 0,
-            index == 1,
-            "manual")).ToArray();
-    }
-
-    public Task<IReadOnlyList<RankedCore>> GetRankedPhysicalCoresAsync(
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(_ranking);
-    }
-}
-
 public sealed class MockVoltageProvider : IVoltageProvider
 {
     private readonly MockCurveOptimizerBackend _backend;

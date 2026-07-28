@@ -26,6 +26,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         _viewModel = new MainViewModel(this, componentRoot, dotnetRoot);
         DataContext = _viewModel;
         ProductOptionsHost.Content = new ProductOptionsView(_viewModel);
+        ModeToggleHost.Content = new ModeToggleView(_viewModel);
         _viewModel.ProfileColumnAdded += (_, header) => AddProfileColumn(header);
         _viewModel.ProfileColumnsReset += (_, _) => ResetProfileColumns();
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
@@ -86,9 +87,6 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         await _viewModel.DisposeAsync();
         GC.SuppressFinalize(this);
     }
-
-    private async void Mode_Click(object sender, RoutedEventArgs e) =>
-        await _viewModel.SetHardwareModeAsync(!_viewModel.HardwareMode);
 
     private void Settings_Click(object sender, RoutedEventArgs e) =>
         _viewModel.RequestSoftwareSettings();

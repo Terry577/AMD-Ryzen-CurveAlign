@@ -1,10 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Navigation;
 using System.Reflection;
 using System.IO;
-using System.Diagnostics;
 using CurveAlign.App.Presentation;
 using CurveAlign.Core.Domain;
 
@@ -113,14 +111,6 @@ public partial class SettingsWindow : SmoothWindow
         base.OnClosing(e);
         if (_isSaving && !_closeAfterSave)
             e.Cancel = true;
-    }
-
-    private void ProjectLink_RequestNavigate(
-        object sender,
-        RequestNavigateEventArgs e)
-    {
-        Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-        e.Handled = true;
     }
 
     private static void SelectTag(ComboBox comboBox, string value)

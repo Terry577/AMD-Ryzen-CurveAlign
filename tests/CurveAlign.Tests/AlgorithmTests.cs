@@ -4,6 +4,7 @@ using CurveAlign.Core.Application;
 using CurveAlign.Core.Configuration;
 using CurveAlign.Core.Domain;
 using CurveAlign.Infrastructure.Mock;
+using CurveAlign.Infrastructure.Ranking;
 
 namespace CurveAlign.Tests;
 
