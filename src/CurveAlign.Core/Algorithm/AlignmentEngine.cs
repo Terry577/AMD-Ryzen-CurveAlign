@@ -21,6 +21,7 @@ public sealed partial class AlignmentEngine
     private readonly IFrequencyLimitBackend? _fmaxBackend;
     private readonly int? _targetFmaxMhz;
     private readonly Func<TimeSpan, CancellationToken, Task>? _settleOverride;
+    private readonly CoreCcdTopology? _ccdTopology;
 
     public AlignmentEngine(
         ICurveOptimizerBackend backend,
@@ -32,7 +33,8 @@ public sealed partial class AlignmentEngine
         SamplingSettings? sampling = null,
         IFrequencyLimitBackend? fmaxBackend = null,
         int? targetFmaxMhz = null,
-        Func<TimeSpan, CancellationToken, Task>? settleOverride = null)
+        Func<TimeSpan, CancellationToken, Task>? settleOverride = null,
+        CoreCcdTopology? ccdTopology = null)
     {
         _backend = backend;
         _voltageProvider = voltageProvider;
@@ -44,6 +46,7 @@ public sealed partial class AlignmentEngine
         _fmaxBackend = fmaxBackend;
         _targetFmaxMhz = targetFmaxMhz is null ? null : Limits.ValidateFmax(targetFmaxMhz.Value);
         _settleOverride = settleOverride;
+        _ccdTopology = ccdTopology;
         _algorithm.Validate();
         _sampling.Validate();
         if (_targetFmaxMhz is not null && _fmaxBackend is null)
@@ -61,6 +64,8 @@ public sealed partial class AlignmentEngine
         var sessionId = Guid.NewGuid().ToString();
         var results = new List<CoreAlignmentResult>();
         var ranking = new List<RankedCore>();
+        var ccdResults = new List<CcdAlignmentResult>();
+        var sessionCcdCount = 1;
         var profiles = new List<VoltageProfileResult>();
         RankedCore? referenceCore = null;
         var referenceVoltage = double.NaN;
@@ -80,6 +85,11 @@ public sealed partial class AlignmentEngine
         try
         {
             var topology = await _backend.GetEnabledCoreMappingAsync(cancellationToken);
+            var ccdTopology = _ccdTopology ?? CoreCcdTopology.ForSingleCcd(topology);
+            sessionCcdCount = ccdTopology.CcdCount;
+            if (!ccdTopology.PhysicalCoreToCcd.Keys.Order()
+                    .SequenceEqual(topology.PhysicalCoreIds))
+                throw new BackendException("CCD topology does not match the enabled core topology.");
             Transition(SessionState.SavingInitialState);
             var initialOffsets = await _backend.GetOffsetsAsync(cancellationToken);
             Limits.ValidateOffsets(initialOffsets);
@@ -122,7 +132,8 @@ public sealed partial class AlignmentEngine
 
             ranking = ValidateRanking(
                 await _rankingProvider.GetRankedPhysicalCoresAsync(cancellationToken),
-                topology.PhysicalCoreIds).ToList();
+                topology.PhysicalCoreIds,
+                ccdTopology).ToList();
             Transition(SessionState.RankingCores);
             Transition(SessionState.StartingWorkload);
             await _workload.StartAsync(ranking[0].LogicalCpuIds[0], cancellationToken);
@@ -137,10 +148,12 @@ public sealed partial class AlignmentEngine
                 await _workload.StartAsync(core.LogicalCpuIds[0], cancellationToken);
                 Emit("core_started",
                     ("core_id", core.PhysicalCoreId),
+                    ("ccd_id", core.CcdId),
                     ("rank", core.Rank),
                     ("total_cores", ranking.Count));
                 Emit("candidate_started",
                     ("core_id", core.PhysicalCoreId),
+                    ("ccd_id", core.CcdId),
                     ("offset", 0),
                     ("reference_voltage_v", 0d));
                 var baselineLayout = topology.PhysicalCoreIds.ToDictionary(
@@ -153,77 +166,112 @@ public sealed partial class AlignmentEngine
                 baselines[core.PhysicalCoreId] = measurement;
                 Emit("baseline_completed",
                     ("core_id", core.PhysicalCoreId),
+                    ("ccd_id", core.CcdId),
                     ("voltage_v", measurement.RepresentativeVoltageV),
                     ("scanned_cores", index + 1),
                     ("total_cores", ranking.Count));
             }
 
-            referenceCore = SelectReferenceCore(ranking, baselines, _algorithm.VoltageToleranceV);
             var inputRanks = ranking.ToDictionary(core => core.PhysicalCoreId, core => core.Rank);
             if (_algorithm.UseMeasuredRanking)
             {
-                ranking = RankByMeasuredVoltage(ranking, baselines).ToList();
-                referenceCore = ranking[0];
-                Emit("ranking_updated",
-                    ("ranking", ranking.Select(core => core.PhysicalCoreId).ToArray()),
-                    ("baseline_voltages", baselines.ToDictionary(
-                        pair => pair.Key,
-                        pair => pair.Value.RepresentativeVoltageV)),
-                    ("source", "measured_voltage"));
+                var measuredRanking = new List<RankedCore>(ranking.Count);
+                foreach (var ccdId in Enumerable.Range(0, ccdTopology.CcdCount))
+                {
+                    var ccdRanking = RankByMeasuredVoltage(
+                        ranking.Where(core => core.CcdId == ccdId).ToArray(),
+                        baselines,
+                        ccdId).ToArray();
+                    measuredRanking.AddRange(ccdRanking);
+                    Emit("ranking_updated",
+                        ("ccd_id", ccdId),
+                        ("ranking", ccdRanking
+                            .Select(core => core.PhysicalCoreId)
+                            .ToArray()),
+                        ("baseline_voltages", ccdRanking.ToDictionary(
+                            core => core.PhysicalCoreId,
+                            core => baselines[core.PhysicalCoreId].RepresentativeVoltageV)),
+                        ("source", "measured_voltage"));
+                }
+                ranking = measuredRanking;
             }
 
-            var referenceMeasurement = WithReference(
-                baselines[referenceCore.PhysicalCoreId],
-                baselines[referenceCore.PhysicalCoreId].RepresentativeVoltageV);
-            referenceVoltage = referenceMeasurement.RepresentativeVoltageV;
-            Emit("reference_selected",
-                ("core_id", referenceCore.PhysicalCoreId),
-                ("voltage_v", referenceVoltage),
-                ("original_rank", inputRanks[referenceCore.PhysicalCoreId]),
-                ("measurement_windows", 2),
-                ("sample_count", referenceMeasurement.Statistics.SampleCount),
-                ("estimator", "10_percent_trimmed_mean"));
             Transition(SessionState.SavingResult);
-
-            var inheritedStart = 0;
-            for (var index = 0; index < ranking.Count; index++)
+            var completedCoreCount = 0;
+            foreach (var ccdId in Enumerable.Range(0, ccdTopology.CcdCount))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var core = ranking[index];
-                Emit("core_started",
-                    ("core_id", core.PhysicalCoreId),
-                    ("rank", core.Rank),
-                    ("total_cores", ranking.Count));
-                CoreAlignmentResult result;
-                if (core.PhysicalCoreId == referenceCore.PhysicalCoreId)
-                {
-                    result = ZeroOffsetResult(core, referenceMeasurement);
-                }
-                else
-                {
-                    await _workload.StartAsync(core.LogicalCpuIds[0], cancellationToken);
-                    Transition(SessionState.TestingCore);
-                    result = await AlignCoreAsync(
-                        core,
-                        topology.PhysicalCoreIds,
-                        referenceVoltage,
-                        _algorithm.UseMeasuredRanking ? inheritedStart : 0,
-                        cancellationToken);
-                    Transition(SessionState.SavingResult);
-                }
+                var ccdRanking = ranking
+                    .Where(core => core.CcdId == ccdId)
+                    .OrderBy(core => core.Rank)
+                    .ToArray();
+                var ccdReferenceCore = SelectReferenceCore(
+                    ccdRanking,
+                    baselines,
+                    _algorithm.VoltageToleranceV);
+                var referenceMeasurement = WithReference(
+                    baselines[ccdReferenceCore.PhysicalCoreId],
+                    baselines[ccdReferenceCore.PhysicalCoreId].RepresentativeVoltageV);
+                var ccdReferenceVoltage = referenceMeasurement.RepresentativeVoltageV;
+                referenceCore ??= ccdReferenceCore;
+                if (ccdId == 0)
+                    referenceVoltage = ccdReferenceVoltage;
+                Emit("reference_selected",
+                    ("ccd_id", ccdId),
+                    ("core_id", ccdReferenceCore.PhysicalCoreId),
+                    ("voltage_v", ccdReferenceVoltage),
+                    ("original_rank", inputRanks[ccdReferenceCore.PhysicalCoreId]),
+                    ("measurement_windows", 2),
+                    ("sample_count", referenceMeasurement.Statistics.SampleCount),
+                    ("estimator", "10_percent_trimmed_mean"));
+                ccdResults.Add(new CcdAlignmentResult(
+                    ccdId,
+                    ccdReferenceCore.PhysicalCoreId,
+                    ccdReferenceVoltage,
+                    ccdRanking.Select(core => core.PhysicalCoreId).ToArray()));
 
-                if (_algorithm.UseMeasuredRanking)
-                    inheritedStart = result.CalculatedOffset;
-                results.Add(result);
-                Emit("core_completed",
-                    ("core_id", core.PhysicalCoreId),
-                    ("result_offset", result.CalculatedOffset),
-                    ("status", StatusValue(result.Status)),
-                    ("measured_voltage_v", result.MeasuredVoltageV),
-                    ("reference_voltage_v", result.ReferenceVoltageV),
-                    ("voltage_delta_v", result.VoltageDeltaV),
-                    ("completed_cores", index + 1),
-                    ("total_cores", ranking.Count));
+                var inheritedStart = 0;
+                foreach (var core in ccdRanking)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    Emit("core_started",
+                        ("core_id", core.PhysicalCoreId),
+                        ("ccd_id", core.CcdId),
+                        ("rank", core.Rank),
+                        ("total_cores", ranking.Count));
+                    CoreAlignmentResult result;
+                    if (core.PhysicalCoreId == ccdReferenceCore.PhysicalCoreId)
+                    {
+                        result = ZeroOffsetResult(core, referenceMeasurement);
+                    }
+                    else
+                    {
+                        await _workload.StartAsync(core.LogicalCpuIds[0], cancellationToken);
+                        Transition(SessionState.TestingCore);
+                        result = await AlignCoreAsync(
+                            core,
+                            topology.PhysicalCoreIds,
+                            ccdReferenceVoltage,
+                            _algorithm.UseMeasuredRanking ? inheritedStart : 0,
+                            cancellationToken);
+                        Transition(SessionState.SavingResult);
+                    }
+
+                    if (_algorithm.UseMeasuredRanking)
+                        inheritedStart = result.CalculatedOffset;
+                    result = result with { CcdId = ccdId };
+                    results.Add(result);
+                    completedCoreCount++;
+                    Emit("core_completed",
+                        ("core_id", core.PhysicalCoreId),
+                        ("ccd_id", core.CcdId),
+                        ("result_offset", result.CalculatedOffset),
+                        ("status", StatusValue(result.Status)),
+                        ("measured_voltage_v", result.MeasuredVoltageV),
+                        ("reference_voltage_v", result.ReferenceVoltageV),
+                        ("voltage_delta_v", result.VoltageDeltaV),
+                        ("completed_cores", completedCoreCount),
+                        ("total_cores", ranking.Count));
+                }
             }
 
             if (_algorithm.EnableVoltageLimitTest)
@@ -231,7 +279,7 @@ public sealed partial class AlignmentEngine
                     ranking,
                     results,
                     topology.PhysicalCoreIds,
-                    referenceCore,
+                    ccdResults,
                     cancellationToken));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -381,7 +429,11 @@ public sealed partial class AlignmentEngine
             testFmax,
             restoredFmax
             , profiles
-            );
+            )
+        {
+            CcdCount = sessionCcdCount,
+            CcdResults = ccdResults,
+        };
     }
 
     private async Task<CoreAlignmentResult> AlignCoreAsync(
@@ -651,16 +703,30 @@ public sealed partial class AlignmentEngine
 
     private static IReadOnlyList<RankedCore> ValidateRanking(
         IReadOnlyList<RankedCore> ranking,
-        IReadOnlyList<int> physicalCoreIds)
+        IReadOnlyList<int> physicalCoreIds,
+        CoreCcdTopology ccdTopology)
     {
         var expected = physicalCoreIds.Order().ToArray();
         var actual = ranking.Select(core => core.PhysicalCoreId).Order().ToArray();
         if (!actual.SequenceEqual(expected) ||
-            !ranking.Select(core => core.Rank).SequenceEqual(
-                Enumerable.Range(1, ranking.Count)) ||
-            ranking.Count(core => core.IsGoldCore) != 1 ||
-            !ranking[0].IsGoldCore)
+            ranking.Any(core =>
+                core.CcdId != ccdTopology.CcdFor(core.PhysicalCoreId)))
             throw new ArgumentException("Core ranking is incomplete or inconsistent.");
+        foreach (var ccdId in Enumerable.Range(0, ccdTopology.CcdCount))
+        {
+            var ccdRanking = ranking.Where(core => core.CcdId == ccdId).ToArray();
+            if (ccdRanking.Length == 0 ||
+                ccdRanking.Any(core =>
+                    ccdTopology.CcdFor(core.PhysicalCoreId) != ccdId) ||
+                !ccdRanking.Select(core => core.Rank)
+                    .SequenceEqual(Enumerable.Range(1, ccdRanking.Length)) ||
+                (ccdId == 0 &&
+                 (ccdRanking.Count(core => core.IsGoldCore) != 1 ||
+                  !ccdRanking[0].IsGoldCore)) ||
+                (ccdId != 0 &&
+                 ccdRanking.Any(core => core.IsGoldCore || core.IsSilverCore)))
+                throw new ArgumentException("Per-CCD core ranking is incomplete or inconsistent.");
+        }
         return ranking;
     }
 
@@ -685,7 +751,8 @@ public sealed partial class AlignmentEngine
 
     private static RankedCore[] RankByMeasuredVoltage(
         IReadOnlyList<RankedCore> ranking,
-        IReadOnlyDictionary<int, CandidateMeasurement> baselines) =>
+        IReadOnlyDictionary<int, CandidateMeasurement> baselines,
+        int ccdId) =>
         ranking
             .OrderBy(core => baselines[core.PhysicalCoreId].RepresentativeVoltageV)
             .ThenBy(core => core.Rank)
@@ -693,9 +760,10 @@ public sealed partial class AlignmentEngine
             {
                 Rank = index + 1,
                 QualityScore = baselines[core.PhysicalCoreId].RepresentativeVoltageV,
-                IsGoldCore = index == 0,
-                IsSilverCore = index == 1,
+                IsGoldCore = ccdId == 0 && index == 0,
+                IsSilverCore = ccdId == 0 && index == 1,
                 Source = "measured-voltage",
+                CcdId = ccdId,
             })
             .ToArray();
 
@@ -723,7 +791,10 @@ public sealed partial class AlignmentEngine
             measurement.RepresentativeVoltageV - measurement.ReferenceVoltageV,
             true,
             MatchStatus.Matched,
-            [measurement]);
+            [measurement])
+        {
+            CcdId = core.CcdId,
+        };
 
     public static string StatusValue(MatchStatus status) => status switch
     {

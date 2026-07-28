@@ -14,6 +14,11 @@
         Assert.DoesNotContain("<Viewbox", mainWindow, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("ResizeMode=\"CanMinimize\"", mainWindow, StringComparison.Ordinal);
         Assert.Contains("ResultCellText", mainWindow, StringComparison.Ordinal);
+        Assert.Contains("CCD0", mainWindow, StringComparison.Ordinal);
+        Assert.Contains("CCD1", mainWindow, StringComparison.Ordinal);
+        Assert.Contains("<RadioButton Content=\"CCD0\"", mainWindow, StringComparison.Ordinal);
+        Assert.DoesNotContain("<ToggleButton Content=\"CCD0\"", mainWindow, StringComparison.Ordinal);
+        Assert.Contains("VisibleCoreRows", mainWindow, StringComparison.Ordinal);
         Assert.Contains("UseLayoutRounding", application, StringComparison.Ordinal);
         Assert.Contains("TextHintingMode", application, StringComparison.Ordinal);
         Assert.Contains("x:Name=\"PART_Track\"", application, StringComparison.Ordinal);

@@ -10,13 +10,114 @@ public sealed partial class AlignmentEngine
         IReadOnlyList<RankedCore> ranking,
         IReadOnlyList<CoreAlignmentResult> alignmentResults,
         IReadOnlyList<int> physicalCoreIds,
-        RankedCore referenceCore,
+        IReadOnlyList<CcdAlignmentResult> ccdResults,
         CancellationToken cancellationToken)
     {
         var defaultOffsets = alignmentResults.ToDictionary(
             result => result.PhysicalCoreId,
             result => result.CalculatedOffset);
-        Emit("default_profile_started", ("offsets", defaultOffsets));
+        var alignmentByCore = alignmentResults.ToDictionary(result => result.PhysicalCoreId);
+        var startingVoltages = alignmentResults.ToDictionary(
+            result => result.PhysicalCoreId,
+            result => result.MeasuredVoltageV);
+        var profiles = new List<VoltageProfileResult>();
+        var states = new List<VoltageLimitCcdState>(ccdResults.Count);
+
+        foreach (var ccd in ccdResults.OrderBy(result => result.CcdId))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var ccdRanking = ranking
+                .Where(core => core.CcdId == ccd.CcdId)
+                .OrderBy(core => core.Rank)
+                .ToArray();
+            var referenceCore = ccdRanking.First(core =>
+                core.PhysicalCoreId == ccd.ReferenceCoreId);
+            var defaultProfile = await MeasureDefaultProfileAsync(
+                ccdRanking,
+                alignmentByCore,
+                defaultOffsets,
+                referenceCore,
+                ccd.CcdId,
+                cancellationToken);
+            profiles.Add(defaultProfile);
+            states.Add(new VoltageLimitCcdState(
+                ccd.CcdId,
+                ccdRanking,
+                defaultProfile,
+                VoltageProfiles.NextLowerTarget(defaultProfile.TargetVoltageV),
+                startingVoltages));
+        }
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var state in states)
+            {
+                var profile = await MeasureTargetProfileAsync(
+                    state.Ranking,
+                    physicalCoreIds,
+                    defaultOffsets,
+                    state.PreviousProfile,
+                    state.TargetVoltageV,
+                    state.CcdId,
+                    state.StartingVoltages,
+                    cancellationToken);
+                state.PreviousProfile = profile;
+                state.StartingVoltages = null;
+                state.Exhausted =
+                    profile.Results.All(result => result.Offset == _algorithm.MinimumOffset);
+                profiles.Add(profile);
+                Emit("voltage_profile_completed",
+                    ("ccd_id", state.CcdId),
+                    ("profile", profile));
+                if (state.Exhausted)
+                    Emit("voltage_limit_test_exhausted",
+                        ("ccd_id", state.CcdId),
+                        ("target_voltage_v", state.TargetVoltageV));
+            }
+
+            Emit("voltage_limit_round_completed",
+                ("ccd_count", states.Count),
+                ("completed_targets", states.ToDictionary(
+                    state => state.CcdId,
+                    state => state.TargetVoltageV)),
+                ("all_ccds_exhausted", states.All(state => state.Exhausted)));
+            if (states.All(state => state.Exhausted))
+                break;
+
+            var representativeCompleted = states[0].TargetVoltageV;
+            var representativeNext =
+                VoltageProfiles.FollowingTarget(representativeCompleted);
+            if (TargetDecisionAsync is null ||
+                !await TargetDecisionAsync(
+                    representativeCompleted,
+                    representativeNext,
+                    cancellationToken))
+            {
+                foreach (var state in states)
+                    Emit("voltage_limit_test_stopped",
+                        ("ccd_id", state.CcdId),
+                        ("completed_target_voltage_v", state.TargetVoltageV),
+                        ("next_target_voltage_v",
+                            VoltageProfiles.FollowingTarget(state.TargetVoltageV)));
+                break;
+            }
+            foreach (var state in states)
+                state.TargetVoltageV =
+                    VoltageProfiles.FollowingTarget(state.TargetVoltageV);
+        }
+        return profiles;
+    }
+
+    private async Task<VoltageProfileResult> MeasureDefaultProfileAsync(
+        IReadOnlyList<RankedCore> ranking,
+        IReadOnlyDictionary<int, CoreAlignmentResult> alignmentByCore,
+        IReadOnlyDictionary<int, int> defaultOffsets,
+        RankedCore referenceCore,
+        int ccdId,
+        CancellationToken cancellationToken)
+    {
+        Emit("default_profile_started", ("ccd_id", ccdId), ("offsets", defaultOffsets));
         await WriteAndVerifyAsync(defaultOffsets, cancellationToken);
         await _workload.StartAsync(referenceCore.LogicalCpuIds[0], cancellationToken);
         await WaitAsync(_algorithm.SettleTime, cancellationToken);
@@ -24,7 +125,6 @@ public sealed partial class AlignmentEngine
             referenceCore.PhysicalCoreId,
             cancellationToken);
         var defaultVoltage = defaultMeasurement.RepresentativeVoltageV;
-        var alignmentByCore = alignmentResults.ToDictionary(result => result.PhysicalCoreId);
         var defaultResults = ranking.Select(core =>
         {
             var alignment = alignmentByCore[core.PhysicalCoreId];
@@ -42,64 +142,53 @@ public sealed partial class AlignmentEngine
                     ? [defaultMeasurement]
                     : []);
         }).ToArray();
-        var defaultProfile = new VoltageProfileResult(
+        var profile = new VoltageProfileResult(
             defaultVoltage,
             true,
             defaultResults,
-            DateTimeOffset.UtcNow);
-        var profiles = new List<VoltageProfileResult> { defaultProfile };
-        Emit("voltage_profile_completed", ("profile", defaultProfile));
-
-        var target = VoltageProfiles.NextLowerTarget(defaultVoltage);
-        var previous = defaultProfile;
-        IReadOnlyDictionary<int, double>? startingVoltages = alignmentResults.ToDictionary(
-            result => result.PhysicalCoreId,
-            result => result.MeasuredVoltageV);
-        while (true)
+            DateTimeOffset.UtcNow)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var profile = await MeasureTargetProfileAsync(
-                ranking,
-                physicalCoreIds,
-                previous,
-                target,
-                startingVoltages,
-                cancellationToken);
-            startingVoltages = null;
-            profiles.Add(profile);
-            Emit("voltage_profile_completed", ("profile", profile));
-            if (profile.Results.All(result => result.Offset == _algorithm.MinimumOffset))
-            {
-                Emit("voltage_limit_test_exhausted", ("target_voltage_v", target));
-                break;
-            }
-            var next = VoltageProfiles.FollowingTarget(target);
-            if (TargetDecisionAsync is null ||
-                !await TargetDecisionAsync(target, next, cancellationToken))
-            {
-                Emit("voltage_limit_test_stopped",
-                    ("completed_target_voltage_v", target),
-                    ("next_target_voltage_v", next));
-                break;
-            }
-            previous = profile;
-            target = next;
-        }
-        return profiles;
+            CcdId = ccdId,
+        };
+        Emit("voltage_profile_completed", ("ccd_id", ccdId), ("profile", profile));
+        return profile;
+    }
+
+    private sealed class VoltageLimitCcdState(
+        int ccdId,
+        IReadOnlyList<RankedCore> ranking,
+        VoltageProfileResult previousProfile,
+        double targetVoltageV,
+        IReadOnlyDictionary<int, double> startingVoltages)
+    {
+        public int CcdId { get; } = ccdId;
+        public IReadOnlyList<RankedCore> Ranking { get; } = ranking;
+        public VoltageProfileResult PreviousProfile { get; set; } = previousProfile;
+        public double TargetVoltageV { get; set; } = targetVoltageV;
+        public IReadOnlyDictionary<int, double>? StartingVoltages { get; set; } =
+            startingVoltages;
+        public bool Exhausted { get; set; }
     }
 
     private async Task<VoltageProfileResult> MeasureTargetProfileAsync(
         IReadOnlyList<RankedCore> ranking,
         IReadOnlyList<int> physicalCoreIds,
+        IReadOnlyDictionary<int, int> defaultOffsets,
         VoltageProfileResult previousProfile,
         double targetVoltage,
+        int ccdId,
         IReadOnlyDictionary<int, double>? startingVoltages,
         CancellationToken cancellationToken)
     {
         var previousByCore = previousProfile.Results.ToDictionary(
             result => result.PhysicalCoreId);
-        var floorLayout = physicalCoreIds.ToDictionary(id => id, _ => _algorithm.MinimumOffset);
+        var floorLayout = physicalCoreIds.ToDictionary(
+            id => id,
+            id => defaultOffsets[id]);
+        foreach (var core in ranking)
+            floorLayout[core.PhysicalCoreId] = _algorithm.MinimumOffset;
         Emit("voltage_profile_started",
+            ("ccd_id", ccdId),
             ("target_voltage_v", targetVoltage),
             ("offsets", floorLayout));
         await WriteAndVerifyAsync(floorLayout, cancellationToken);
@@ -114,7 +203,7 @@ public sealed partial class AlignmentEngine
             var useInherited = inheritedStart is not null;
             var result = await SearchTargetProfileCoreAsync(
                 core,
-                physicalCoreIds,
+                floorLayout,
                 previous,
                 targetVoltage,
                 inheritedStart ?? ownStart,
@@ -127,6 +216,7 @@ public sealed partial class AlignmentEngine
             results.Add(result);
             inheritedStart = result.Offset;
             Emit("voltage_profile_core_completed",
+                ("ccd_id", ccdId),
                 ("target_voltage_v", targetVoltage),
                 ("core_id", result.PhysicalCoreId),
                 ("result_offset", result.Offset),
@@ -135,12 +225,19 @@ public sealed partial class AlignmentEngine
                 ("completed_cores", index + 1),
                 ("total_cores", ranking.Count));
         }
-        return new VoltageProfileResult(targetVoltage, false, results, DateTimeOffset.UtcNow);
+        return new VoltageProfileResult(
+            targetVoltage,
+            false,
+            results,
+            DateTimeOffset.UtcNow)
+        {
+            CcdId = ccdId,
+        };
     }
 
     private async Task<VoltageProfileCoreResult> SearchTargetProfileCoreAsync(
         RankedCore core,
-        IReadOnlyList<int> physicalCoreIds,
+        IReadOnlyDictionary<int, int> floorLayout,
         VoltageProfileCoreResult previous,
         double targetVoltage,
         int startOffset,
@@ -176,10 +273,11 @@ public sealed partial class AlignmentEngine
             var offset = offsets[offsetIndex++];
             cancellationToken.ThrowIfCancellationRequested();
             Emit("profile_candidate_started",
+                ("ccd_id", core.CcdId),
                 ("target_voltage_v", targetVoltage),
                 ("core_id", core.PhysicalCoreId),
                 ("offset", offset));
-            var layout = physicalCoreIds.ToDictionary(id => id, _ => minimum);
+            var layout = floorLayout.ToDictionary(pair => pair.Key, pair => pair.Value);
             layout[core.PhysicalCoreId] = offset;
             await WriteAndVerifyAsync(layout, cancellationToken);
             lastAppliedOffset = offset;
@@ -248,7 +346,7 @@ public sealed partial class AlignmentEngine
 
         if (selectedOffset != lastAppliedOffset)
         {
-            var layout = physicalCoreIds.ToDictionary(id => id, _ => minimum);
+            var layout = floorLayout.ToDictionary(pair => pair.Key, pair => pair.Value);
             layout[core.PhysicalCoreId] = selectedOffset;
             await WriteAndVerifyAsync(layout, cancellationToken);
             await WaitAsync(_algorithm.SettleTime, cancellationToken);

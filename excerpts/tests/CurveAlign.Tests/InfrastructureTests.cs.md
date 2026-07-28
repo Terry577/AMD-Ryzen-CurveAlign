@@ -1,0 +1,502 @@
+# `tests/CurveAlign.Tests/InfrastructureTests.cs`
+
+技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
+
+```csharp
+    public void HardwareModeOnlySupportsWindowsClientX64(
+        Architecture architecture,
+        int majorVersion,
+        bool isServer,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            WindowsSystemProbe.IsSupportedWindows(
+                true,
+                architecture,
+                new Version(majorVersion, 0),
+                isServer));
+    }
+
+    public void ProcessorCoreRecordsAreCanonicalizedByLogicalProcessorOrder()
+    {
+        var laterCore = ProcessorCoreRecord(0b1100, 0);
+        var earlierCore = ProcessorCoreRecord(0b0011, 0);
+        var cores = WindowsSystemProbe.ParseProcessorCores(
+            [.. laterCore, .. earlierCore],
+            [4]);
+
+        Assert.Equal([0, 1], cores.Select(core => core.PhysicalCoreId));
+        Assert.Equal([0, 1], cores[0].LogicalProcessors.Select(item => item.GlobalId));
+        Assert.Equal([2, 3], cores[1].LogicalProcessors.Select(item => item.GlobalId));
+    }
+
+    public void CoreTopologyRejectsGapsAndDuplicateLogicalProcessors()
+    {
+        Assert.Throws<ArgumentException>(() => CoreTopology.Create(
+            new Dictionary<int, IEnumerable<int>>
+            {
+                [0] = [0, 1],
+                [2] = [2, 3],
+            }));
+        Assert.Throws<ArgumentException>(() => CoreTopology.Create(
+            new Dictionary<int, IEnumerable<int>>
+            {
+                [0] = [0, 1],
+                [1] = [1, 2],
+            }));
+    }
+
+    public void ParsesArcaOffsetCsv()
+    {
+        Assert.Equal([0, -1, -30, -50], SmuOutputParser.ParseOffsets("0,-1,-30,-50\r\n"));
+    }
+
+    public void ParsesCanonicalFmax()
+    {
+        Assert.Equal(5250, SmuOutputParser.ParseFmax("Current FMax: 5250 MHz.\r\n"));
+    }
+
+    public void ParsesArcaHardwareInformationContract()
+    {
+        var parsed = ArcaHardwareInfoParser.Parse("""
+            CPU        AMD Ryzen 7 9800X3D 8-Core Processor
+            CPUID      B40F40 (GraniteRidge)
+            Model      44
+            Package    FPX
+            Config     1 CCD / 1 CCX / 8 physical cores
+            MB Vendor  Micro-Star International Co., Ltd.
+            MB Model   MPG X870I EDGE TI EVO WIFI (MS-7E50)
+            BIOS       1.A32
+            Firmware   0B404035
+            SMU        98.83.0
+            """);
+
+        Assert.Equal("AMD Ryzen 7 9800X3D 8-Core Processor", parsed.Hardware.Cpu);
+        Assert.Equal("B40F40 (GraniteRidge)", parsed.Hardware.Cpuid);
+        Assert.Equal("44", parsed.Hardware.Model);
+        Assert.Equal("FPX", parsed.Hardware.Package);
+        Assert.Equal("1 CCD / 1 CCX / 8 physical cores", parsed.Hardware.Configuration);
+        Assert.Equal("Micro-Star International Co., Ltd.", parsed.Hardware.MotherboardVendor);
+        Assert.Equal("MPG X870I EDGE TI EVO WIFI (MS-7E50)", parsed.Hardware.MotherboardModel);
+        Assert.Equal("1.A32", parsed.Hardware.Bios);
+        Assert.Equal("0B404035", parsed.Hardware.Firmware);
+        Assert.Equal("98.83.0", parsed.Hardware.Smu);
+        Assert.Equal(1, parsed.Topology.CcdCount);
+        Assert.Equal(1, parsed.Topology.CcxCount);
+        Assert.Equal(8, parsed.Topology.PhysicalCoreCount);
+    }
+
+    public void ArcaHardwareInformationAcceptsExplicitUnavailableValues()
+    {
+        var parsed = ArcaHardwareInfoParser.Parse("""
+            CPU AMD Ryzen
+            CPUID N/A
+            Model N/A
+            Package N/A
+            Config N/A
+            MB Vendor N/A
+            MB Model N/A
+            BIOS N/A
+            Firmware N/A
+            SMU N/A
+            """);
+
+        Assert.Equal("N/A", parsed.Hardware.Bios);
+        Assert.Equal("N/A", parsed.Hardware.Firmware);
+        Assert.Equal("N/A", parsed.Hardware.MotherboardModel);
+        Assert.Equal(0, parsed.Topology.CcdCount);
+    }
+
+    public void ParsesDualCcdHardwareTopologyWithoutInferringFromCoreCount()
+    {
+        var parsed = ArcaHardwareInfoParser.Parse("""
+            CPU AMD Ryzen 9 9950X 16-Core Processor
+            CPUID B40F40 (GraniteRidge)
+            Model 44
+            Package FPX
+            Config 2 CCD / 2 CCX / 16 physical cores
+            MB Vendor N/A
+            MB Model N/A
+            BIOS N/A
+            Firmware N/A
+            SMU N/A
+            """);
+
+        Assert.Equal(2, parsed.Topology.CcdCount);
+        Assert.Equal(2, parsed.Topology.CcxCount);
+        Assert.Equal(16, parsed.Topology.PhysicalCoreCount);
+    }
+
+    public void BuildsDualCcdMapFromReportedCountAndSmuPhysicalSlots()
+    {
+        var topology = CoreTopology.Create(
+            Enumerable.Range(0, 12).ToDictionary(
+                core => core,
+                core => (IEnumerable<int>)[core, core + 12]));
+        var enabledToPhysical = Enumerable.Range(0, 12).ToDictionary(
+            core => core,
+            core => core < 6 ? core : core + 2);
+        var validation = new SmuTopologyValidation(
+            12,
+            12,
+            12,
+            16,
+            enabledToPhysical);
+
+        var ccdTopology = HardwareCcdTopologyBuilder.Create(
+            topology,
+            new HardwareTopologyDetails
+            {
+                CcdCount = 2,
+                CcxCount = 2,
+                PhysicalCoreCount = 12,
+            },
+            validation);
+
+        Assert.Equal([0, 1, 2, 3, 4, 5], ccdTopology.CoreIdsFor(0));
+        Assert.Equal([6, 7, 8, 9, 10, 11], ccdTopology.CoreIdsFor(1));
+    }
+
+    public void ReportedSingleCcdRemainsAuthoritativeForSixteenCores()
+    {
+        var topology = CoreTopology.Create(
+            Enumerable.Range(0, 16).ToDictionary(
+                core => core,
+                core => (IEnumerable<int>)[core, core + 16]));
+
+        var ccdTopology = HardwareCcdTopologyBuilder.Create(
+            topology,
+            new HardwareTopologyDetails
+            {
+                CcdCount = 1,
+                CcxCount = 1,
+                PhysicalCoreCount = 16,
+            },
+            validation: null);
+
+        Assert.Equal(1, ccdTopology.CcdCount);
+        Assert.Equal(16, ccdTopology.CoreIdsFor(0).Count);
+    }
+
+    public void DualCcdMapRejectsAnEmptyPhysicalSlotLayout()
+    {
+        var topology = CoreTopology.Create(
+            new Dictionary<int, IEnumerable<int>>
+            {
+                [0] = [0, 2],
+                [1] = [1, 3],
+            });
+        var validation = new SmuTopologyValidation(
+            2,
+            2,
+            2,
+            0,
+            new Dictionary<int, int>
+            {
+                [0] = 0,
+                [1] = 1,
+            });
+
+        Assert.Throws<BackendException>(() => HardwareCcdTopologyBuilder.Create(
+            topology,
+            new HardwareTopologyDetails
+            {
+                CcdCount = 2,
+                CcxCount = 2,
+                PhysicalCoreCount = 2,
+            },
+            validation));
+    }
+
+    public async Task HardwareInformationIsCapturedOnceAndStoredAsLocalSnakeCaseJson()
+    {
+        Directory.CreateDirectory(_temporaryDirectory);
+        var path = Path.Combine(_temporaryDirectory, "hardware-info.json");
+        var provider = new CountingHardwareInfoProvider(SampleHardwareInfo());
+        var cache = new HardwareInfoCache(new HardwareInfoStore(path), provider);
+
+        var first = await cache.EnsureCurrentAsync(true, CancellationToken.None);
+        var second = await cache.EnsureCurrentAsync(true, CancellationToken.None);
+        var json = await File.ReadAllTextAsync(path);
+
+        Assert.NotNull(first);
+        Assert.Equal(first, second);
+        Assert.Equal(1, provider.CaptureCount);
+        Assert.Contains("\"schema_version\": 2", json, StringComparison.Ordinal);
+        Assert.Contains("\"captured_at_utc\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"motherboard_vendor\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"ccd_count\": 1", json, StringComparison.Ordinal);
+        Assert.Contains("\"version\": \"0.3.1\"", json, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFiles(_temporaryDirectory, "*.tmp"));
+    }
+
+    public async Task HardwareInformationRefreshesWhenThePinnedSourceVersionChanges()
+    {
+        Directory.CreateDirectory(_temporaryDirectory);
+        var path = Path.Combine(_temporaryDirectory, "hardware-info.json");
+        var store = new HardwareInfoStore(path);
+        var stale = SampleHardwareInfo() with
+        {
+            Source = new HardwareInfoSource
+            {
+                Backend = HardwareInfoSnapshot.CurrentBackend,
+                Version = "0.3.0",
+                Command = HardwareInfoSnapshot.CurrentCommand,
+            },
+        };
+        await store.SaveAsync(stale, CancellationToken.None);
+        var provider = new CountingHardwareInfoProvider(SampleHardwareInfo());
+        var cache = new HardwareInfoCache(store, provider);
+
+        var current = await cache.EnsureCurrentAsync(true, CancellationToken.None);
+
+        Assert.NotNull(current);
+        Assert.True(current.IsCurrent);
+        Assert.Equal(1, provider.CaptureCount);
+    }
+
+    public void ParsesMappedPhysicalCoreStatuses()
+    {
+        const string output = """
+            Physical core 0: Enabled (enabled core 0)
+            Physical core 1: Disabled
+            Physical core 2: Enabled (enabled core 1)
+            """;
+        var statuses = ParseArcaCoreStatuses(output);
+        Assert.True(statuses[0]);
+        Assert.False(statuses[1]);
+        Assert.True(statuses[2]);
+    }
+
+    public void ValidatesDisabledPhysicalSlotWithCompactEnabledCoreMapping()
+    {
+        var topology = CoreTopology.Create(new Dictionary<int, IEnumerable<int>>
+        {
+            [0] = [0, 2],
+            [1] = [1, 3],
+        });
+        var enabled = ParseArcaCoreLayout("""
+            Physical core 0: Enabled (enabled core 0)
+            Physical core 1: Disabled
+            Physical core 2: Enabled (enabled core 1)
+            """);
+        var physical = ParseArcaCoreLayout("""
+            Physical core 0: Enabled
+            Physical core 1: Enabled
+            Physical core 2: Enabled
+            """);
+
+        var validation = ValidateArcaTopology(
+            topology,
+            2,
+            enabled,
+            physical);
+
+        Assert.Equal(2, validation.EnabledCoreCount);
+        Assert.Equal(2, validation.EnabledCoreToPhysicalCore[1]);
+    }
+
+    public void RejectsMissingOrMismatchedEnabledCoreMapping()
+    {
+        var topology = CoreTopology.Create(new Dictionary<int, IEnumerable<int>>
+        {
+            [0] = [0, 2],
+            [1] = [1, 3],
+        });
+        var missingMapping = ParseArcaCoreLayout(
+            "Physical core 0: Enabled\nPhysical core 1: Enabled\n");
+        var physical = ParseArcaCoreLayout(
+            "Physical core 0: Enabled\nPhysical core 1: Enabled\n");
+
+        Assert.Throws<BackendException>(() => ValidateArcaTopology(
+            topology,
+            2,
+            missingMapping,
+            physical));
+        Assert.Throws<BackendException>(() => ValidateArcaTopology(
+            topology,
+            1,
+            missingMapping,
+            physical));
+    }
+
+    public void ParsesLegacyCoreStatuses()
+    {
+        var statuses = SmuOutputParser.ParseCoreStatuses(
+            "Core 0: Enabled\nCore 1: Disabled\n",
+            legacy: true);
+        Assert.True(statuses[0]);
+        Assert.False(statuses[1]);
+    }
+
+    public void SensorProtocolParsesDescriptionAndVoltage()
+    {
+        var sensor = SensorProtocol.ParseSensor(
+            """{"kind":"sensor","hardware_id":"/cpu","sensor_id":"/cpu/0","hardware_name":"CPU","hardware_type":"Cpu","sensor_name":"Vcore","sensor_type":"Voltage","value":1.2,"update_sequence":1,"voltage_candidate":true}""");
+        var sample = SensorProtocol.ParseVoltage(
+            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00Z","sensor_id":"/cpu/0","sequence":1,"update_sequence":1,"voltage_v":1.225,"value_changed":true}""",
+            sensor.SensorId);
+        Assert.Equal("/cpu/0", sensor.SensorId);
+        Assert.Equal("/cpu", sensor.HardwareId);
+        Assert.True(sensor.VoltageCandidate);
+        Assert.Equal(1.225, sample.VoltageV, 6);
+        Assert.Equal(1, sample.Sequence);
+        Assert.Equal(TimeSpan.Zero, sample.WallTimeUtc.Offset);
+    }
+
+    public void SensorProtocolRejectsWrongSensorAndIncompleteSequenceMetadata()
+    {
+        const string wrongSensor =
+            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00Z","sensor_id":"/cpu/1","sequence":1,"update_sequence":1,"voltage_v":1.225,"value_changed":true}""";
+        const string missingSequence =
+            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00Z","sensor_id":"/cpu/0","update_sequence":1,"voltage_v":1.225,"value_changed":true}""";
+
+        Assert.Throws<SensorException>(() => SensorProtocol.ParseVoltage(wrongSensor, "/cpu/0"));
+        Assert.Throws<SensorException>(() => SensorProtocol.ParseVoltage(missingSequence, "/cpu/0"));
+    }
+
+    public void SensorProtocolRequiresExplicitWallClockTimezone()
+    {
+        const string line =
+            """{"kind":"voltage","timestamp_ns":123,"wall_time_utc":"2026-01-01T00:00:00","sensor_id":"/cpu/0","sequence":1,"update_sequence":1,"voltage_v":1.225,"value_changed":true}""";
+
+        Assert.Throws<SensorException>(() => SensorProtocol.ParseVoltage(line, "/cpu/0"));
+    }
+
+    public void SensorDiagnosticsSeparatePollingFromValueRefresh()
+    {
+        var samples = Enumerable.Range(1, 8)
+            .Select(index => new VoltageSample(
+                index * 150_000_000L,
+                DateTimeOffset.UnixEpoch.AddMilliseconds(index * 150),
+                1.2 + index % 2 * 0.001,
+                "/cpu/0",
+                "sensor_helper")
+            {
+                Sequence = index,
+                UpdateSequence = index,
+                ValueChanged = true,
+            })
+            .ToArray();
+
+        var summary = SensorDiagnostics.Analyze(samples, 150);
+
+        Assert.Equal(DiagnosticStatus.Pass, summary.PollingStatus);
+        Assert.Equal(DiagnosticStatus.Pass, summary.RefreshStatus);
+        Assert.Equal(0, summary.LostSequenceCount);
+        Assert.Equal(7, summary.ValueChangeCount);
+    }
+
+    public void SensorDiagnosticsRejectSequenceLoss()
+    {
+        var samples = new[]
+        {
+            DiagnosticSample(1, 150, 1.2),
+            DiagnosticSample(3, 300, 1.201),
+        };
+
+        var summary = SensorDiagnostics.Analyze(samples, 150);
+
+        Assert.Equal(DiagnosticStatus.Fail, summary.PollingStatus);
+        Assert.Equal(1, summary.LostSequenceCount);
+    }
+
+    public void UnifiedDiagnosticConclusionRequiresEveryCriticalPass()
+    {
+        var checks = new Dictionary<string, DiagnosticStatus>
+        {
+            ["system"] = DiagnosticStatus.Pass,
+            ["sensor"] = DiagnosticStatus.Unverified,
+        };
+
+        Assert.Equal(
+            DiagnosticStatus.Unverified,
+            DiagnosticReporting.Conclusion(checks, ["system", "sensor"]));
+        checks["sensor"] = DiagnosticStatus.Pass;
+        Assert.Equal(
+            DiagnosticStatus.Pass,
+            DiagnosticReporting.Conclusion(checks, ["system", "sensor"]));
+        checks["sensor"] = DiagnosticStatus.Fail;
+        Assert.Equal(
+            DiagnosticStatus.Fail,
+            DiagnosticReporting.Conclusion(checks, ["system", "sensor"]));
+    }
+
+    public async Task ReportWriterKeepsSchemaVersionTwoAndSnakeCaseContract()
+    {
+        Directory.CreateDirectory(_temporaryDirectory);
+        var session = SampleSession();
+        var paths = await ReportWriter.WriteBundleAsync(
+            session,
+            _temporaryDirectory,
+            new Dictionary<string, object?> { ["minimum_offset"] = -30 },
+            CancellationToken.None);
+
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
+        var root = document.RootElement;
+        Assert.Equal(2, root.GetProperty("schema_version").GetInt32());
+        Assert.Equal("0.5.4", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal(1, root.GetProperty("cpu").GetProperty("ccd_count").GetInt32());
+        Assert.Single(root.GetProperty("session").GetProperty("ccd_rankings").EnumerateArray());
+        Assert.Single(root.GetProperty("ccd_references").EnumerateArray());
+        Assert.True(
+            root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
+        Assert.True(File.Exists(paths.ResultsCsv));
+        Assert.True(File.Exists(paths.CandidatesCsv));
+        Assert.True(File.Exists(paths.SamplesCsv));
+        Assert.True(File.Exists(paths.VoltageProfilesCsv));
+        Assert.StartsWith(
+            "ccd_id,physical_core_id,logical_cpu_ids,",
+            await File.ReadAllTextAsync(paths.ResultsCsv),
+            StringComparison.Ordinal);
+        Assert.StartsWith(
+            "ccd_id,core_id,rank,candidate_offset,",
+            await File.ReadAllTextAsync(paths.SamplesCsv),
+            StringComparison.Ordinal);
+        Assert.StartsWith(
+            "ccd_id,target_voltage_v,is_default_profile,completed_at,",
+            await File.ReadAllTextAsync(paths.VoltageProfilesCsv),
+            StringComparison.Ordinal);
+    }
+
+    public async Task RecoveryRetriesOneWriteFailure()
+    {
+        var topology = CoreTopology.Create(new Dictionary<int, IEnumerable<int>>
+        {
+            [0] = [0, 2],
+            [1] = [1, 3],
+        });
+        var backend = new MockCurveOptimizerBackend(topology)
+        {
+            FailOnWriteNumber = 1,
+        };
+        var result = await HardwareRecovery.RestoreAllCoresToZeroAsync(backend);
+        Assert.True(result.Success);
+        Assert.Equal(2, result.Attempts);
+    }
+
+    public async Task RecoveryReportsPersistentWriteFailure()
+    {
+        var backend = new AlwaysFailBackend();
+        var result = await HardwareRecovery.RestoreAllCoresToZeroAsync(backend);
+        Assert.False(result.Success);
+        Assert.Equal(2, result.Attempts);
+    }
+
+    private static byte[] ProcessorCoreRecord(ulong mask, ushort group)
+    {
+        var affinitySize = IntPtr.Size + 8;
+        var bytes = new byte[32 + affinitySize];
+        BitConverter.GetBytes(0u).CopyTo(bytes, 0);
+        BitConverter.GetBytes((uint)bytes.Length).CopyTo(bytes, 4);
+        bytes[8] = 1;
+        BitConverter.GetBytes((ushort)1).CopyTo(bytes, 30);
+        if (IntPtr.Size == 8)
+            BitConverter.GetBytes(mask).CopyTo(bytes, 32);
+        else
+            BitConverter.GetBytes(checked((uint)mask)).CopyTo(bytes, 32);
+        BitConverter.GetBytes(group).CopyTo(bytes, 32 + IntPtr.Size);
+        return bytes;
+    }
+```

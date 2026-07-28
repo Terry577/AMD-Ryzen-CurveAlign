@@ -42,6 +42,7 @@ public sealed class CoreResultRow : ObservableObject
     private string _status = "";
 
     public required int CoreId { get; init; }
+    public int CcdId { get; init; }
     public int Rank { get => _rank; set => SetProperty(ref _rank, value); }
     public string Type { get => _type; set => SetProperty(ref _type, value); }
     public string BaseType => _baseType;

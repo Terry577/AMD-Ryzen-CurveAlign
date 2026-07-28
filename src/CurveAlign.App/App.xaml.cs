@@ -35,6 +35,8 @@ public partial class App : Application
             "--screenshot-phrase",
             "--screenshot-sampling",
             "--screenshot-co-floor",
+            "--screenshot-dual-ccd0",
+            "--screenshot-dual-ccd1",
             "--screenshot-live",
             "--screenshot-suite",
         };
@@ -142,6 +144,10 @@ public partial class App : Application
                          "--screenshot-co-floor"
                          )
                     screenshotWindow = window.OpenDialogForScreenshot(e.Args[screenshotIndex]);
+                else if (e.Args[screenshotIndex] == "--screenshot-dual-ccd0")
+                    window.PrepareDualCcdForScreenshot(0);
+                else if (e.Args[screenshotIndex] == "--screenshot-dual-ccd1")
+                    window.PrepareDualCcdForScreenshot(1);
                 else if (e.Args[screenshotIndex] == "--screenshot-live")
                     window.PrepareLiveStateForScreenshot();
                 if (!ReferenceEquals(screenshotWindow, window))

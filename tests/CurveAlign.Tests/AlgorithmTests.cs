@@ -284,6 +284,229 @@ public sealed class AlgorithmTests
     }
 
     [Fact]
+    public async Task DualCcdSessionRanksAndSelectsReferencesWithinEachCcd()
+    {
+        const int coreCount = 12;
+        var topology = Topology(coreCount);
+        var ccdTopology = CoreCcdTopology.Create(
+            topology,
+            2,
+            Enumerable.Range(0, coreCount).ToDictionary(
+                core => core,
+                core => core / 6));
+        var backend = new MockCurveOptimizerBackend(topology);
+        var workload = new MockWorkloadController(topology);
+        var targets = Enumerable.Range(0, coreCount).ToDictionary(
+            core => core,
+            core => core < 6 ? -core * 2 : -10 - (core - 6) * 2);
+        var references = new List<(int Ccd, int Core)>();
+        var engine = new AlignmentEngine(
+            backend,
+            new MockVoltageProvider(backend, workload, targets),
+            workload,
+            new ManualCoreRankingProvider(
+                topology,
+                Enumerable.Range(0, coreCount).ToArray(),
+                ccdTopology),
+            new CpuInfo("AuthenticAMD", "12-core dual CCD mock", 12, 24, true),
+            new AlgorithmSettings
+            {
+                MinimumOffset = -20,
+                MinimumValidSamples = 2,
+                SampleWindow = TimeSpan.FromMilliseconds(1),
+                SettleTime = TimeSpan.Zero,
+            },
+            new SamplingSettings { TargetInterval = TimeSpan.FromMilliseconds(1) },
+            settleOverride: (_, _) => Task.CompletedTask,
+            ccdTopology: ccdTopology);
+        engine.EventEmitted += (_, message) =>
+        {
+            if (message.Name == "reference_selected")
+                references.Add((
+                    Convert.ToInt32(
+                        message.Data["ccd_id"],
+                        System.Globalization.CultureInfo.InvariantCulture),
+                    Convert.ToInt32(
+                        message.Data["core_id"],
+                        System.Globalization.CultureInfo.InvariantCulture)));
+        };
+
+        var result = await engine.RunAsync("mock/core-voltage", CancellationToken.None);
+
+        Assert.Equal(2, result.CcdCount);
+        Assert.Collection(
+            result.CcdResults,
+            ccd =>
+            {
+                Assert.Equal(0, ccd.CcdId);
+                Assert.Equal(0, ccd.ReferenceCoreId);
+                Assert.Equal(6, ccd.CoreRanking.Count);
+            },
+            ccd =>
+            {
+                Assert.Equal(1, ccd.CcdId);
+                Assert.Equal(6, ccd.ReferenceCoreId);
+                Assert.Equal(6, ccd.CoreRanking.Count);
+            });
+        Assert.Equal([(0, 0), (1, 6)], references);
+        Assert.True(result.Results.Single(item => item.PhysicalCoreId == 0).IsGoldCore);
+        var ccd1First = result.Results.Single(item => item.PhysicalCoreId == 6);
+        Assert.Equal(1, ccd1First.QualityRank);
+        Assert.False(ccd1First.IsGoldCore);
+        Assert.False(ccd1First.IsSilverCore);
+        Assert.NotEqual(
+            result.CcdResults[0].ReferenceVoltageV,
+            result.CcdResults[1].ReferenceVoltageV);
+    }
+
+    [Fact]
+    public async Task DualCcdVoltageProfilesKeepTheOtherCcdAtItsAlignedOffsets()
+    {
+        const int coreCount = 4;
+        var topology = Topology(coreCount);
+        var ccdTopology = CoreCcdTopology.Create(
+            topology,
+            2,
+            new Dictionary<int, int>
+            {
+                [0] = 0,
+                [1] = 0,
+                [2] = 1,
+                [3] = 1,
+            });
+        var backend = new MockCurveOptimizerBackend(topology);
+        var workload = new MockWorkloadController(topology);
+        var targetLayouts = new Dictionary<int, IReadOnlyDictionary<int, int>>();
+        var engine = new AlignmentEngine(
+            backend,
+            new MockVoltageProvider(
+                backend,
+                workload,
+                new Dictionary<int, int>
+                {
+                    [0] = 0,
+                    [1] = -1,
+                    [2] = 0,
+                    [3] = -1,
+                }),
+            workload,
+            new ManualCoreRankingProvider(topology, [0, 1, 2, 3], ccdTopology),
+            new CpuInfo("AuthenticAMD", "4-core dual CCD mock", 4, 8, true),
+            new AlgorithmSettings
+            {
+                MinimumOffset = -2,
+                MinimumValidSamples = 2,
+                SampleWindow = TimeSpan.FromMilliseconds(1),
+                SettleTime = TimeSpan.Zero,
+                EnableVoltageLimitTest = true,
+            },
+            new SamplingSettings { TargetInterval = TimeSpan.FromMilliseconds(1) },
+            settleOverride: (_, _) => Task.CompletedTask,
+            ccdTopology: ccdTopology);
+        engine.EventEmitted += (_, message) =>
+        {
+            if (message.Name == "voltage_profile_started")
+                targetLayouts[Convert.ToInt32(
+                    message.Data["ccd_id"],
+                    System.Globalization.CultureInfo.InvariantCulture)] =
+                    Assert.IsAssignableFrom<IReadOnlyDictionary<int, int>>(
+                        message.Data["offsets"]);
+        };
+
+        var result = await engine.RunAsync("mock/core-voltage", CancellationToken.None);
+
+        Assert.Equal(4, result.VoltageProfiles.Count);
+        Assert.Equal(-2, targetLayouts[0][0]);
+        Assert.Equal(-2, targetLayouts[0][1]);
+        Assert.Equal(0, targetLayouts[0][2]);
+        Assert.Equal(-1, targetLayouts[0][3]);
+        Assert.Equal(0, targetLayouts[1][0]);
+        Assert.Equal(-1, targetLayouts[1][1]);
+        Assert.Equal(-2, targetLayouts[1][2]);
+        Assert.Equal(-2, targetLayouts[1][3]);
+    }
+
+    [Fact]
+    public async Task DualCcdVoltageProfilesAdvanceInSharedRoundsWithOneDecision()
+    {
+        const int coreCount = 4;
+        var topology = Topology(coreCount);
+        var ccdTopology = CoreCcdTopology.Create(
+            topology,
+            2,
+            new Dictionary<int, int>
+            {
+                [0] = 0,
+                [1] = 0,
+                [2] = 1,
+                [3] = 1,
+            });
+        var backend = new MockCurveOptimizerBackend(topology);
+        var workload = new MockWorkloadController(topology);
+        var order = new List<string>();
+        var decisionCount = 0;
+        var engine = new AlignmentEngine(
+            backend,
+            new MockVoltageProvider(
+                backend,
+                workload,
+                Enumerable.Range(0, coreCount).ToDictionary(
+                    core => core,
+                    core => core < 2 ? 0 : -10)),
+            workload,
+            new ManualCoreRankingProvider(topology, [0, 1, 2, 3], ccdTopology),
+            new CpuInfo("AuthenticAMD", "4-core dual CCD mock", 4, 8, true),
+            new AlgorithmSettings
+            {
+                MinimumOffset = -10,
+                MinimumValidSamples = 2,
+                SampleWindow = TimeSpan.FromMilliseconds(1),
+                SettleTime = TimeSpan.Zero,
+                EnableVoltageLimitTest = true,
+            },
+            new SamplingSettings { TargetInterval = TimeSpan.FromMilliseconds(1) },
+            settleOverride: (_, _) => Task.CompletedTask,
+            ccdTopology: ccdTopology);
+        engine.EventEmitted += (_, message) =>
+        {
+            if (message.Name == "default_profile_started")
+                order.Add($"default:{message.Data["ccd_id"]}");
+            else if (message.Name == "voltage_profile_started")
+                order.Add($"target:{message.Data["ccd_id"]}");
+        };
+        engine.TargetDecisionAsync = (_, _, _) =>
+        {
+            decisionCount++;
+            order.Add("decision");
+            return Task.FromResult(true);
+        };
+
+        var result = await engine.RunAsync("mock/core-voltage", CancellationToken.None);
+
+        Assert.Equal(
+            [
+                "default:0",
+                "default:1",
+                "target:0",
+                "target:1",
+                "decision",
+                "target:0",
+                "target:1",
+                "decision",
+                "target:0",
+                "target:1",
+            ],
+            order);
+        Assert.Equal(2, decisionCount);
+        Assert.Equal(
+            [4, 4],
+            result.VoltageProfiles
+                .GroupBy(profile => profile.CcdId)
+                .OrderBy(group => group.Key)
+                .Select(group => group.Count()));
+    }
+
+    [Fact]
     public async Task SensorFailureStillRestoresAllCoreOffsets()
     {
         var topology = Topology(2);

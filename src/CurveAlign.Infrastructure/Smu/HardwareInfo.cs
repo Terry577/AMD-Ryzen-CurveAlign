@@ -1,5 +1,7 @@
 using CurveAlign.Core.Domain;
 using CurveAlign.Infrastructure.Processes;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace CurveAlign.Infrastructure.Smu;
 
@@ -24,9 +26,16 @@ public sealed record HardwareInfoDetails
     public required string Smu { get; init; }
 }
 
+public sealed record HardwareTopologyDetails
+{
+    public required int CcdCount { get; init; }
+    public required int CcxCount { get; init; }
+    public required int PhysicalCoreCount { get; init; }
+}
+
 public sealed record HardwareInfoSnapshot
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
     public const string CurrentBackend = "arca";
     public const string CurrentBackendVersion = "0.3.1";
     public const string CurrentCommand = "--info";
@@ -35,6 +44,7 @@ public sealed record HardwareInfoSnapshot
     public required DateTimeOffset CapturedAtUtc { get; init; }
     public required HardwareInfoSource Source { get; init; }
     public required HardwareInfoDetails Hardware { get; init; }
+    public required HardwareTopologyDetails Topology { get; init; }
 
     public bool IsCurrent =>
         SchemaVersion == CurrentSchemaVersion &&
@@ -52,6 +62,8 @@ public sealed record HardwareInfoSnapshot
             throw new InvalidDataException("Hardware information is missing its source.");
         if (Hardware is null)
             throw new InvalidDataException("Hardware information is missing its hardware data.");
+        if (Topology is null)
+            throw new InvalidDataException("Hardware information is missing its topology data.");
         Require(Source.Backend, "source backend");
         Require(Source.Version, "source version");
         Require(Source.Command, "source command");
@@ -65,6 +77,19 @@ public sealed record HardwareInfoSnapshot
         Require(Hardware.Bios, "BIOS");
         Require(Hardware.Firmware, "firmware");
         Require(Hardware.Smu, "SMU");
+        var topologyUnavailable =
+            Topology.CcdCount == 0 &&
+            Topology.CcxCount == 0 &&
+            Topology.PhysicalCoreCount == 0;
+        if (topologyUnavailable)
+            return;
+        if (Topology.CcdCount is < 1 or > 2)
+            throw new InvalidDataException("Hardware information contains an unsupported CCD count.");
+        if (Topology.CcxCount < Topology.CcdCount || Topology.CcxCount > 32)
+            throw new InvalidDataException("Hardware information contains an invalid CCX count.");
+        if (Topology.PhysicalCoreCount < Topology.CcdCount ||
+            Topology.PhysicalCoreCount > 128)
+            throw new InvalidDataException("Hardware information contains an invalid core count.");
     }
 
     private static void Require(string value, string field)
@@ -74,7 +99,7 @@ public sealed record HardwareInfoSnapshot
     }
 }
 
-public static class ArcaHardwareInfoParser
+public static partial class ArcaHardwareInfoParser
 {
     private static readonly string[] ExpectedLabels =
     [
@@ -90,7 +115,8 @@ public static class ArcaHardwareInfoParser
         "SMU",
     ];
 
-    public static HardwareInfoDetails Parse(string output)
+    public static (HardwareInfoDetails Hardware, HardwareTopologyDetails Topology) Parse(
+        string output)
     {
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var rawLine in output.Split(
@@ -116,20 +142,52 @@ public static class ArcaHardwareInfoParser
             throw new BackendException(
                 $"Arca --info output is missing: {string.Join(", ", missing)}.");
 
-        return new HardwareInfoDetails
+        var configuration = values["Config"];
+        var configMatch = ConfigurationRegex().Match(configuration);
+        if (!configMatch.Success &&
+            !string.Equals(configuration, "N/A", StringComparison.Ordinal))
+            throw new BackendException(
+                $"Arca --info returned an invalid Config value: {configuration}");
+        var topology = configMatch.Success
+            ? new HardwareTopologyDetails
+            {
+                CcdCount = int.Parse(
+                    configMatch.Groups["ccd"].Value,
+                    CultureInfo.InvariantCulture),
+                CcxCount = int.Parse(
+                    configMatch.Groups["ccx"].Value,
+                    CultureInfo.InvariantCulture),
+                PhysicalCoreCount = int.Parse(
+                    configMatch.Groups["cores"].Value,
+                    CultureInfo.InvariantCulture),
+            }
+            : new HardwareTopologyDetails
+            {
+                CcdCount = 0,
+                CcxCount = 0,
+                PhysicalCoreCount = 0,
+            };
+        var hardware = new HardwareInfoDetails
         {
             Cpu = values["CPU"],
             Cpuid = values["CPUID"],
             Model = values["Model"],
             Package = values["Package"],
-            Configuration = values["Config"],
+            Configuration = configuration,
             MotherboardVendor = values["MB Vendor"],
             MotherboardModel = values["MB Model"],
             Bios = values["BIOS"],
             Firmware = values["Firmware"],
             Smu = values["SMU"],
         };
+        return (hardware, topology);
     }
+
+    [GeneratedRegex(
+        @"^(?<ccd>\d+)\s+CCD\s*/\s*(?<ccx>\d+)\s+CCX\s*/\s*" +
+        @"(?<cores>\d+)\s+physical\s+cores$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ConfigurationRegex();
 }
 
 public interface IHardwareInfoProvider
@@ -164,6 +222,7 @@ public sealed class ArcaHardwareInfoProvider : IHardwareInfoProvider
             _timeout,
             cancellationToken,
             _dotnetRoot);
+        var parsed = ArcaHardwareInfoParser.Parse(result.StandardOutput);
         var snapshot = new HardwareInfoSnapshot
         {
             SchemaVersion = HardwareInfoSnapshot.CurrentSchemaVersion,
@@ -174,7 +233,8 @@ public sealed class ArcaHardwareInfoProvider : IHardwareInfoProvider
                 Version = HardwareInfoSnapshot.CurrentBackendVersion,
                 Command = HardwareInfoSnapshot.CurrentCommand,
             },
-            Hardware = ArcaHardwareInfoParser.Parse(result.StandardOutput),
+            Hardware = parsed.Hardware,
+            Topology = parsed.Topology,
         };
         snapshot.Validate();
         return snapshot;

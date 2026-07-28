@@ -33,6 +33,7 @@
 
     private static object ResultPayload(CoreAlignmentResult result) => new
     {
+        result.CcdId,
         result.PhysicalCoreId,
         result.LogicalCpuIds,
         result.QualityRank,
@@ -83,10 +84,11 @@
     {
         var lines = new List<string>
         {
-            "physical_core_id,logical_cpu_ids,quality_rank,core_type,calculated_offset," +
+            "ccd_id,physical_core_id,logical_cpu_ids,quality_rank,core_type,calculated_offset," +
             "reference_voltage_v,measured_voltage_v,voltage_delta_v,matched,status",
         };
         lines.AddRange(session.Results.Select(result => Csv(
+            result.CcdId,
             result.PhysicalCoreId,
             string.Join(",", result.LogicalCpuIds),
             result.QualityRank,
@@ -107,13 +109,14 @@
     {
         var lines = new List<string>
         {
-            "core_id,rank,candidate_offset,timestamp,sample_count,minimum_voltage_v," +
+            "ccd_id,core_id,rank,candidate_offset,timestamp,sample_count,minimum_voltage_v," +
             "maximum_voltage_v,mean_voltage_v,median_voltage_v,trimmed_mean_voltage_v," +
             "stddev_voltage_v,average_interval_ms,maximum_interval_ms,absolute_error_v",
         };
         foreach (var result in session.Results)
             foreach (var measurement in result.Measurements)
                 lines.Add(Csv(
+                    result.CcdId,
                     result.PhysicalCoreId,
                     result.QualityRank,
                     measurement.Offset,
@@ -138,12 +141,13 @@
     {
         var lines = new List<string>
         {
-            "core_id,rank,candidate_offset,monotonic_ns,wall_time_utc,voltage_v,sensor_id,provider",
+            "ccd_id,core_id,rank,candidate_offset,monotonic_ns,wall_time_utc,voltage_v,sensor_id,provider",
         };
         foreach (var result in session.Results)
             foreach (var measurement in result.Measurements)
                 foreach (var sample in measurement.Samples)
                     lines.Add(Csv(
+                        result.CcdId,
                         result.PhysicalCoreId,
                         result.QualityRank,
                         measurement.Offset,
@@ -162,12 +166,13 @@
     {
         var lines = new List<string>
         {
-            "target_voltage_v,is_default_profile,completed_at,physical_core_id,offset," +
+            "ccd_id,target_voltage_v,is_default_profile,completed_at,physical_core_id,offset," +
             "measured_voltage_v,voltage_delta_v,status",
         };
         foreach (var profile in session.VoltageProfiles)
             foreach (var result in profile.Results)
                 lines.Add(Csv(
+                    profile.CcdId,
                     Number(profile.TargetVoltageV),
                     profile.IsDefaultProfile.ToString().ToLowerInvariant(),
                     profile.CompletedAtUtc.ToString("O", CultureInfo.InvariantCulture),

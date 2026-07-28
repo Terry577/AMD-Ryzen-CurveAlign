@@ -53,6 +53,51 @@ public sealed record CoreTopology(IReadOnlyDictionary<int, IReadOnlyList<int>> P
     }
 }
 
+public sealed record CoreCcdTopology(IReadOnlyDictionary<int, int> PhysicalCoreToCcd)
+{
+    public int CcdCount => PhysicalCoreToCcd.Values.DefaultIfEmpty(-1).Max() + 1;
+
+    public int CcdFor(int physicalCoreId) => PhysicalCoreToCcd[physicalCoreId];
+
+    public IReadOnlyList<int> CoreIdsFor(int ccdId) =>
+        PhysicalCoreToCcd
+            .Where(pair => pair.Value == ccdId)
+            .Select(pair => pair.Key)
+            .Order()
+            .ToArray();
+
+    public static CoreCcdTopology Create(
+        CoreTopology topology,
+        int ccdCount,
+        IReadOnlyDictionary<int, int> mapping)
+    {
+        ArgumentNullException.ThrowIfNull(mapping);
+        if (ccdCount is < 1 or > 2)
+            throw new ArgumentOutOfRangeException(
+                nameof(ccdCount),
+                "CurveAlign supports one or two CCDs.");
+        if (!mapping.Keys.Order().SequenceEqual(topology.PhysicalCoreIds))
+            throw new ArgumentException(
+                "CCD mapping must contain every physical core exactly once.",
+                nameof(mapping));
+        if (mapping.Values.Any(ccd => ccd < 0 || ccd >= ccdCount) ||
+            Enumerable.Range(0, ccdCount).Any(ccd => !mapping.Values.Contains(ccd)))
+            throw new ArgumentException(
+                "CCD identifiers must be contiguous and every CCD must contain a core.",
+                nameof(mapping));
+        return new CoreCcdTopology(
+            new ReadOnlyDictionary<int, int>(
+                mapping.OrderBy(pair => pair.Key)
+                    .ToDictionary(pair => pair.Key, pair => pair.Value)));
+    }
+
+    public static CoreCcdTopology ForSingleCcd(CoreTopology topology) =>
+        Create(
+            topology,
+            1,
+            topology.PhysicalCoreIds.ToDictionary(core => core, _ => 0));
+}
+
 public sealed record RankedCore(
     int PhysicalCoreId,
     IReadOnlyList<int> LogicalCpuIds,
@@ -60,7 +105,10 @@ public sealed record RankedCore(
     double? QualityScore,
     bool IsGoldCore,
     bool IsSilverCore,
-    string Source);
+    string Source)
+{
+    public int CcdId { get; init; }
+}
 
 public sealed record VoltageSensor(
     string SensorId,
@@ -121,7 +169,16 @@ public sealed record CoreAlignmentResult(
     double VoltageDeltaV,
     bool Matched,
     MatchStatus Status,
-    IReadOnlyList<CandidateMeasurement> Measurements);
+    IReadOnlyList<CandidateMeasurement> Measurements)
+{
+    public int CcdId { get; init; }
+}
+
+public sealed record CcdAlignmentResult(
+    int CcdId,
+    int ReferenceCoreId,
+    double ReferenceVoltageV,
+    IReadOnlyList<int> CoreRanking);
 
 public sealed record VoltageProfileCoreResult(
     int PhysicalCoreId,
@@ -136,7 +193,10 @@ public sealed record VoltageProfileResult(
     double TargetVoltageV,
     bool IsDefaultProfile,
     IReadOnlyList<VoltageProfileCoreResult> Results,
-    DateTimeOffset CompletedAtUtc);
+    DateTimeOffset CompletedAtUtc)
+{
+    public int CcdId { get; init; }
+}
 
 public sealed record AlignmentSessionResult(
     string SessionId,
@@ -154,4 +214,8 @@ public sealed record AlignmentSessionResult(
     int? TestFmaxMhz,
     bool RestoredFmax
     , IReadOnlyList<VoltageProfileResult> VoltageProfiles
-    );
+    )
+{
+    public int CcdCount { get; init; } = 1;
+    public IReadOnlyList<CcdAlignmentResult> CcdResults { get; init; } = [];
+}

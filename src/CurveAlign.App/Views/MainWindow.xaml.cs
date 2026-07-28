@@ -95,6 +95,12 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     private void HardwareInfo_Click(object sender, RoutedEventArgs e) =>
         OpenHardwareInfoWindow();
 
+    private void Ccd0_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.SelectCcd(0);
+
+    private void Ccd1_Click(object sender, RoutedEventArgs e) =>
+        _viewModel.SelectCcd(1);
+
     private void OpenSettingsWindow()
     {
         var window = new SettingsWindow(_viewModel)
@@ -169,6 +175,12 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
                     Firmware = "0B404035",
                     Smu = "98.83.0",
                 },
+                Topology = new HardwareTopologyDetails
+                {
+                    CcdCount = 1,
+                    CcxCount = 1,
+                    PhysicalCoreCount = 8,
+                },
             })
         {
             Owner = this,
@@ -176,6 +188,9 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         window.Show();
         return window;
     }
+
+    internal void PrepareDualCcdForScreenshot(int ccdId) =>
+        _viewModel.PrepareDualCcdForScreenshot(ccdId);
 
     internal Window OpenDialogForScreenshot(string option)
     {
@@ -235,7 +250,9 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     {
         while (ResultsGrid.Columns.Count > 9)
             ResultsGrid.Columns.RemoveAt(ResultsGrid.Columns.Count - 2);
-        StatusColumn.Visibility = Visibility.Visible;
+        StatusColumn.Visibility = _viewModel.ResultStatusVisible
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)

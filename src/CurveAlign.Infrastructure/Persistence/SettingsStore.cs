@@ -25,7 +25,7 @@ public sealed class SettingsStore
                                cancellationToken)
                            ?? new ProductSettings();
             settings.Validate();
-            return settings with { HardwareModeEnabled = false };
+            return settings;
         }
         catch (Exception exception) when (
             exception is JsonException or ArgumentException or IOException)
@@ -36,9 +36,7 @@ public sealed class SettingsStore
 
     public async Task SaveAsync(ProductSettings settings, CancellationToken cancellationToken)
     {
-        var safe =
-            settings with { HardwareModeEnabled = false };
-        safe.Validate();
+        settings.Validate();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         var temporary = _path + ".tmp";
         await using (var stream = new FileStream(
@@ -49,7 +47,7 @@ public sealed class SettingsStore
                          4096,
                          FileOptions.Asynchronous))
         {
-            await JsonSerializer.SerializeAsync(stream, safe, JsonOptions, cancellationToken);
+            await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, cancellationToken);
             await stream.WriteAsync("\n"u8.ToArray(), cancellationToken);
         }
         File.Move(temporary, _path, overwrite: true);

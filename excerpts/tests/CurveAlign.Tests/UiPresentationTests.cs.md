@@ -77,6 +77,83 @@
             row => Assert.Equal(3, row.Profiles.Count));
     }
 
+    public async Task DualCcdViewSwitchesWithEngineEventsAndKeepsCcd1Normal()
+    {
+        await using var viewModel = new MainViewModel(new SilentInteraction());
+        viewModel.PrepareDualCcdForScreenshot(0);
+
+        Assert.True(viewModel.Ccd1Available);
+        Assert.Equal(8, viewModel.VisibleCoreRows.Count);
+        Assert.Contains(viewModel.VisibleCoreRows, row => row.BaseType == "金核心");
+        Assert.Contains(viewModel.VisibleCoreRows, row => row.BaseType == "银核心");
+
+        viewModel.ApplyEngineEvent(Event(
+            "baseline_completed",
+            ("ccd_id", 1),
+            ("core_id", 8),
+            ("voltage_v", 1.2150),
+            ("scanned_cores", 9),
+            ("total_cores", 16)));
+
+        Assert.Equal(1, viewModel.SelectedCcdId);
+        Assert.Equal(Enumerable.Range(8, 8), viewModel.VisibleCoreRows.Select(row => row.CoreId));
+        Assert.All(viewModel.VisibleCoreRows, row => Assert.Equal("普通", row.BaseType));
+    }
+
+    public async Task DualCcdVoltageProfileColumnsFollowTheSelectedCcd()
+    {
+        await using var viewModel = new MainViewModel(new SilentInteraction());
+        viewModel.PrepareDualCcdForScreenshot(0);
+        var ccd0Profile = new VoltageProfileResult(
+            1.20,
+            false,
+            [new VoltageProfileCoreResult(
+                0,
+                -6,
+                1.20,
+                1.20,
+                0,
+                MatchStatus.Matched,
+                [])],
+            DateTimeOffset.UnixEpoch)
+        {
+            CcdId = 0,
+        };
+        var ccd1Profile = new VoltageProfileResult(
+            1.18,
+            false,
+            [new VoltageProfileCoreResult(
+                8,
+                -11,
+                1.18,
+                1.18,
+                0,
+                MatchStatus.Matched,
+                [])],
+            DateTimeOffset.UnixEpoch)
+        {
+            CcdId = 1,
+        };
+
+        viewModel.ApplyEngineEvent(Event(
+            "voltage_profile_completed",
+            ("ccd_id", 0),
+            ("profile", ccd0Profile)));
+        Assert.Equal(["1.2000V"], viewModel.ProfileHeaders);
+
+        viewModel.ApplyEngineEvent(Event(
+            "voltage_profile_completed",
+            ("ccd_id", 1),
+            ("profile", ccd1Profile)));
+        Assert.Equal(1, viewModel.SelectedCcdId);
+        Assert.Equal(["1.1800V"], viewModel.ProfileHeaders);
+
+        viewModel.SelectCcd(0);
+        Assert.Equal(["1.2000V"], viewModel.ProfileHeaders);
+        Assert.Equal("-6", viewModel.VisibleCoreRows.Single(row => row.CoreId == 0)
+            .Profiles["1.2000V"]);
+    }
+
     private static CoreResultRow Row(int core)
     {
         var row = new CoreResultRow

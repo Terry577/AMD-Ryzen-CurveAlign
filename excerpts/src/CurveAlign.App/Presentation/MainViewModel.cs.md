@@ -42,6 +42,13 @@
             () => Directory.Exists(LogsRoot));
     }
 
+    public void SelectCcd(int ccdId)
+    {
+        if (!IsIdle || ccdId < 0 || ccdId >= (_ccdTopology?.CcdCount ?? 1))
+            return;
+        SelectCcdCore(ccdId);
+    }
+
     public void SetCustomSampling(
         int intervalMilliseconds,
         double settleSeconds,
@@ -78,12 +85,50 @@
         try
         {
             await DetectEnvironmentCoreAsync();
+            await EnsureHardwareInfoCacheAsync();
+            await RestoreConfiguredHardwareModeAsync();
         }
         finally
         {
             if (ownsOperationState)
                 IsInitializing = false;
         }
+    }
+
+    private async Task RestoreConfiguredHardwareModeAsync()
+    {
+        if (!_settings.HardwareModeEnabled ||
+            !HardwareEnvironmentReady(requireComponents: true) ||
+            _hardwareCcdTopology is null)
+            return;
+        try
+        {
+            await ValidateCurrentHardwareEnvironmentAsync(requireSelectedSensor: false);
+            HardwareMode = true;
+            ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
+            ApplyHardwareProcessorSummary();
+            await RefreshSensorsCoreAsync();
+            if (Sensors.Count == 0)
+                throw new SensorException("Sensor Helper did not return any voltage sensors.");
+        }
+        catch (Exception exception)
+        {
+            HardwareMode = false;
+            ConfigureMockTopology(_simulatedCoreCount);
+            InstallMockSensor();
+            await _interaction.ShowErrorAsync(exception.Message, L["error"]);
+        }
+    }
+
+    private void ApplyHardwareProcessorSummary()
+    {
+        if (_system is null || _topology is null)
+            throw new InvalidOperationException("Hardware topology is unavailable.");
+        ProcessorName = string.IsNullOrWhiteSpace(_system.CpuModel)
+            ? "AMD Ryzen"
+            : _system.CpuModel;
+        CoreThreadText =
+            $"{_topology.PhysicalCores.Count} / {_topology.LogicalProcessorCount}";
     }
 
     private async Task RefreshSensorsAsync()
@@ -137,14 +182,15 @@
     private void InstallMockSensor()
     {
         Sensors.Clear();
-        var sensor = new SensorOption(
-            "mock/core-voltage",
-            "mock/cpu/0",
-            L["simulated_cpu"],
-            L["simulated_sensor"],
-            1.225);
-        Sensors.Add(sensor);
-        SelectedSensor = sensor;
+        foreach (var coreCount in new[] { 6, 8, 12, 16 })
+            Sensors.Add(new SensorOption(
+                "mock/core-voltage",
+                $"mock/cpu/{coreCount}",
+                L.Format("simulated_cpu_cores", coreCount),
+                L["simulated_sensor"],
+                1.225));
+        SelectedSensor = Sensors.First(sensor =>
+            sensor.HardwareId == $"mock/cpu/{_simulatedCoreCount}");
         if (_system?.IsWindows != true)
         {
             SensorHelperStatus = L["ready"];
@@ -152,21 +198,130 @@
         }
     }
 
+    private void ConfigureMockTopology(int coreCount)
+    {
+        if (coreCount is not (6 or 8 or 12 or 16))
+            throw new ArgumentOutOfRangeException(nameof(coreCount));
+        _simulatedCoreCount = coreCount;
+        var topology = CoreTopology.Create(
+            Enumerable.Range(0, coreCount).ToDictionary(
+                core => core,
+                core => (IEnumerable<int>)[core, core + coreCount]));
+        var ccdCount = coreCount is 12 or 16 ? 2 : 1;
+        var coresPerCcd = coreCount / ccdCount;
+        var ccdTopology = CoreCcdTopology.Create(
+            topology,
+            ccdCount,
+            topology.PhysicalCoreIds.ToDictionary(
+                core => core,
+                core => core / coresPerCcd));
+        ProcessorName = L.Format("simulated_cpu_cores", coreCount);
+        CoreThreadText = $"{coreCount} / {coreCount * 2}";
+        ApplyCcdTopology(ccdTopology, useSavedRanking: false);
+    }
+
+    internal void PrepareDualCcdForScreenshot(int ccdId)
+    {
+        if (HardwareMode)
+            return;
+        ConfigureMockTopology(16);
+        InstallMockSensor();
+        foreach (var simulatedCcd in Enumerable.Range(0, _ccdTopology?.CcdCount ?? 1))
+        {
+            var ranking = _ccdTopology!.CoreIdsFor(simulatedCcd);
+            _rankingByCcd[simulatedCcd] = string.Join(",", ranking);
+            ApplyRanking(ranking, measured: false, simulatedCcd);
+        }
+        _rankingText = _rankingByCcd[0];
+        SelectCcdCore(ccdId);
+        RaisePropertyChanged(nameof(RankingText));
+    }
+
+    private static bool TryGetSimulatedCoreCount(
+        SensorOption? sensor,
+        out int coreCount)
+    {
+        const string prefix = "mock/cpu/";
+        coreCount = 0;
+        var hardwareId = sensor?.HardwareId ?? "";
+        return hardwareId.StartsWith(prefix, StringComparison.Ordinal) &&
+               int.TryParse(
+                   hardwareId[prefix.Length..],
+                   NumberStyles.None,
+                   CultureInfo.InvariantCulture,
+                   out coreCount) &&
+               coreCount is 6 or 8 or 12 or 16;
+    }
+
+    private void ApplyCcdTopology(
+        CoreCcdTopology topology,
+        bool useSavedRanking)
+    {
+        _ccdTopology = topology;
+        _rankingByCcd.Clear();
+        foreach (var ccdId in Enumerable.Range(0, topology.CcdCount))
+        {
+            var saved = useSavedRanking
+                ? _settings.CoreRanking
+                    .Where(core =>
+                        topology.PhysicalCoreToCcd.TryGetValue(core, out var mapped) &&
+                        mapped == ccdId)
+                    .ToArray()
+                : [];
+            _rankingByCcd[ccdId] =
+                saved.Length == topology.CoreIdsFor(ccdId).Count
+                    ? string.Join(",", saved)
+                    : "";
+        }
+        _selectedCcdId = 0;
+        _rankingText = _rankingByCcd.GetValueOrDefault(0, "");
+        RaisePropertyChanged(nameof(SelectedCcdId));
+        RaisePropertyChanged(nameof(IsCcd0Selected));
+        RaisePropertyChanged(nameof(IsCcd1Selected));
+        RaisePropertyChanged(nameof(Ccd1Available));
+        RaisePropertyChanged(nameof(CanSelectCcd1));
+        RaisePropertyChanged(nameof(RankingText));
+        RaisePropertyChanged(nameof(RankingSummary));
+        ResetProfileState();
+        ResetCoreRows();
+    }
+
+    private void SelectCcdCore(int ccdId)
+    {
+        if (ccdId == _selectedCcdId)
+            return;
+        _rankingByCcd[_selectedCcdId] = _rankingText;
+        _selectedCcdId = ccdId;
+        _rankingText = _rankingByCcd.GetValueOrDefault(ccdId, "");
+        _rankingSummaryOverride = null;
+        RaisePropertyChanged(nameof(SelectedCcdId));
+        RaisePropertyChanged(nameof(IsCcd0Selected));
+        RaisePropertyChanged(nameof(IsCcd1Selected));
+        RaisePropertyChanged(nameof(RankingText));
+        RaisePropertyChanged(nameof(RankingSummary));
+        RefreshVisibleCoreRows();
+        RefreshProfileColumnsForSelectedCcd();
+        ReferenceVoltageText = VisibleCoreRows
+            .Select(row => row.ReferenceVoltage)
+            .FirstOrDefault(value => value is not null) is { } reference
+            ? $"{reference:F4} V"
+            : "—";
+    }
+
     private void ValidateRanking()
     {
-        var count = _topology?.PhysicalCores.Count ?? 8;
         if (string.IsNullOrWhiteSpace(RankingText))
         {
-            ResetCoreRows(count);
+            ResetCoreRows();
             _ = _interaction.ShowInformationAsync(L["ranking_empty_help"], L["core_ranking"]);
             return;
         }
-        if (!TryParseRanking(count, out var ranking))
+        if (!TryParseRanking(CurrentCcdCoreIds, RankingText, out var ranking))
         {
             _ = _interaction.ShowErrorAsync(L["ranking_invalid"], L["core_ranking"]);
             return;
         }
-        ApplyRanking(ranking, measured: false);
+        ApplyRanking(ranking, measured: false, SelectedCcdId);
         _ = _interaction.ShowInformationAsync(L["ranking_valid"], L["core_ranking"]);
     }
 
@@ -233,12 +388,7 @@
     {
         var headers = new[] { "1.2250V", "1.2000V", "1.1800V" };
         foreach (var header in headers)
-        {
-            if (ProfileHeaders.Contains(header))
-                continue;
-            ProfileHeaders.Add(header);
-            ProfileColumnAdded?.Invoke(this, header);
-        }
+            RegisterProfileHeader(SelectedCcdId, header);
         for (var index = 0; index < CoreRows.Count; index++)
         {
             var row = CoreRows[index];
@@ -251,11 +401,14 @@
         ResultStatusVisible = false;
     }
 
-    private async Task SaveMeasuredRankingAsync(IReadOnlyList<int> ranking)
+    private async Task SaveMeasuredRankingAsync()
     {
+        if (!HardwareMode)
+            return;
+        var combined = CombinedRankingOrEmpty();
         _settings = CollectSettings() with
         {
-            CoreRanking = ranking,
+            CoreRanking = combined,
             UseMeasuredRanking = true,
         };
         try
@@ -266,7 +419,7 @@
         {
             _rankingSummaryOverride = L.Format(
                 "ranking_save_failed",
-                string.Join(",", ranking));
+                string.Join(",", combined));
             RaisePropertyChanged(nameof(RankingSummary));
         }
     }
@@ -283,6 +436,11 @@
         {
             var row = CoreRows.First(item => item.CoreId == result.PhysicalCoreId);
             row.Rank = result.QualityRank;
+            row.SetBaseType(result.IsGoldCore
+                ? L[UseMeasuredRanking ? "measured_gold" : "gold_core"]
+                : result.IsSilverCore
+                    ? L[UseMeasuredRanking ? "measured_silver" : "silver_core"]
+                    : L["normal"]);
             row.TestCo = result.CalculatedOffset;
             row.MeasuredVoltage = result.MeasuredVoltageV;
             row.ReferenceVoltage = result.ReferenceVoltageV;
@@ -298,19 +456,47 @@
     private void AddProfile(VoltageProfileResult profile)
     {
         var header = $"{profile.TargetVoltageV:F4}V";
-        if (!ProfileHeaders.Contains(header))
-        {
-            ProfileHeaders.Add(header);
-            ProfileColumnAdded?.Invoke(this, header);
-        }
+        RegisterProfileHeader(profile.CcdId, header);
         foreach (var result in profile.Results)
             CoreRows.First(row => row.CoreId == result.PhysicalCoreId)
                 .SetProfile(header, result.Offset);
     }
 
-    private bool TryParseRanking(int coreCount, out IReadOnlyList<int> ranking)
+    private void RegisterProfileHeader(int ccdId, string header)
     {
-        var parsed = RankingText
+        if (!_profileHeadersByCcd.TryGetValue(ccdId, out var headers))
+        {
+            headers = [];
+            _profileHeadersByCcd[ccdId] = headers;
+        }
+        if (!headers.Contains(header, StringComparer.Ordinal))
+            headers.Add(header);
+        if (ccdId != SelectedCcdId ||
+            ProfileHeaders.Contains(header, StringComparer.Ordinal))
+            return;
+        ProfileHeaders.Add(header);
+        ProfileColumnAdded?.Invoke(this, header);
+    }
+
+    private void RefreshProfileColumnsForSelectedCcd()
+    {
+        ProfileHeaders.Clear();
+        ProfileColumnsReset?.Invoke(this, EventArgs.Empty);
+        if (!_profileHeadersByCcd.TryGetValue(SelectedCcdId, out var headers))
+            return;
+        foreach (var header in headers)
+        {
+            ProfileHeaders.Add(header);
+            ProfileColumnAdded?.Invoke(this, header);
+        }
+    }
+
+    private static bool TryParseRanking(
+        IReadOnlyList<int> expectedCoreIds,
+        string text,
+        out IReadOnlyList<int> ranking)
+    {
+        var parsed = text
             .Split([',', '，', ' ', ';'], StringSplitOptions.RemoveEmptyEntries)
             .Select(text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
                 ? (int?)id
@@ -322,47 +508,89 @@
             return false;
         }
         var values = parsed.Select(value => value!.Value).ToArray();
-        var valid = values.Length == coreCount &&
-                    values.Distinct().Count() == coreCount &&
-                    values.Order().SequenceEqual(Enumerable.Range(0, coreCount));
+        var valid = values.Length == expectedCoreIds.Count &&
+                    values.Distinct().Count() == expectedCoreIds.Count &&
+                    values.Order().SequenceEqual(expectedCoreIds.Order());
         ranking = valid ? values : [];
         return valid;
     }
 
-    private void ResetCoreRows(int count)
+    private List<int> CombinedRankingOrEmpty()
+    {
+        if (_ccdTopology is null)
+            return [];
+        var combined = new List<int>();
+        foreach (var ccdId in Enumerable.Range(0, _ccdTopology.CcdCount))
+        {
+            if (!TryParseRanking(
+                    _ccdTopology.CoreIdsFor(ccdId),
+                    _rankingByCcd.GetValueOrDefault(ccdId, ""),
+                    out var ranking))
+                return [];
+            combined.AddRange(ranking);
+        }
+        return combined;
+    }
+
+    private void ResetCoreRows()
     {
         CoreRows.Clear();
-        var hasRanking = TryParseRanking(count, out var ranking);
-        for (var core = 0; core < count; core++)
+        if (_ccdTopology is null)
         {
-            var rank = hasRanking ? ranking.ToList().IndexOf(core) + 1 : core + 1;
-            var row = new CoreResultRow
+            VisibleCoreRows.Clear();
+            return;
+        }
+        foreach (var ccdId in Enumerable.Range(0, _ccdTopology.CcdCount))
+        {
+            var coreIds = _ccdTopology.CoreIdsFor(ccdId);
+            var hasRanking = TryParseRanking(
+                coreIds,
+                _rankingByCcd.GetValueOrDefault(ccdId, ""),
+                out var ranking);
+            foreach (var core in coreIds)
             {
-                CoreId = core,
-                Rank = rank,
-                Status = L["waiting"],
-            };
-            row.SetBaseType(!hasRanking
-                ? L["pending_core"]
-                : rank == 1 ? L["gold_core"] : rank == 2 ? L["silver_core"] : L["normal"]);
-            CoreRows.Add(row);
+                var rank = hasRanking
+                    ? ranking.ToList().IndexOf(core) + 1
+                    : coreIds.ToList().IndexOf(core) + 1;
+                var row = new CoreResultRow
+                {
+                    CoreId = core,
+                    CcdId = ccdId,
+                    Rank = rank,
+                    Status = L["waiting"],
+                };
+                row.SetBaseType(!hasRanking
+                    ? L["pending_core"]
+                    : ccdId == 0 && rank == 1
+                        ? L["gold_core"]
+                        : ccdId == 0 && rank == 2
+                            ? L["silver_core"]
+                            : L["normal"]);
+                CoreRows.Add(row);
+            }
         }
         SortRows();
     }
 
     private void ResetRunState(IReadOnlyList<int> ranking, bool rankingPendingMeasurement)
     {
-        ProfileHeaders.Clear();
-        ProfileColumnsReset?.Invoke(this, EventArgs.Empty);
+        ResetProfileState();
         ResultStatusVisible = true;
         _reverseSearchCoreId = null;
-        for (var index = 0; index < ranking.Count; index++)
+        var ranksByCcd = new Dictionary<int, int>();
+        foreach (var coreId in ranking)
         {
-            var row = CoreRows.First(item => item.CoreId == ranking[index]);
-            row.Rank = index + 1;
+            var row = CoreRows.First(item => item.CoreId == coreId);
+            var rank = ranksByCcd.GetValueOrDefault(row.CcdId) + 1;
+            ranksByCcd[row.CcdId] = rank;
+            row.Rank = rank;
             row.SetBaseType(rankingPendingMeasurement
                 ? L["pending_core"]
-                : index == 0 ? L["gold_core"] : index == 1 ? L["silver_core"] : L["normal"]);
+                : row.CcdId == 0 && rank == 1
+                    ? L["gold_core"]
+                    : row.CcdId == 0 && rank == 2
+                        ? L["silver_core"]
+                        : L["normal"]);
             row.CurrentCo = 0;
             row.TestCo = null;
             row.MeasuredVoltage = null;
@@ -384,15 +612,25 @@
         SortRows();
     }
 
-    private void ApplyRanking(IReadOnlyList<int> ranking, bool measured)
+    private void ResetProfileState()
+    {
+        _profileHeadersByCcd.Clear();
+        ProfileHeaders.Clear();
+        ProfileColumnsReset?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ApplyRanking(
+        IReadOnlyList<int> ranking,
+        bool measured,
+        int ccdId)
     {
         for (var index = 0; index < ranking.Count; index++)
         {
             var row = CoreRows.First(item => item.CoreId == ranking[index]);
             row.Rank = index + 1;
-            row.SetBaseType(index == 0
+            row.SetBaseType(ccdId == 0 && index == 0
                 ? L[measured ? "measured_gold" : "gold_core"]
-                : index == 1
+                : ccdId == 0 && index == 1
                     ? L[measured ? "measured_silver" : "silver_core"]
                     : L["normal"]);
         }
@@ -402,10 +640,18 @@
     private void SortRows()
     {
         var ordered = ResultOrder == "core"
-            ? CoreRows.OrderBy(row => row.CoreId).ToArray()
-            : CoreRows.OrderBy(row => row.Rank).ToArray();
+            ? CoreRows.OrderBy(row => row.CcdId).ThenBy(row => row.CoreId).ToArray()
+            : CoreRows.OrderBy(row => row.CcdId).ThenBy(row => row.Rank).ToArray();
         for (var index = 0; index < ordered.Length; index++)
             CoreRows.Move(CoreRows.IndexOf(ordered[index]), index);
+        RefreshVisibleCoreRows();
+    }
+
+    private void RefreshVisibleCoreRows()
+    {
+        VisibleCoreRows.Clear();
+        foreach (var row in CoreRows.Where(row => row.CcdId == SelectedCcdId))
+            VisibleCoreRows.Add(row);
     }
 
     private void ApplySettingsToView()
@@ -488,6 +734,8 @@
         if (!HardwareEnvironmentReady(requireComponents: true) ||
             _topology is null)
             throw new InvalidOperationException(L["hardware_requirements"]);
+        if (_hardwareCcdTopology is null)
+            throw new InvalidOperationException(L["ccd_topology_unavailable"]);
         var backend = new RyzenSmuCliBackend(
             _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
             _topology.ToCoreTopology(),
