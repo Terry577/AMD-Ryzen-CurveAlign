@@ -64,3 +64,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-28 | `arca/v0.4.3` | release: CurveAlign v0.4.3 |
 | 2026-07-29 | `arca/v0.5.0` | release: CurveAlign v0.5.0 |
 | 2026-07-29 | `arca/v0.5.1` | release: CurveAlign v0.5.1 |
+| 2026-07-29 | `arca/v0.5.2` | release: CurveAlign v0.5.2 |

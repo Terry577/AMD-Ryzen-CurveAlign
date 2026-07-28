@@ -94,7 +94,7 @@
                       VerticalAlignment="Center"
                       CornerRadius="8"
                       Background="#E9F0FF">
-                <TextBlock Text="v0.5.1"
+                <TextBlock Text="v0.5.2"
                            FontSize="11"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"

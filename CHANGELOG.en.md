@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.5.2 - 2026-07-29
+
+- Updated Arca SMU from 0.3.0 to 0.3.1 for the read-only `--info` command.
+- Refreshed report metadata and build checksums. CO and FMax recovery rules stayed unchanged.
+
 ## v0.5.1 - 2026-07-29
 
 - Aligned the sampling controls and renamed Fast to Recommended. Updated tolerances and settling times. New installs default to a CO floor of −40 without replacing saved settings.
