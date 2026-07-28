@@ -94,7 +94,7 @@
                       VerticalAlignment="Center"
                       CornerRadius="8"
                       Background="#E9F0FF">
-                <TextBlock Text="v0.5.2"
+                <TextBlock Text="v0.5.3"
                            FontSize="11"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"
@@ -113,6 +113,12 @@
                   Margin="0,0,8,0"
                   Content="{Binding L[software_settings]}"
                   Click="Settings_Click"
+                  IsEnabled="{Binding IsIdle}" />
+          <Button Height="40"
+                  MinWidth="90"
+                  Margin="0,0,8,0"
+                  Content="{Binding L[hardware_info]}"
+                  Click="HardwareInfo_Click"
                   IsEnabled="{Binding IsIdle}" />
           <ContentControl x:Name="ModeToggleHost" />
         </StackPanel>

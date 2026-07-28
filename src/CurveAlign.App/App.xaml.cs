@@ -30,6 +30,7 @@ public partial class App : Application
             "--screenshot-about",
             "--screenshot-error",
             "--screenshot-information",
+            "--screenshot-hardware-info",
             "--screenshot-completion",
             "--screenshot-phrase",
             "--screenshot-sampling",
@@ -129,6 +130,8 @@ public partial class App : Application
                     screenshotWindow = window.OpenSettingsForScreenshot(1);
                 else if (e.Args[screenshotIndex] == "--screenshot-confirmation")
                     screenshotWindow = window.OpenConfirmationForScreenshot();
+                else if (e.Args[screenshotIndex] == "--screenshot-hardware-info")
+                    screenshotWindow = window.OpenHardwareInfoForScreenshot();
                 else if (e.Args[screenshotIndex] is
                          "--screenshot-error" or
                          "--screenshot-information" or
@@ -207,6 +210,7 @@ public partial class App : Application
             ("settings-about.png", () => mainWindow.OpenSettingsForScreenshot(1)),
             ("settings-changelog.png", () => mainWindow.OpenSettingsForScreenshot(2)),
             ("confirmation.png", mainWindow.OpenConfirmationForScreenshot),
+            ("hardware-info.png", mainWindow.OpenHardwareInfoForScreenshot),
             ("error.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-error")),
             ("information.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-information")),
             ("completion.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-completion")),

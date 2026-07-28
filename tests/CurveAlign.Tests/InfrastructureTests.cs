@@ -253,6 +253,156 @@ public sealed class InfrastructureTests : IDisposable
             () => SmuOutputParser.ParseFmax("Current FMax: 5233 MHz.\n"));
 
     [Fact]
+    public void ParsesArcaHardwareInformationContract()
+    {
+        var hardware = ArcaHardwareInfoParser.Parse("""
+            CPU        AMD Ryzen 7 9800X3D 8-Core Processor
+            CPUID      B40F40 (GraniteRidge)
+            Model      44
+            Package    FPX
+            Config     1 CCD / 1 CCX / 8 physical cores
+            MB Vendor  Micro-Star International Co., Ltd.
+            MB Model   MPG X870I EDGE TI EVO WIFI (MS-7E50)
+            BIOS       1.A32
+            Firmware   0B404035
+            SMU        98.83.0
+            """);
+
+        Assert.Equal("AMD Ryzen 7 9800X3D 8-Core Processor", hardware.Cpu);
+        Assert.Equal("B40F40 (GraniteRidge)", hardware.Cpuid);
+        Assert.Equal("44", hardware.Model);
+        Assert.Equal("FPX", hardware.Package);
+        Assert.Equal("1 CCD / 1 CCX / 8 physical cores", hardware.Configuration);
+        Assert.Equal("Micro-Star International Co., Ltd.", hardware.MotherboardVendor);
+        Assert.Equal("MPG X870I EDGE TI EVO WIFI (MS-7E50)", hardware.MotherboardModel);
+        Assert.Equal("1.A32", hardware.Bios);
+        Assert.Equal("0B404035", hardware.Firmware);
+        Assert.Equal("98.83.0", hardware.Smu);
+    }
+
+    [Fact]
+    public void ArcaHardwareInformationAcceptsExplicitUnavailableValues()
+    {
+        var hardware = ArcaHardwareInfoParser.Parse("""
+            CPU AMD Ryzen
+            CPUID N/A
+            Model N/A
+            Package N/A
+            Config N/A
+            MB Vendor N/A
+            MB Model N/A
+            BIOS N/A
+            Firmware N/A
+            SMU N/A
+            """);
+
+        Assert.Equal("N/A", hardware.Bios);
+        Assert.Equal("N/A", hardware.Firmware);
+        Assert.Equal("N/A", hardware.MotherboardModel);
+    }
+
+    [Theory]
+    [InlineData("CPU AMD Ryzen\n")]
+    [InlineData("""
+        CPU AMD Ryzen
+        CPU AMD Ryzen
+        CPUID N/A
+        Model N/A
+        Package N/A
+        Config N/A
+        MB Vendor N/A
+        MB Model N/A
+        BIOS N/A
+        Firmware N/A
+        SMU N/A
+        """)]
+    [InlineData("""
+        CPU AMD Ryzen
+        CPUID N/A
+        Model N/A
+        Package N/A
+        Config N/A
+        MB Vendor N/A
+        MB Model N/A
+        BIOS N/A
+        Firmware N/A
+        SMU N/A
+        Extra unsupported
+        """)]
+    public void RejectsIncompleteDuplicateOrUnknownArcaHardwareInformation(string output) =>
+        Assert.Throws<BackendException>(() => ArcaHardwareInfoParser.Parse(output));
+
+    [Fact]
+    public async Task HardwareInformationIsCapturedOnceAndStoredAsLocalSnakeCaseJson()
+    {
+        Directory.CreateDirectory(_temporaryDirectory);
+        var path = Path.Combine(_temporaryDirectory, "hardware-info.json");
+        var provider = new CountingHardwareInfoProvider(SampleHardwareInfo());
+        var cache = new HardwareInfoCache(new HardwareInfoStore(path), provider);
+
+        var first = await cache.EnsureCurrentAsync(true, CancellationToken.None);
+        var second = await cache.EnsureCurrentAsync(true, CancellationToken.None);
+        var json = await File.ReadAllTextAsync(path);
+
+        Assert.NotNull(first);
+        Assert.Equal(first, second);
+        Assert.Equal(1, provider.CaptureCount);
+        Assert.Contains("\"schema_version\": 1", json, StringComparison.Ordinal);
+        Assert.Contains("\"captured_at_utc\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"motherboard_vendor\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"version\": \"0.3.1\"", json, StringComparison.Ordinal);
+        Assert.Empty(Directory.EnumerateFiles(_temporaryDirectory, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task HardwareInformationRefreshesWhenThePinnedSourceVersionChanges()
+    {
+        Directory.CreateDirectory(_temporaryDirectory);
+        var path = Path.Combine(_temporaryDirectory, "hardware-info.json");
+        var store = new HardwareInfoStore(path);
+        var stale = SampleHardwareInfo() with
+        {
+            Source = new HardwareInfoSource
+            {
+                Backend = HardwareInfoSnapshot.CurrentBackend,
+                Version = "0.3.0",
+                Command = HardwareInfoSnapshot.CurrentCommand,
+            },
+        };
+        await store.SaveAsync(stale, CancellationToken.None);
+        var provider = new CountingHardwareInfoProvider(SampleHardwareInfo());
+        var cache = new HardwareInfoCache(store, provider);
+
+        var current = await cache.EnsureCurrentAsync(true, CancellationToken.None);
+
+        Assert.NotNull(current);
+        Assert.True(current.IsCurrent);
+        Assert.Equal(1, provider.CaptureCount);
+    }
+
+    [Fact]
+    public async Task FailedHardwareRefreshPreservesTheLastSuccessfulCache()
+    {
+        Directory.CreateDirectory(_temporaryDirectory);
+        var path = Path.Combine(_temporaryDirectory, "hardware-info.json");
+        var store = new HardwareInfoStore(path);
+        var original = SampleHardwareInfo();
+        await store.SaveAsync(original, CancellationToken.None);
+        var before = await File.ReadAllTextAsync(path);
+        var cache = new HardwareInfoCache(
+            store,
+            new CountingHardwareInfoProvider(
+                new BackendException("probe failed")));
+
+        _ = await cache.LoadAsync(CancellationToken.None);
+        await Assert.ThrowsAsync<BackendException>(() =>
+            cache.RefreshAsync(CancellationToken.None));
+
+        Assert.Equal(original, cache.Current);
+        Assert.Equal(before, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
     public void ParsesMappedPhysicalCoreStatuses()
     {
         const string output = """
@@ -484,7 +634,7 @@ public sealed class InfrastructureTests : IDisposable
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(1, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.5.2", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.5.3", root.GetProperty("application").GetProperty("version").GetString());
         Assert.True(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
         Assert.True(File.Exists(paths.ResultsCsv));
@@ -673,6 +823,32 @@ public sealed class InfrastructureTests : IDisposable
             []);
     }
 
+    private static HardwareInfoSnapshot SampleHardwareInfo() =>
+        new()
+        {
+            SchemaVersion = HardwareInfoSnapshot.CurrentSchemaVersion,
+            CapturedAtUtc = new DateTimeOffset(2026, 7, 29, 3, 0, 0, TimeSpan.Zero),
+            Source = new HardwareInfoSource
+            {
+                Backend = HardwareInfoSnapshot.CurrentBackend,
+                Version = HardwareInfoSnapshot.CurrentBackendVersion,
+                Command = HardwareInfoSnapshot.CurrentCommand,
+            },
+            Hardware = new HardwareInfoDetails
+            {
+                Cpu = "AMD Ryzen 7 9800X3D 8-Core Processor",
+                Cpuid = "B40F40 (GraniteRidge)",
+                Model = "44",
+                Package = "FPX",
+                Configuration = "1 CCD / 1 CCX / 8 physical cores",
+                MotherboardVendor = "Micro-Star International Co., Ltd.",
+                MotherboardModel = "MPG X870I EDGE TI EVO WIFI (MS-7E50)",
+                Bios = "1.A32",
+                Firmware = "0B404035",
+                Smu = "98.83.0",
+            },
+        };
+
     private static IReadOnlyDictionary<int, bool> ParseArcaCoreStatuses(string output) =>
         SmuOutputParser.ParseCoreStatuses(output, legacy: false);
 
@@ -711,5 +887,29 @@ public sealed class InfrastructureTests : IDisposable
 
         public Task<CoreTopology> GetEnabledCoreMappingAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Topology);
+    }
+
+    private sealed class CountingHardwareInfoProvider : IHardwareInfoProvider
+    {
+        private readonly HardwareInfoSnapshot? _snapshot;
+        private readonly Exception? _exception;
+
+        public CountingHardwareInfoProvider(HardwareInfoSnapshot snapshot) =>
+            _snapshot = snapshot;
+
+        public CountingHardwareInfoProvider(Exception exception) =>
+            _exception = exception;
+
+        public int CaptureCount { get; private set; }
+
+        public Task<HardwareInfoSnapshot> CaptureAsync(
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            CaptureCount++;
+            return _exception is null
+                ? Task.FromResult(_snapshot!)
+                : Task.FromException<HardwareInfoSnapshot>(_exception);
+        }
     }
 }

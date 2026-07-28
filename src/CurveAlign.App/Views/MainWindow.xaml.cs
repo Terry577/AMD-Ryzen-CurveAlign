@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using CurveAlign.App.Presentation;
 using CurveAlign.Core.Domain;
+using CurveAlign.Infrastructure.Smu;
 
 namespace CurveAlign.App.Views;
 
@@ -91,9 +92,21 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     private void Settings_Click(object sender, RoutedEventArgs e) =>
         _viewModel.RequestSoftwareSettings();
 
+    private void HardwareInfo_Click(object sender, RoutedEventArgs e) =>
+        OpenHardwareInfoWindow();
+
     private void OpenSettingsWindow()
     {
         var window = new SettingsWindow(_viewModel)
+        {
+            Owner = this,
+        };
+        _ = window.ShowDialog();
+    }
+
+    private void OpenHardwareInfoWindow()
+    {
+        var window = new HardwareInfoWindow(_viewModel)
         {
             Owner = this,
         };
@@ -118,6 +131,48 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
             _viewModel.L["hardware_confirm_title"],
             _viewModel.L.Language)
         { Owner = this };
+        window.Show();
+        return window;
+    }
+
+    internal HardwareInfoWindow OpenHardwareInfoForScreenshot()
+    {
+        var window = new HardwareInfoWindow(
+            _viewModel,
+            new HardwareInfoSnapshot
+            {
+                SchemaVersion = HardwareInfoSnapshot.CurrentSchemaVersion,
+                CapturedAtUtc = new DateTimeOffset(
+                    2026,
+                    7,
+                    29,
+                    3,
+                    0,
+                    0,
+                    TimeSpan.Zero),
+                Source = new HardwareInfoSource
+                {
+                    Backend = HardwareInfoSnapshot.CurrentBackend,
+                    Version = HardwareInfoSnapshot.CurrentBackendVersion,
+                    Command = HardwareInfoSnapshot.CurrentCommand,
+                },
+                Hardware = new HardwareInfoDetails
+                {
+                    Cpu = "AMD Ryzen 7 9800X3D 8-Core Processor",
+                    Cpuid = "B40F40 (GraniteRidge)",
+                    Model = "44",
+                    Package = "FPX",
+                    Configuration = "1 CCD / 1 CCX / 8 physical cores",
+                    MotherboardVendor = "Micro-Star International Co., Ltd.",
+                    MotherboardModel = "MPG X870I EDGE TI EVO WIFI (MS-7E50)",
+                    Bios = "1.A32",
+                    Firmware = "0B404035",
+                    Smu = "98.83.0",
+                },
+            })
+        {
+            Owner = this,
+        };
         window.Show();
         return window;
     }

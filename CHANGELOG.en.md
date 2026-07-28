@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.5.3 - 2026-07-29
+
+- Added a hardware page for CPU, architecture, CCD, CCX, motherboard, BIOS, firmware and SMU information.
+- The first probe saves a read-only snapshot atomically. Refresh and copy are available. A failed refresh retains the last good cache. Added parser and invalidation tests.
+
 ## v0.5.2 - 2026-07-29
 
 - Updated Arca SMU from 0.3.0 to 0.3.1 for the read-only `--info` command.

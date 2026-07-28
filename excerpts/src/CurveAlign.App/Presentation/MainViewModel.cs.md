@@ -6,7 +6,8 @@
     public MainViewModel(
         IUserInteraction interaction,
         string? componentRoot = null,
-        string? dotnetRoot = null)
+        string? dotnetRoot = null,
+        HardwareInfoCache? hardwareInfoCache = null)
     {
         _interaction = interaction;
         _uiContext = SynchronizationContext.Current ?? new SynchronizationContext();
@@ -16,6 +17,12 @@
             ? null
             : Path.GetFullPath(dotnetRoot);
         _settingsStore = new SettingsStore(Path.Combine(_applicationRoot, "settings.json"));
+        _hardwareInfoCache = hardwareInfoCache ?? new HardwareInfoCache(
+            new HardwareInfoStore(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CurveAlign",
+                "hardware-info.json")),
+            new ArcaHardwareInfoProvider(ArcaSmuPath, _dotnetRoot));
         L = new Localizer(UiLanguage.System);
         DetectCommand = new AsyncCommand(DetectEnvironmentAsync, () => IsIdle, HandleCommandError);
         RefreshSensorsCommand = new AsyncCommand(RefreshSensorsAsync, () => IsIdle, HandleCommandError);
