@@ -84,8 +84,12 @@
 
         Assert.True(viewModel.Ccd1Available);
         Assert.Equal(8, viewModel.VisibleCoreRows.Count);
-        Assert.Contains(viewModel.VisibleCoreRows, row => row.BaseType == "金核心");
-        Assert.Contains(viewModel.VisibleCoreRows, row => row.BaseType == "银核心");
+        Assert.Contains(
+            viewModel.VisibleCoreRows,
+            row => row.BaseType == viewModel.L["gold_core"]);
+        Assert.Contains(
+            viewModel.VisibleCoreRows,
+            row => row.BaseType == viewModel.L["silver_core"]);
 
         viewModel.ApplyEngineEvent(Event(
             "baseline_completed",
@@ -97,7 +101,9 @@
 
         Assert.Equal(1, viewModel.SelectedCcdId);
         Assert.Equal(Enumerable.Range(8, 8), viewModel.VisibleCoreRows.Select(row => row.CoreId));
-        Assert.All(viewModel.VisibleCoreRows, row => Assert.Equal("普通", row.BaseType));
+        Assert.All(
+            viewModel.VisibleCoreRows,
+            row => Assert.Equal(viewModel.L["normal"], row.BaseType));
     }
 
     public async Task DualCcdVoltageProfileColumnsFollowTheSelectedCcd()
