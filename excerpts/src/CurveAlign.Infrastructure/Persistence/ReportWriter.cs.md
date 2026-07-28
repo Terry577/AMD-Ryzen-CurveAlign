@@ -14,8 +14,9 @@
             Path.Combine(outputDirectory, "result.json"),
             Path.Combine(outputDirectory, "results.csv"),
             Path.Combine(outputDirectory, "candidates.csv"),
-            Path.Combine(outputDirectory, "samples.csv"),
-            Path.Combine(outputDirectory, "voltage_profiles.csv"));
+            Path.Combine(outputDirectory, "samples.csv")
+            , Path.Combine(outputDirectory, "voltage_profiles.csv")
+            );
 
         var payload = SessionPayload(session, configuration);
         await File.WriteAllTextAsync(

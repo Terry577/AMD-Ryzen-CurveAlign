@@ -37,12 +37,6 @@
       <Setter Property="FontSize" Value="13" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <Style x:Key="ConfigLabel" TargetType="TextBlock">
-      <Setter Property="VerticalAlignment" Value="Center" />
-      <Setter Property="Margin" Value="0,0,8,0" />
-      <Setter Property="Foreground" Value="#34445D" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
     <Style x:Key="StatusCaption" TargetType="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -100,7 +94,7 @@
                       VerticalAlignment="Center"
                       CornerRadius="8"
                       Background="#E9F0FF">
-                <TextBlock Text="v0.4.3"
+                <TextBlock Text="v0.5.0"
                            FontSize="11"
                            FontWeight="SemiBold"
                            VerticalAlignment="Center"
@@ -246,73 +240,11 @@
                        FontWeight="SemiBold" />
           </Border>
 
-          <TextBlock Grid.Row="2" Grid.Column="0"
-                     Style="{StaticResource ConfigLabel}"
-                     Text="{Binding L[sampling_profile]}" />
-          <Grid Grid.Row="2" Grid.Column="1">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="200" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <ComboBox ItemsSource="{Binding SamplingChoices}"
-                      DisplayMemberPath="Label"
-                      SelectedValuePath="Value"
-                      SelectedValue="{Binding SelectedSamplingPreset}"
-                      SelectionChanged="Sampling_SelectionChanged"
-                      IsEnabled="{Binding IsIdle}" />
-            <TextBlock Grid.Column="1"
-                       Text="{Binding SamplingSummary}"
-                       Margin="8,0,0,0"
-                       VerticalAlignment="Center" />
-          </Grid>
-          <Grid Grid.Row="2" Grid.Column="2" Grid.ColumnSpan="2" Margin="8,0,0,0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="76" />
-              <ColumnDefinition Width="198" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Style="{StaticResource ConfigLabel}" Text="{Binding L[co_floor]}" />
-            <ComboBox Grid.Column="1"
-                      ItemsSource="{Binding CoFloorChoices}"
-                      DisplayMemberPath="Label"
-                      SelectedValuePath="Value"
-                      SelectedValue="{Binding SelectedCoFloorPreset}"
-                      SelectionChanged="CoFloor_SelectionChanged"
-                      IsEnabled="{Binding IsIdle}" />
-            <TextBlock Grid.Column="2"
-                       Text="{Binding SearchSummary}"
-                       Margin="8,0,0,0"
-                       VerticalAlignment="Center" />
-          </Grid>
-
-          <Grid Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="4">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <CheckBox Grid.Column="0"
-                      Content="{Binding L[internal_load]}"
-                      IsChecked="{Binding UseInternalWorkload}"
-                      IsEnabled="{Binding IsIdle}" />
-            <CheckBox Grid.Column="1"
-                      Content="{Binding L[measured_rank]}"
-                      IsChecked="{Binding UseMeasuredRanking}"
-                      IsEnabled="{Binding IsIdle}" />
-            <CheckBox Grid.Column="2"
-                      Content="{Binding L[voltage_limit]}"
-                      IsChecked="{Binding EnableVoltageLimitTest}"
-                      IsEnabled="{Binding IsIdle}" />
-            <CheckBox x:Name="HardwareWriteCheckBox"
-                      Grid.Column="3"
-                      Content="{Binding L[hardware_write]}"
-                      IsChecked="{Binding HardwareMode, Mode=OneWay}"
-                      Click="HardwareWrite_Click"
-                      IsEnabled="{Binding IsIdle}"
-                      Foreground="{StaticResource DangerBrush}"
-                      FontWeight="SemiBold" />
-          </Grid>
+          <ContentControl x:Name="ProductOptionsHost"
+                          Grid.Row="2"
+                          Grid.RowSpan="2"
+                          Grid.Column="0"
+                          Grid.ColumnSpan="4" />
         </Grid>
       </GroupBox>
 

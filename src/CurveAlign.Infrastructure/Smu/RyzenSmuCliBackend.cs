@@ -57,13 +57,15 @@ public sealed class RyzenSmuCliBackend :
     public async Task<IReadOnlyDictionary<int, bool>> GetEnabledCoreStatusesAsync(
         CancellationToken cancellationToken) =>
         SmuOutputParser.ParseCoreLayout(
-            (await RunReadAsync("--get-enabled-cores", cancellationToken)).StandardOutput,
+            (await RunReadAsync("--get-enabled-cores", cancellationToken)).StandardOutput
+            ,
             _legacyOutput).CoreStatuses;
 
     public async Task<IReadOnlyDictionary<int, bool>> GetPhysicalCoreStatusesAsync(
         CancellationToken cancellationToken) =>
         SmuOutputParser.ParseCoreLayout(
-            (await RunReadAsync("--get-physical-cores", cancellationToken)).StandardOutput,
+            (await RunReadAsync("--get-physical-cores", cancellationToken)).StandardOutput
+            ,
             _legacyOutput).CoreStatuses;
 
     public async Task<SmuTopologyValidation> ValidateTopologyAsync(
@@ -71,16 +73,19 @@ public sealed class RyzenSmuCliBackend :
     {
         var offsets = await GetOffsetsAsync(cancellationToken);
         var enabledLayout = SmuOutputParser.ParseCoreLayout(
-            (await RunReadAsync("--get-enabled-cores", cancellationToken)).StandardOutput,
+            (await RunReadAsync("--get-enabled-cores", cancellationToken)).StandardOutput
+            ,
             _legacyOutput);
         var physicalLayout = SmuOutputParser.ParseCoreLayout(
-            (await RunReadAsync("--get-physical-cores", cancellationToken)).StandardOutput,
+            (await RunReadAsync("--get-physical-cores", cancellationToken)).StandardOutput
+            ,
             _legacyOutput);
         return ValidateTopology(
             _topology,
             offsets.Count,
             enabledLayout,
-            physicalLayout,
+            physicalLayout
+            ,
             _legacyOutput);
     }
 
@@ -88,7 +93,8 @@ public sealed class RyzenSmuCliBackend :
         CoreTopology topology,
         int offsetCount,
         SmuCoreLayout enabledLayout,
-        SmuCoreLayout physicalLayout,
+        SmuCoreLayout physicalLayout
+        ,
         bool legacyOutput)
     {
         var expectedCoreIds = Enumerable.Range(0, topology.PhysicalCoreIds.Count).ToArray();

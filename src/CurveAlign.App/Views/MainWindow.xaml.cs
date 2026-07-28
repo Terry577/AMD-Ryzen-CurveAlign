@@ -14,7 +14,6 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     private readonly MainViewModel _viewModel;
     private readonly TaskCompletionSource _initializationCompleted =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private bool _updatingHardwareCheck;
     private bool _closeWhenIdle;
 
     public MainWindow() : this(null, null)
@@ -26,6 +25,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         InitializeComponent();
         _viewModel = new MainViewModel(this, componentRoot, dotnetRoot);
         DataContext = _viewModel;
+        ProductOptionsHost.Content = new ProductOptionsView(_viewModel);
         _viewModel.ProfileColumnAdded += (_, header) => AddProfileColumn(header);
         _viewModel.ProfileColumnsReset += (_, _) => ResetProfileColumns();
         _viewModel.PropertyChanged += ViewModel_PropertyChanged;
@@ -88,22 +88,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     }
 
     private async void Mode_Click(object sender, RoutedEventArgs e) =>
-        await SetHardwareModeAsync(!_viewModel.HardwareMode);
-
-    private async void HardwareWrite_Click(object sender, RoutedEventArgs e)
-    {
-        if (_updatingHardwareCheck)
-            return;
-        await SetHardwareModeAsync(HardwareWriteCheckBox.IsChecked == true);
-    }
-
-    private async Task SetHardwareModeAsync(bool enabled)
-    {
-        await _viewModel.SetHardwareModeAsync(enabled);
-        _updatingHardwareCheck = true;
-        HardwareWriteCheckBox.IsChecked = _viewModel.HardwareMode;
-        _updatingHardwareCheck = false;
-    }
+        await _viewModel.SetHardwareModeAsync(!_viewModel.HardwareMode);
 
     private void Settings_Click(object sender, RoutedEventArgs e) =>
         _viewModel.RequestSoftwareSettings();
@@ -179,22 +164,6 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
 
     internal void PrepareCompletedStateForScreenshot() =>
         _viewModel.PrepareCompletedStateForScreenshot();
-
-    private void Sampling_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || _viewModel.SelectedSamplingPreset != SamplingPreset.Custom)
-            return;
-        var dialog = new CustomSamplingWindow(_viewModel) { Owner = this };
-        _ = dialog.ShowDialog();
-    }
-
-    private void CoFloor_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (!IsLoaded || _viewModel.SelectedCoFloorPreset != CoFloorPreset.Custom)
-            return;
-        var dialog = new CustomCoFloorWindow(_viewModel) { Owner = this };
-        _ = dialog.ShowDialog();
-    }
 
     private void AddProfileColumn(string header)
     {

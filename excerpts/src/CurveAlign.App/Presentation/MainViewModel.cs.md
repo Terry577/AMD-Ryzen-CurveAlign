@@ -218,6 +218,8 @@
                 ["sample_count"] = 8,
                 ["required_samples"] = 21,
             }));
+        Progress = 38;
+        ElapsedText = "00:03:21";
     }
 
     internal void PrepareCompletedStateForScreenshot()
@@ -414,6 +416,7 @@
         RaisePropertyChanged(nameof(UseInternalWorkload));
         RaisePropertyChanged(nameof(UseMeasuredRanking));
         RaisePropertyChanged(nameof(EnableVoltageLimitTest));
+        RaisePropertyChanged(nameof(MinimumCoOffset));
         RaisePropertyChanged(nameof(SamplingSummary));
         RaisePropertyChanged(nameof(SearchSummary));
     }

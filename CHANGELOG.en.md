@@ -2,6 +2,10 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.5.0 - 2026-07-29
+
+- Restored the missing track in the WPF progress template so the bar below elapsed time follows the run.
+
 ## v0.4.3 - 2026-07-28
 
 ### Portable packaging

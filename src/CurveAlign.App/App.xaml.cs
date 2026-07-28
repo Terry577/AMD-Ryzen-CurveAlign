@@ -133,9 +133,11 @@ public partial class App : Application
                          "--screenshot-error" or
                          "--screenshot-information" or
                          "--screenshot-completion" or
-                         "--screenshot-phrase" or
+                         "--screenshot-phrase"
+                         or
                          "--screenshot-sampling" or
-                         "--screenshot-co-floor")
+                         "--screenshot-co-floor"
+                         )
                     screenshotWindow = window.OpenDialogForScreenshot(e.Args[screenshotIndex]);
                 else if (e.Args[screenshotIndex] == "--screenshot-live")
                     window.PrepareLiveStateForScreenshot();

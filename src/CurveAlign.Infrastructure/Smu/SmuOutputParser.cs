@@ -57,12 +57,14 @@ public static partial class SmuOutputParser
     }
 
     public static IReadOnlyDictionary<int, bool> ParseCoreStatuses(
-        string standardOutput,
+        string standardOutput
+        ,
         bool legacy) =>
         ParseCoreLayout(standardOutput, legacy).CoreStatuses;
 
     public static SmuCoreLayout ParseCoreLayout(
-        string standardOutput,
+        string standardOutput
+        ,
         bool legacy)
     {
         var statuses = new Dictionary<int, bool>();

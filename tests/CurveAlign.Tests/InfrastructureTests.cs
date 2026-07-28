@@ -260,7 +260,7 @@ public sealed class InfrastructureTests : IDisposable
             Physical core 1: Disabled
             Physical core 2: Enabled (enabled core 1)
             """;
-        var statuses = SmuOutputParser.ParseCoreStatuses(output, legacy: false);
+        var statuses = ParseArcaCoreStatuses(output);
         Assert.True(statuses[0]);
         Assert.False(statuses[1]);
         Assert.True(statuses[2]);
@@ -274,27 +274,22 @@ public sealed class InfrastructureTests : IDisposable
             [0] = [0, 2],
             [1] = [1, 3],
         });
-        var enabled = SmuOutputParser.ParseCoreLayout(
-            """
+        var enabled = ParseArcaCoreLayout("""
             Physical core 0: Enabled (enabled core 0)
             Physical core 1: Disabled
             Physical core 2: Enabled (enabled core 1)
-            """,
-            legacy: false);
-        var physical = SmuOutputParser.ParseCoreLayout(
-            """
+            """);
+        var physical = ParseArcaCoreLayout("""
             Physical core 0: Enabled
             Physical core 1: Enabled
             Physical core 2: Enabled
-            """,
-            legacy: false);
+            """);
 
-        var validation = RyzenSmuCliBackend.ValidateTopology(
+        var validation = ValidateArcaTopology(
             topology,
             2,
             enabled,
-            physical,
-            legacyOutput: false);
+            physical);
 
         Assert.Equal(2, validation.EnabledCoreCount);
         Assert.Equal(2, validation.EnabledCoreToPhysicalCore[1]);
@@ -308,25 +303,21 @@ public sealed class InfrastructureTests : IDisposable
             [0] = [0, 2],
             [1] = [1, 3],
         });
-        var missingMapping = SmuOutputParser.ParseCoreLayout(
-            "Physical core 0: Enabled\nPhysical core 1: Enabled\n",
-            legacy: false);
-        var physical = SmuOutputParser.ParseCoreLayout(
-            "Physical core 0: Enabled\nPhysical core 1: Enabled\n",
-            legacy: false);
+        var missingMapping = ParseArcaCoreLayout(
+            "Physical core 0: Enabled\nPhysical core 1: Enabled\n");
+        var physical = ParseArcaCoreLayout(
+            "Physical core 0: Enabled\nPhysical core 1: Enabled\n");
 
-        Assert.Throws<BackendException>(() => RyzenSmuCliBackend.ValidateTopology(
+        Assert.Throws<BackendException>(() => ValidateArcaTopology(
             topology,
             2,
             missingMapping,
-            physical,
-            legacyOutput: false));
-        Assert.Throws<BackendException>(() => RyzenSmuCliBackend.ValidateTopology(
+            physical));
+        Assert.Throws<BackendException>(() => ValidateArcaTopology(
             topology,
             1,
             missingMapping,
-            physical,
-            legacyOutput: false));
+            physical));
     }
 
     [Fact]
@@ -493,7 +484,7 @@ public sealed class InfrastructureTests : IDisposable
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(1, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.4.3", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.5.0", root.GetProperty("application").GetProperty("version").GetString());
         Assert.True(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
         Assert.True(File.Exists(paths.ResultsCsv));
@@ -677,9 +668,28 @@ public sealed class InfrastructureTests : IDisposable
             true,
             5225,
             5250,
-            true,
+            true
+            ,
             []);
     }
+
+    private static IReadOnlyDictionary<int, bool> ParseArcaCoreStatuses(string output) =>
+        SmuOutputParser.ParseCoreStatuses(output, legacy: false);
+
+    private static SmuCoreLayout ParseArcaCoreLayout(string output) =>
+        SmuOutputParser.ParseCoreLayout(output, legacy: false);
+
+    private static SmuTopologyValidation ValidateArcaTopology(
+        CoreTopology topology,
+        int offsetCount,
+        SmuCoreLayout enabled,
+        SmuCoreLayout physical) =>
+        RyzenSmuCliBackend.ValidateTopology(
+            topology,
+            offsetCount,
+            enabled,
+            physical,
+            legacyOutput: false);
 
     private sealed class AlwaysFailBackend : ICurveOptimizerBackend
     {

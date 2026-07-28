@@ -152,5 +152,6 @@ public sealed record AlignmentSessionResult(
     bool RestoredToZero,
     int? OriginalFmaxMhz,
     int? TestFmaxMhz,
-    bool RestoredFmax,
-    IReadOnlyList<VoltageProfileResult> VoltageProfiles);
+    bool RestoredFmax
+    , IReadOnlyList<VoltageProfileResult> VoltageProfiles
+    );
