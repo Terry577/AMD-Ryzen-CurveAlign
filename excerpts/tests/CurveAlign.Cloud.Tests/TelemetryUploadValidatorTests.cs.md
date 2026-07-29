@@ -65,4 +65,38 @@
         Assert.Contains("measurements[0].ccdIndex", errors.Keys);
         Assert.Contains("measurements[0].coreIndex", errors.Keys);
     }
+
+    public void SimulationUploadIsRejected()
+    {
+        var request = CreateValidRequest() with { IsRealHardware = false };
+
+        var errors = _validator.Validate(request);
+
+        Assert.Contains("isRealHardware", errors.Keys);
+    }
+
+    public void MeasurementCcdMustMatchPhysicalCoreTopology()
+    {
+        var request = CreateValidRequest() with
+        {
+            Hardware = CreateValidRequest().Hardware with
+            {
+                CcdCount = 2
+            },
+            Measurements =
+            [
+                CreateValidRequest().Measurements[0] with { CcdIndex = 1 },
+                CreateValidRequest().Measurements[0] with
+                {
+                    CcdIndex = 1,
+                    Stage = "baseline_zero",
+                    SequenceNumber = 1
+                }
+            ]
+        };
+
+        var errors = _validator.Validate(request);
+
+        Assert.Contains("measurements[0].ccdIndex", errors.Keys);
+    }
 ```
