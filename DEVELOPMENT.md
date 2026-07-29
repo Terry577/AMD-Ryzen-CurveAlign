@@ -75,3 +75,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-30 |  | fix telemetry receipt formatting |
 | 2026-07-30 |  | Merge desktop telemetry work |
 | 2026-07-30 |  | release: prepare CurveAlign v0.6.0 |
+| 2026-07-30 |  | fix: preserve release privacy notice bytes |
