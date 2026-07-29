@@ -1,41 +1,8 @@
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using CurveAlign.App.Presentation;
-using CurveAlign.Core.Domain;
-using CurveAlign.Infrastructure.Smu;
+# `src/CurveAlign.App/Views/MainWindow.xaml.cs`
 
-namespace CurveAlign.App.Views;
+技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
-public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
-{
-    private readonly MainViewModel _viewModel;
-    private readonly TaskCompletionSource _initializationCompleted =
-        new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private bool _closeWhenIdle;
-
-    public MainWindow() : this(null, null)
-    {
-    }
-
-    public MainWindow(string? componentRoot, string? dotnetRoot)
-    {
-        InitializeComponent();
-        _viewModel = new MainViewModel(this, componentRoot, dotnetRoot);
-        DataContext = _viewModel;
-        ProductOptionsHost.Content = new ProductOptionsView(_viewModel);
-        ModeToggleHost.Content = new ModeToggleView(_viewModel);
-        _viewModel.ProfileColumnAdded += (_, header) => AddProfileColumn(header);
-        _viewModel.ProfileColumnsReset += (_, _) => ResetProfileColumns();
-        _viewModel.PropertyChanged += ViewModel_PropertyChanged;
-        _viewModel.SoftwareSettingsRequested += (_, _) => OpenSettingsWindow();
-    }
-
-    public Task InitializationCompleted => _initializationCompleted.Task;
-
+```csharp
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         var workArea = SystemParameters.WorkArea;
@@ -81,26 +48,6 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         }
     }
 
-    private async void Window_Closed(object sender, EventArgs e) => await DisposeAsync();
-
-    public async ValueTask DisposeAsync()
-    {
-        await _viewModel.DisposeAsync();
-        GC.SuppressFinalize(this);
-    }
-
-    private void Settings_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.RequestSoftwareSettings();
-
-    private void HardwareInfo_Click(object sender, RoutedEventArgs e) =>
-        OpenHardwareInfoWindow();
-
-    private void Ccd0_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.SelectCcd(0);
-
-    private void Ccd1_Click(object sender, RoutedEventArgs e) =>
-        _viewModel.SelectCcd(1);
-
     private void OpenSettingsWindow()
     {
         var window = new SettingsWindow(_viewModel)
@@ -113,6 +60,15 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
     private void OpenHardwareInfoWindow()
     {
         var window = new HardwareInfoWindow(_viewModel)
+        {
+            Owner = this,
+        };
+        _ = window.ShowDialog();
+    }
+
+    private void OpenResultApplicationWindow()
+    {
+        var window = new ResultApplicationWindow(_viewModel)
         {
             Owner = this,
         };
@@ -141,56 +97,17 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         return window;
     }
 
-    internal HardwareInfoWindow OpenHardwareInfoForScreenshot()
+    internal ResultApplicationWindow OpenResultApplicationForScreenshot()
     {
-        var window = new HardwareInfoWindow(
-            _viewModel,
-            new HardwareInfoSnapshot
-            {
-                SchemaVersion = HardwareInfoSnapshot.CurrentSchemaVersion,
-                CapturedAtUtc = new DateTimeOffset(
-                    2026,
-                    7,
-                    29,
-                    3,
-                    0,
-                    0,
-                    TimeSpan.Zero),
-                Source = new HardwareInfoSource
-                {
-                    Backend = HardwareInfoSnapshot.CurrentBackend,
-                    Version = HardwareInfoSnapshot.CurrentBackendVersion,
-                    Command = HardwareInfoSnapshot.CurrentCommand,
-                },
-                Hardware = new HardwareInfoDetails
-                {
-                    Cpu = "AMD Ryzen 7 9800X3D 8-Core Processor",
-                    Cpuid = "B40F40 (GraniteRidge)",
-                    Model = "44",
-                    Package = "FPX",
-                    Configuration = "1 CCD / 1 CCX / 8 physical cores",
-                    MotherboardVendor = "Micro-Star International Co., Ltd.",
-                    MotherboardModel = "MPG X870I EDGE TI EVO WIFI (MS-7E50)",
-                    Bios = "1.A32",
-                    Firmware = "0B404035",
-                    Smu = "98.83.0",
-                },
-                Topology = new HardwareTopologyDetails
-                {
-                    CcdCount = 1,
-                    CcxCount = 1,
-                    PhysicalCoreCount = 8,
-                },
-            })
+        _viewModel.PrepareResultApplicationForScreenshot();
+        var window = new ResultApplicationWindow(_viewModel)
         {
             Owner = this,
         };
+        window.PrepareForScreenshot();
         window.Show();
         return window;
     }
-
-    internal void PrepareDualCcdForScreenshot(int ccdId) =>
-        _viewModel.PrepareDualCcdForScreenshot(ccdId);
 
     internal Window OpenDialogForScreenshot(string option)
     {
@@ -226,12 +143,6 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         window.Show();
         return window;
     }
-
-    internal void PrepareLiveStateForScreenshot() =>
-        _viewModel.PrepareLiveStateForScreenshot();
-
-    internal void PrepareCompletedStateForScreenshot() =>
-        _viewModel.PrepareCompletedStateForScreenshot();
 
     private void AddProfileColumn(string header)
     {
@@ -294,70 +205,10 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
             ResultsGrid.Columns[index].Header = _viewModel.L[keys[index]];
     }
 
-    public Task<bool> ConfirmAsync(string message, string title) =>
-        OnUiThreadAsync(() =>
-        {
-            var dialog = new ConfirmationWindow(
-                message,
-                title,
-                _viewModel.L.Language)
-            { Owner = this };
-            return dialog.ShowDialog() == true;
-        });
-
-    public Task<bool> RequirePhraseAsync(string prompt, string phrase, string title) =>
-        OnUiThreadAsync(() =>
-        {
-            var dialog = new PhraseConfirmationWindow(
-                prompt,
-                phrase,
-                title,
-                _viewModel.L.Language)
-            { Owner = this };
-            return dialog.ShowDialog() == true;
-        });
-
-    public Task ShowInformationAsync(string message, string title) =>
-        OnUiThreadAsync(() =>
-        {
-            var dialog = new NoticeWindow(
-                message,
-                title,
-                _viewModel.L.Language,
-                NoticeKind.Information)
-            { Owner = this };
-            _ = dialog.ShowDialog();
-            return true;
-        });
-
-    public Task ShowErrorAsync(string message, string title) =>
-        OnUiThreadAsync(() =>
-        {
-            var dialog = new NoticeWindow(
-                message,
-                title,
-                _viewModel.L.Language,
-                NoticeKind.Error)
-            { Owner = this };
-            _ = dialog.ShowDialog();
-            return true;
-        });
-
-    public void OpenFolder(string path)
-    {
-        Directory.CreateDirectory(path);
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = "explorer.exe",
-            ArgumentList = { path },
-            UseShellExecute = true,
-        });
-    }
-
     private Task<T> OnUiThreadAsync<T>(Func<T> action)
     {
         if (Dispatcher.CheckAccess())
             return Task.FromResult(action());
         return Dispatcher.InvokeAsync(action).Task;
     }
-}
+```

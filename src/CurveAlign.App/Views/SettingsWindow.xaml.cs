@@ -33,8 +33,8 @@ public partial class SettingsWindow : SmoothWindow
             ? "• 程序仍能运行时会尝试恢复全核心 CO=0 和原始 FMax；硬锁、断电或内核崩溃后无法保证自动恢复。"
             : "• While the process can run, it attempts to restore all-core CO=0 and the original FMax. Recovery cannot be guaranteed after a hard lock, power loss, or kernel crash.";
         StorageDescription.Text = chinese
-            ? "• 语言下次启动生效；切换 SMU 后端会退出硬件模式。设置保存到 settings.json，但不会保存硬件模式为开启。"
-            : "• Language applies on restart; changing the SMU backend exits Hardware Mode. settings.json never persists Hardware Mode as enabled.";
+            ? "• 语言下次启动生效；切换 SMU 后端会重新检测环境。硬件模式与结果应用选项保存在 settings.json。"
+            : "• Language applies on restart; changing the SMU backend rechecks the environment. Hardware Mode and result-application options are saved in settings.json.";
         RiskDescription.Text = chinese
             ? "警告：进阶模式会减少一道防误触保护，但不会降低电压、FMax 写入、蓝屏、冻结、重启或数据丢失风险，也不提供稳定性认证。"
             : "Warning: Advanced mode removes one anti-misoperation layer. It does not reduce voltage/FMax write, crash, freeze, restart, or data-loss risk and does not provide stability certification.";

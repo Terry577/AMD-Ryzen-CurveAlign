@@ -436,7 +436,7 @@
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(2, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.5.4", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.5.5", root.GetProperty("application").GetProperty("version").GetString());
         Assert.Equal(1, root.GetProperty("cpu").GetProperty("ccd_count").GetInt32());
         Assert.Single(root.GetProperty("session").GetProperty("ccd_rankings").EnumerateArray());
         Assert.Single(root.GetProperty("ccd_references").EnumerateArray());
@@ -482,6 +482,46 @@
         var result = await HardwareRecovery.RestoreAllCoresToZeroAsync(backend);
         Assert.False(result.Success);
         Assert.Equal(2, result.Attempts);
+    }
+
+    public async Task FailedFmaxWriteRollsBackTheCompletePreviousConfiguration()
+    {
+        var backend = new TransactionalHardwareBackend
+        {
+            FailNextFmaxWrite = true,
+        };
+
+        var exception = await Assert.ThrowsAsync<HardwareConfigurationApplyException>(
+            () => HardwareConfigurationApplier.ApplyAsync(
+                backend,
+                new Dictionary<int, int> { [0] = -10, [1] = -14 },
+                backend,
+                5250,
+                CancellationToken.None));
+
+        Assert.True(exception.RollbackSucceeded);
+        Assert.Equal(new Dictionary<int, int> { [0] = 0, [1] = -2 }, backend.Offsets);
+        Assert.Equal(5200, backend.FmaxMhz);
+    }
+
+    public async Task FmaxRollbackStillRunsWhenOffsetRollbackFails()
+    {
+        var backend = new TransactionalHardwareBackend
+        {
+            FailNextFmaxWrite = true,
+            FailOffsetWriteNumber = 2,
+        };
+
+        var exception = await Assert.ThrowsAsync<HardwareConfigurationApplyException>(
+            () => HardwareConfigurationApplier.ApplyAsync(
+                backend,
+                new Dictionary<int, int> { [0] = -10, [1] = -14 },
+                backend,
+                5250,
+                CancellationToken.None));
+
+        Assert.False(exception.RollbackSucceeded);
+        Assert.Equal(5200, backend.FmaxMhz);
     }
 
     private static byte[] ProcessorCoreRecord(ulong mask, ushort group)

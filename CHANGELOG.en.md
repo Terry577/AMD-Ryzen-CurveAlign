@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.5.5 - 2026-07-29
+
+- Added a separate results editor for per-CCD profiles, baseline and aligned results, target voltages and independent FMax changes.
+- Added light-load observation and profile storage. The editor previews differences, verifies readback and attempts independent CO and FMax recovery on failure.
+- Added opt-in boot application and task state checks.
+
 ## v0.5.4 - 2026-07-29
 
 - Separated ranks, reference cores and voltages by CCD. Hardware slots determine membership and both dies advance through voltage-limit rounds together.

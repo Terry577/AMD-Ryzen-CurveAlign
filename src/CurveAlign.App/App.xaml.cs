@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.IO;
 using System.Diagnostics.CodeAnalysis;
+using CurveAlign.App.Startup;
 using CurveAlign.App.Views;
 using CurveAlign.Core.Domain;
 using CurveAlign.Infrastructure.Deployment;
@@ -20,6 +21,9 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        var bootApplyMode = e.Args.Contains(
+            WindowsStartupTaskManager.ApplyArgument,
+            StringComparer.Ordinal);
         var screenshotOptions = new[]
         {
             "--screenshot",
@@ -31,6 +35,7 @@ public partial class App : Application
             "--screenshot-error",
             "--screenshot-information",
             "--screenshot-hardware-info",
+            "--screenshot-result-application",
             "--screenshot-completion",
             "--screenshot-phrase",
             "--screenshot-sampling",
@@ -43,7 +48,7 @@ public partial class App : Application
         var screenshotIndex = Array.FindIndex(
             e.Args,
             argument => screenshotOptions.Contains(argument, StringComparer.Ordinal));
-        if (screenshotIndex < 0)
+        if (screenshotIndex < 0 && !bootApplyMode)
         {
             DispatcherUnhandledException += (_, args) =>
             {
@@ -65,6 +70,14 @@ public partial class App : Application
         base.OnStartup(e);
         if (!AcquireSingleInstance())
         {
+            if (bootApplyMode)
+            {
+                await RecordBootFailureAsync(
+                    new InvalidOperationException(
+                        "Another CurveAlign instance prevented the Windows startup task."));
+                Shutdown(3);
+                return;
+            }
             var language = System.Globalization.CultureInfo.CurrentUICulture.Name
                 .StartsWith("zh", StringComparison.OrdinalIgnoreCase)
                 ? UiLanguage.ZhCn
@@ -87,6 +100,12 @@ public partial class App : Application
         }
         catch (Exception exception)
         {
+            if (bootApplyMode)
+            {
+                await RecordBootFailureAsync(exception);
+                Shutdown(2);
+                return;
+            }
             var language = System.Globalization.CultureInfo.CurrentUICulture.Name
                 .StartsWith("zh", StringComparison.OrdinalIgnoreCase)
                 ? UiLanguage.ZhCn
@@ -100,6 +119,16 @@ public partial class App : Application
                 language,
                 NoticeKind.Error).ShowDialog();
             Shutdown(2);
+            return;
+        }
+        if (bootApplyMode)
+        {
+            var exitCode = await BootConfigurationRunner.RunAsync(
+                AppContext.BaseDirectory,
+                components.ComponentRoot,
+                components.DotnetRoot,
+                CancellationToken.None);
+            Shutdown(exitCode);
             return;
         }
         var window = new MainWindow(components.ComponentRoot, components.DotnetRoot);
@@ -134,6 +163,8 @@ public partial class App : Application
                     screenshotWindow = window.OpenConfirmationForScreenshot();
                 else if (e.Args[screenshotIndex] == "--screenshot-hardware-info")
                     screenshotWindow = window.OpenHardwareInfoForScreenshot();
+                else if (e.Args[screenshotIndex] == "--screenshot-result-application")
+                    screenshotWindow = window.OpenResultApplicationForScreenshot();
                 else if (e.Args[screenshotIndex] is
                          "--screenshot-error" or
                          "--screenshot-information" or
@@ -164,6 +195,21 @@ public partial class App : Application
                     exception.ToString());
                 Shutdown(2);
             }
+        }
+    }
+
+    private static async Task RecordBootFailureAsync(Exception exception)
+    {
+        try
+        {
+            await BootConfigurationRunner.WriteBootstrapFailureAsync(
+                AppContext.BaseDirectory,
+                exception);
+        }
+        catch (Exception auditException) when (
+            auditException is IOException or UnauthorizedAccessException)
+        {
+            // A Windows startup task has no interactive error surface.
         }
     }
 
@@ -217,6 +263,7 @@ public partial class App : Application
             ("settings-changelog.png", () => mainWindow.OpenSettingsForScreenshot(2)),
             ("confirmation.png", mainWindow.OpenConfirmationForScreenshot),
             ("hardware-info.png", mainWindow.OpenHardwareInfoForScreenshot),
+            ("result-application.png", mainWindow.OpenResultApplicationForScreenshot),
             ("error.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-error")),
             ("information.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-information")),
             ("completion.png", () => mainWindow.OpenDialogForScreenshot("--screenshot-completion")),

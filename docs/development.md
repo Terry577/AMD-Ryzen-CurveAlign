@@ -26,6 +26,9 @@ UI 修改后在 Windows 运行：
 
 - 设置和报告测试公共 wire/schema 契约；
 
+- 应用配置测试机器/拓扑绑定、结果筛选、完整双 CCD 档、写入读回及 CO/FMax 独立
+  回滚；
+
 - Helper 在 Windows Release 构建并进行协议冒烟；
 
 - 真实写入只允许维护者在专用机器人工安排，CI 永不写硬件。

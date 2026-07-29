@@ -62,6 +62,38 @@
         Assert.Equal("0", viewModel.CurrentCoText);
     }
 
+    public async Task ResultApplicationDisplaysTheRecordedFmax()
+    {
+        await using var host = new MainViewModel(new SilentInteraction());
+        host.PrepareResultApplicationForScreenshot();
+        await using var viewModel = new ResultApplicationViewModel(host);
+
+        viewModel.PrepareForScreenshot();
+
+        Assert.Contains(
+            "FMax 5250 MHz",
+            Assert.Single(viewModel.Candidates).DisplayName,
+            StringComparison.Ordinal);
+        Assert.True(viewModel.IsLoadRunning);
+        Assert.True(viewModel.CanEdit);
+        Assert.Equal("1.0960 V", viewModel.LiveVoltageText);
+        Assert.Equal(
+            "CPU Core Voltage (SVI3 TFN)",
+            viewModel.LiveSensorText);
+        viewModel.AdjustFmax(-1);
+        Assert.Equal(5225, viewModel.FmaxMhz);
+        viewModel.AdjustFmax(1);
+        Assert.Equal(5250, viewModel.FmaxMhz);
+        viewModel.FmaxMhz = 5233;
+        viewModel.AdjustFmax(-1);
+        Assert.Equal(5225, viewModel.FmaxMhz);
+        viewModel.AdjustFmax(1);
+        Assert.Equal(5250, viewModel.FmaxMhz);
+        Assert.Equal(
+            "本负载为轻负载，用于 CO 调试。本负载稳定不代表系统稳定，不稳定的参数可能导致系统蓝屏或死机。",
+            new Localizer(UiLanguage.ZhCn)["application_load_warning"]);
+    }
+
     public async Task CompletedResultsHideStatusAndKeepProfileValues()
     {
         await using var viewModel = new MainViewModel(new SilentInteraction());

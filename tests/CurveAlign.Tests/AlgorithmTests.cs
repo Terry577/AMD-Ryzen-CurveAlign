@@ -200,6 +200,9 @@ public sealed class AlgorithmTests
         Assert.True(result.RestoredToZero);
         Assert.True(result.RestoredFmax);
         Assert.Equal(4, result.Results.Count);
+        var defaultProfile = Assert.Single(result.VoltageProfiles);
+        Assert.True(defaultProfile.IsDefaultProfile);
+        Assert.All(defaultProfile.Results, core => Assert.Equal(0, core.Offset));
         Assert.All(
             await backend.GetOffsetsAsync(CancellationToken.None),
             pair => Assert.Equal(0, pair.Value));
@@ -444,6 +447,10 @@ public sealed class AlgorithmTests
         var backend = new MockCurveOptimizerBackend(topology);
         var workload = new MockWorkloadController(topology);
         var order = new List<string>();
+        var alignedStarts = new Dictionary<int, IReadOnlyDictionary<int, int>>();
+        var alignedVoltages = new Dictionary<int, double>();
+        var displayedAlignedProfiles = new Dictionary<int, VoltageProfileResult>();
+        var firstTargets = new Dictionary<int, double>();
         var decisionCount = 0;
         var engine = new AlignmentEngine(
             backend,
@@ -472,7 +479,31 @@ public sealed class AlgorithmTests
             if (message.Name == "default_profile_started")
                 order.Add($"default:{message.Data["ccd_id"]}");
             else if (message.Name == "voltage_profile_started")
+            {
+                var ccdId = Convert.ToInt32(
+                    message.Data["ccd_id"],
+                    System.Globalization.CultureInfo.InvariantCulture);
                 order.Add($"target:{message.Data["ccd_id"]}");
+                firstTargets.TryAdd(
+                    ccdId,
+                    Convert.ToDouble(
+                        message.Data["target_voltage_v"],
+                        System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else if (message.Name == "voltage_limit_aligned_start_completed")
+            {
+                var ccdId = Convert.ToInt32(
+                    message.Data["ccd_id"],
+                    System.Globalization.CultureInfo.InvariantCulture);
+                alignedStarts[ccdId] =
+                    Assert.IsAssignableFrom<IReadOnlyDictionary<int, int>>(
+                        message.Data["offsets"]);
+                alignedVoltages[ccdId] = Convert.ToDouble(
+                    message.Data["target_voltage_v"],
+                    System.Globalization.CultureInfo.InvariantCulture);
+                displayedAlignedProfiles[ccdId] =
+                    Assert.IsType<VoltageProfileResult>(message.Data["profile"]);
+            }
         };
         engine.TargetDecisionAsync = (_, _, _) =>
         {
@@ -504,6 +535,43 @@ public sealed class AlgorithmTests
                 .GroupBy(profile => profile.CcdId)
                 .OrderBy(group => group.Key)
                 .Select(group => group.Count()));
+        Assert.All(
+            result.VoltageProfiles.Where(profile => profile.IsDefaultProfile),
+            profile => Assert.All(
+                profile.Results,
+                core => Assert.Equal(0, core.Offset)));
+        var finalOffsets = result.Results.ToDictionary(
+            item => item.PhysicalCoreId,
+            item => item.CalculatedOffset);
+        Assert.All(
+            alignedStarts,
+            item => Assert.Equal(
+                finalOffsets.OrderBy(pair => pair.Key),
+                item.Value.OrderBy(pair => pair.Key)));
+        Assert.All(
+            alignedVoltages,
+            item => Assert.Equal(
+                VoltageProfiles.NextLowerTarget(item.Value),
+                firstTargets[item.Key],
+                6));
+        Assert.All(
+            displayedAlignedProfiles,
+            item =>
+            {
+                Assert.False(item.Value.IsDefaultProfile);
+                Assert.Equal(item.Key, item.Value.CcdId);
+                Assert.Equal(
+                    result.Results
+                        .Where(core => core.CcdId == item.Key)
+                        .OrderBy(core => core.PhysicalCoreId)
+                        .Select(core => core.CalculatedOffset),
+                    item.Value.Results
+                        .OrderBy(core => core.PhysicalCoreId)
+                        .Select(core => core.Offset));
+            });
+        Assert.DoesNotContain(
+            result.VoltageProfiles,
+            profile => displayedAlignedProfiles.ContainsValue(profile));
     }
 
     [Fact]

@@ -17,6 +17,10 @@
             ? null
             : Path.GetFullPath(dotnetRoot);
         _settingsStore = new SettingsStore(Path.Combine(_applicationRoot, "settings.json"));
+        _applicationConfigStore = new ApplicationConfigStore(
+            Path.Combine(_applicationRoot, "configs", "active.json"));
+        _applicationAuditWriter = new ApplicationAuditWriter(
+            Path.Combine(_applicationRoot, "logs", "hardware-application.jsonl"));
         _hardwareInfoCache = hardwareInfoCache ?? new HardwareInfoCache(
             new HardwareInfoStore(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -40,6 +44,9 @@
         OpenLogsCommand = new RelayCommand(
             () => _interaction.OpenFolder(LogsRoot),
             () => Directory.Exists(LogsRoot));
+        OpenResultApplicationCommand = new RelayCommand(
+            () => ResultApplicationRequested?.Invoke(this, EventArgs.Empty),
+            () => CanOpenResultApplication);
     }
 
     public void SelectCcd(int ccdId)
@@ -47,6 +54,216 @@
         if (!IsIdle || ccdId < 0 || ccdId >= (_ccdTopology?.CcdCount ?? 1))
             return;
         SelectCcdCore(ccdId);
+    }
+
+    internal void PrepareResultApplicationForScreenshot()
+    {
+        const int coreCount = 16;
+        var topology = CoreTopology.Create(
+            Enumerable.Range(0, coreCount).ToDictionary(
+                core => core,
+                core => (IEnumerable<int>)[core, core + coreCount]));
+        _hardwareCcdTopology = CoreCcdTopology.Create(
+            topology,
+            2,
+            topology.PhysicalCoreIds.ToDictionary(
+                core => core,
+                core => core / 8));
+        SelectedSensor = new SensorOption(
+            "screenshot-vcore",
+            "/lpc/nct6687d/0",
+            "Nuvoton NCT6687D-R",
+            "CPU Core Voltage (SVI3 TFN)",
+            1.0960);
+    }
+
+    internal void HandleResultApplicationError(Exception exception)
+    {
+        if (exception is OperationCanceledException)
+            return;
+        _ = _interaction.ShowErrorAsync(exception.Message, L["error"]);
+    }
+
+    internal async Task<AppliedConfiguration?> LoadActiveApplicationConfigAsync(
+        CancellationToken cancellationToken)
+    {
+        var configuration = await _applicationConfigStore.LoadAsync(cancellationToken);
+        if (configuration is not null)
+            ValidateApplicationConfigurationCompatibility(configuration);
+        return configuration;
+    }
+
+    internal async Task<LightLoadMonitorSession?> StartApplicationLightLoadAsync(
+        CancellationToken cancellationToken)
+    {
+        EnsureHardwareApplicationReady();
+        if (_topology is null ||
+            SelectedSensor is null ||
+            SensorHelperStatus != L["ready"] ||
+            !File.Exists(SensorHelperPath) ||
+            !File.Exists(WorkloadHelperPath) ||
+            !Avx2.IsSupported)
+            throw new InvalidOperationException(L["hardware_requirements"]);
+        if (!await _interaction.ConfirmAsync(
+                L["application_load_warning"],
+                L["application_load_warning_title"]))
+            return null;
+
+        await ValidateCurrentHardwareEnvironmentAsync(requireSelectedSensor: true);
+        var session = new LightLoadMonitorSession(
+            new AllLogicalWorkloadController(
+                WorkloadHelperPath,
+                _topology.LogicalProcessors,
+                dotnetRoot: _dotnetRoot),
+            new SensorHelperVoltageProvider(
+                SensorHelperPath,
+                (int)_settings.ToSamplingSettings().TargetInterval.TotalMilliseconds,
+                TimeSpan.FromSeconds(3),
+                dotnetRoot: _dotnetRoot));
+        try
+        {
+            await session.StartAsync(
+                SelectedSensor.SensorId,
+                _topology.LogicalProcessors[0].GlobalId,
+                cancellationToken);
+            return session;
+        }
+        catch
+        {
+            await session.DisposeAsync();
+            throw;
+        }
+    }
+
+    internal AppliedConfiguration CreateApplicationConfiguration(
+        IReadOnlyDictionary<int, int> offsets,
+        int? fmaxMhz,
+        ResultApplicationCandidate? source)
+    {
+        if (_system is null || _topology is null || _hardwareCcdTopology is null)
+            throw new InvalidOperationException(L["hardware_requirements"]);
+        var environmentId = WindowsSystemProbe.ComputeEnvironmentIdentity(_system, _topology);
+        if (string.IsNullOrWhiteSpace(environmentId))
+            throw new InvalidOperationException(L["application_environment_unavailable"]);
+        var configuration = new AppliedConfiguration
+        {
+            SavedAtUtc = DateTimeOffset.UtcNow,
+            EnvironmentId = environmentId,
+            CpuManufacturer = _system.CpuVendor,
+            CpuModel = _system.CpuModel,
+            PhysicalCoreCount = _topology.PhysicalCores.Count,
+            LogicalProcessorCount = _topology.LogicalProcessorCount,
+            CcdCount = _hardwareCcdTopology.CcdCount,
+            CoreToCcd = new Dictionary<int, int>(
+                _hardwareCcdTopology.PhysicalCoreToCcd),
+            Offsets = new Dictionary<int, int>(offsets),
+            FmaxMhz = fmaxMhz,
+            SourceKind = source?.SourceKind ?? "manual",
+            SourceReportPath = source?.SourceReportPath ?? "",
+            SourceCompletedAtUtc = source?.CompletedAtUtc,
+            TargetVoltagesByCcd = source is null
+                ? new Dictionary<int, double>()
+                : new Dictionary<int, double>(source.TargetVoltagesByCcd),
+            ObservedVoltageV = source?.ObservedVoltageV,
+            ObservedVoltageAtUtc = source?.ObservedVoltageAtUtc,
+            ObservedVoltageSensorId = source?.ObservedVoltageSensorId ?? "",
+            ObservedVoltageSensorName = source?.ObservedVoltageSensorName ?? "",
+        };
+        ApplicationConfigStore.Validate(configuration);
+        ValidateApplicationConfigurationCompatibility(configuration);
+        return configuration;
+    }
+
+    internal async Task<WindowsStartupTaskStatus> SaveActiveApplicationConfigAsync(
+        AppliedConfiguration configuration,
+        bool applyAtStartup,
+        bool applyFmaxAtStartup,
+        CancellationToken cancellationToken)
+    {
+        return await ConfigureApplicationStartupAsync(
+            applyAtStartup,
+            applyFmaxAtStartup,
+            configuration,
+            saveConfiguration: true,
+            cancellationToken);
+    }
+
+    internal async Task<WindowsStartupTaskStatus> SetApplicationStartupEnabledAsync(
+        bool enabled,
+        bool applyFmaxAtStartup,
+        AppliedConfiguration? configuration,
+        CancellationToken cancellationToken)
+    {
+        return await ConfigureApplicationStartupAsync(
+            enabled,
+            applyFmaxAtStartup,
+            configuration,
+            saveConfiguration: enabled,
+            cancellationToken);
+    }
+
+    internal async Task ApplyHardwareFmaxAsync(
+        int fmaxMhz,
+        CancellationToken cancellationToken)
+    {
+        EnsureHardwareApplicationReady();
+        if (!ApplicationFmaxAvailable)
+            throw new InvalidOperationException(L["application_fmax_unavailable"]);
+        Limits.ValidateFmax(fmaxMhz);
+        var previewBackend = CreateApplicationBackend(hardwareWritesEnabled: false);
+        _ = await previewBackend.ValidateTopologyAsync(cancellationToken);
+        var current = await previewBackend.GetFmaxAsync(cancellationToken);
+        if ((RequiresPhraseConfirmation &&
+             !await _interaction.RequirePhraseAsync(
+                 L["application_apply_phrase"],
+                 "I UNDERSTAND",
+                 L["application_fmax_title"])) ||
+            !await _interaction.ConfirmAsync(
+                L.Format("application_fmax_warning", current, fmaxMhz),
+                L["application_fmax_title"]))
+            return;
+
+        IsInitializing = true;
+        try
+        {
+            var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
+            _ = await backend.ValidateTopologyAsync(cancellationToken);
+            var result = await HardwareConfigurationApplier.ApplyFmaxAsync(
+                backend,
+                fmaxMhz,
+                cancellationToken);
+            await WriteApplicationAuditAsync(
+                "apply_fmax",
+                true,
+                null,
+                null,
+                null,
+                result.PreviousFmaxMhz,
+                result.AppliedFmaxMhz,
+                null);
+            SelectedFmaxMhz = result.AppliedFmaxMhz;
+            _detectedFmaxMhz = result.AppliedFmaxMhz;
+            await _interaction.ShowInformationAsync(
+                L["application_fmax_complete"],
+                L["application_fmax_title"]);
+        }
+        catch (Exception exception)
+        {
+            await WriteApplicationAuditAsync(
+                "apply_fmax",
+                false,
+                null,
+                null,
+                null,
+                current,
+                fmaxMhz,
+                exception);
+            throw;
+        }
+        finally
+        {
+            IsInitializing = false;
+        }
     }
 
     public void SetCustomSampling(
@@ -728,6 +945,81 @@
             TimeSpan.FromSeconds(1));
     }
 
+    private void ValidateApplicationConfigurationCompatibility(
+        AppliedConfiguration configuration)
+    {
+        if (_system is null || _topology is null || _hardwareCcdTopology is null)
+            throw new InvalidOperationException(L["hardware_requirements"]);
+        try
+        {
+            ApplicationConfigurationCompatibility.Validate(
+                configuration,
+                _system,
+                _topology,
+                _hardwareCcdTopology);
+        }
+        catch (InvalidDataException)
+        {
+            throw new InvalidDataException(L["application_config_incompatible"]);
+        }
+    }
+
+    private void EnsureHardwareApplicationReady()
+    {
+        if (!HardwareMode || !HardwareApplicationEnvironmentReady())
+            throw new InvalidOperationException(L["hardware_requirements"]);
+    }
+
+    private RyzenSmuCliBackend CreateApplicationBackend(bool hardwareWritesEnabled)
+    {
+        if (_topology is null)
+            throw new InvalidOperationException(L["hardware_requirements"]);
+        return new RyzenSmuCliBackend(
+            _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
+            _topology.ToCoreTopology(),
+            hardwareWritesEnabled,
+            _settings.SmuBackend == SmuBackendKind.Legacy,
+            dotnetRoot: _dotnetRoot);
+    }
+
+    private async Task WriteApplicationAuditAsync(
+        string action,
+        bool success,
+        AppliedConfiguration? configuration,
+        IReadOnlyDictionary<int, int>? previousOffsets,
+        IReadOnlyDictionary<int, int>? targetOffsets,
+        int? previousFmax,
+        int? targetFmax,
+        Exception? exception)
+    {
+        try
+        {
+            await _applicationAuditWriter.WriteAsync(
+                action,
+                success,
+                new Dictionary<string, object?>
+                {
+                    ["source_kind"] = configuration?.SourceKind,
+                    ["source_report"] = configuration?.SourceReportPath,
+                    ["previous_offsets"] = previousOffsets,
+                    ["target_offsets"] = targetOffsets,
+                    ["previous_fmax_mhz"] = previousFmax,
+                    ["target_fmax_mhz"] = targetFmax,
+                    ["error"] = exception?.Message,
+                    ["rollback_succeeded"] =
+                        (exception as HardwareConfigurationApplyException)?.RollbackSucceeded,
+                    ["rollback_error"] =
+                        (exception as HardwareConfigurationApplyException)?.RollbackError?.Message,
+                },
+                CancellationToken.None);
+        }
+        catch (Exception auditError) when (
+            auditError is IOException or UnauthorizedAccessException)
+        {
+            // A logging failure must not turn a verified hardware operation into a failure.
+        }
+    }
+
     private async Task ValidateCurrentHardwareEnvironmentAsync(
         bool requireSelectedSensor)
     {
@@ -768,6 +1060,7 @@
         StartCommand.RaiseCanExecuteChanged();
         StopCommand.RaiseCanExecuteChanged();
         SmokeTestCommand.RaiseCanExecuteChanged();
+        OpenResultApplicationCommand.RaiseCanExecuteChanged();
         DecreaseFmaxCommand.RaiseCanExecuteChanged();
         IncreaseFmaxCommand.RaiseCanExecuteChanged();
         OpenResultsCommand.RaiseCanExecuteChanged();

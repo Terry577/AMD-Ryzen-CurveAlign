@@ -138,6 +138,14 @@ public sealed partial class AlignmentEngine
             Transition(SessionState.StartingWorkload);
             await _workload.StartAsync(ranking[0].LogicalCpuIds[0], cancellationToken);
             Emit("workload_started");
+
+            var zeroOffsetBaselines = await MeasureZeroOffsetBaselinesAsync(
+                ranking,
+                topology.PhysicalCoreIds,
+                ccdTopology.CcdCount,
+                cancellationToken);
+            profiles.AddRange(CreateZeroOffsetProfiles(ranking, zeroOffsetBaselines));
+
             Transition(SessionState.MeasuringReference);
 
             var baselines = new Dictionary<int, CandidateMeasurement>();
@@ -435,6 +443,59 @@ public sealed partial class AlignmentEngine
             CcdResults = ccdResults,
         };
     }
+
+    private async Task<IReadOnlyList<ZeroOffsetBaseline>> MeasureZeroOffsetBaselinesAsync(
+        IReadOnlyList<RankedCore> ranking,
+        IReadOnlyList<int> physicalCoreIds,
+        int ccdCount,
+        CancellationToken cancellationToken)
+    {
+        var zeroOffsets = physicalCoreIds.ToDictionary(id => id, _ => 0);
+        Emit("zero_offset_baseline_started", ("offsets", zeroOffsets));
+        await WriteAndVerifyAsync(zeroOffsets, cancellationToken);
+
+        var baselines = new List<ZeroOffsetBaseline>(ccdCount);
+        foreach (var ccdId in Enumerable.Range(0, ccdCount))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var measurementCore = ranking
+                .Where(core => core.CcdId == ccdId)
+                .OrderBy(core => core.Rank)
+                .First();
+            Emit("default_profile_started",
+                ("ccd_id", ccdId),
+                ("offsets", zeroOffsets));
+            await _workload.StartAsync(
+                measurementCore.LogicalCpuIds[0],
+                cancellationToken);
+            Emit("zero_offset_baseline_ccd_started",
+                ("ccd_id", ccdId),
+                ("core_id", measurementCore.PhysicalCoreId));
+            await WaitAsync(_algorithm.SettleTime, cancellationToken);
+            var measurement = await MeasureBaselineAsync(
+                measurementCore.PhysicalCoreId,
+                cancellationToken);
+            var baseline = new ZeroOffsetBaseline(
+                ccdId,
+                measurementCore.PhysicalCoreId,
+                measurement,
+                DateTimeOffset.UtcNow);
+            baselines.Add(baseline);
+            Emit("zero_offset_baseline_ccd_completed",
+                ("ccd_id", ccdId),
+                ("core_id", measurementCore.PhysicalCoreId),
+                ("voltage_v", measurement.RepresentativeVoltageV));
+        }
+
+        Emit("zero_offset_baseline_completed", ("ccd_count", ccdCount));
+        return baselines;
+    }
+
+    private sealed record ZeroOffsetBaseline(
+        int CcdId,
+        int PhysicalCoreId,
+        CandidateMeasurement Measurement,
+        DateTimeOffset CompletedAtUtc);
 
     private async Task<CoreAlignmentResult> AlignCoreAsync(
         RankedCore core,

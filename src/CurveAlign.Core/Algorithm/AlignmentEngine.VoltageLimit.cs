@@ -13,10 +13,11 @@ public sealed partial class AlignmentEngine
         IReadOnlyList<CcdAlignmentResult> ccdResults,
         CancellationToken cancellationToken)
     {
-        var defaultOffsets = alignmentResults.ToDictionary(
+        var alignmentOffsets = alignmentResults.ToDictionary(
             result => result.PhysicalCoreId,
             result => result.CalculatedOffset);
-        var alignmentByCore = alignmentResults.ToDictionary(result => result.PhysicalCoreId);
+        var alignmentByCore = alignmentResults.ToDictionary(
+            result => result.PhysicalCoreId);
         var startingVoltages = alignmentResults.ToDictionary(
             result => result.PhysicalCoreId,
             result => result.MeasuredVoltageV);
@@ -32,19 +33,19 @@ public sealed partial class AlignmentEngine
                 .ToArray();
             var referenceCore = ccdRanking.First(core =>
                 core.PhysicalCoreId == ccd.ReferenceCoreId);
-            var defaultProfile = await MeasureDefaultProfileAsync(
+            var alignedStartingProfile = await MeasureAlignedStartingProfileAsync(
                 ccdRanking,
                 alignmentByCore,
-                defaultOffsets,
+                alignmentOffsets,
                 referenceCore,
                 ccd.CcdId,
                 cancellationToken);
-            profiles.Add(defaultProfile);
             states.Add(new VoltageLimitCcdState(
                 ccd.CcdId,
                 ccdRanking,
-                defaultProfile,
-                VoltageProfiles.NextLowerTarget(defaultProfile.TargetVoltageV),
+                alignedStartingProfile,
+                VoltageProfiles.NextLowerTarget(
+                    alignedStartingProfile.TargetVoltageV),
                 startingVoltages));
         }
 
@@ -56,7 +57,7 @@ public sealed partial class AlignmentEngine
                 var profile = await MeasureTargetProfileAsync(
                     state.Ranking,
                     physicalCoreIds,
-                    defaultOffsets,
+                    alignmentOffsets,
                     state.PreviousProfile,
                     state.TargetVoltageV,
                     state.CcdId,
@@ -109,48 +110,97 @@ public sealed partial class AlignmentEngine
         return profiles;
     }
 
-    private async Task<VoltageProfileResult> MeasureDefaultProfileAsync(
+    private List<VoltageProfileResult> CreateZeroOffsetProfiles(
+        IReadOnlyList<RankedCore> ranking,
+        IReadOnlyList<ZeroOffsetBaseline> baselines)
+    {
+        var profiles = new List<VoltageProfileResult>(baselines.Count);
+        foreach (var baseline in baselines.OrderBy(item => item.CcdId))
+        {
+            var defaultVoltage = baseline.Measurement.RepresentativeVoltageV;
+            var results = ranking
+                .Where(core => core.CcdId == baseline.CcdId)
+                .OrderBy(core => core.Rank)
+                .Select(core =>
+                {
+                    var isMeasured =
+                        core.PhysicalCoreId == baseline.PhysicalCoreId;
+                    return new VoltageProfileCoreResult(
+                        core.PhysicalCoreId,
+                        0,
+                        isMeasured ? defaultVoltage : null,
+                        defaultVoltage,
+                        isMeasured ? 0 : null,
+                        MatchStatus.Matched,
+                        isMeasured
+                            ? [baseline.Measurement]
+                            : []);
+                })
+                .ToArray();
+            var profile = new VoltageProfileResult(
+                defaultVoltage,
+                true,
+                results,
+                baseline.CompletedAtUtc)
+            {
+                CcdId = baseline.CcdId,
+            };
+            profiles.Add(profile);
+            Emit("voltage_profile_completed",
+                ("ccd_id", baseline.CcdId),
+                ("profile", profile));
+        }
+        return profiles;
+    }
+
+    private async Task<VoltageProfileResult> MeasureAlignedStartingProfileAsync(
         IReadOnlyList<RankedCore> ranking,
         IReadOnlyDictionary<int, CoreAlignmentResult> alignmentByCore,
-        IReadOnlyDictionary<int, int> defaultOffsets,
+        IReadOnlyDictionary<int, int> alignmentOffsets,
         RankedCore referenceCore,
         int ccdId,
         CancellationToken cancellationToken)
     {
-        Emit("default_profile_started", ("ccd_id", ccdId), ("offsets", defaultOffsets));
-        await WriteAndVerifyAsync(defaultOffsets, cancellationToken);
+        Emit("voltage_limit_aligned_start_started",
+            ("ccd_id", ccdId),
+            ("offsets", alignmentOffsets));
+        await WriteAndVerifyAsync(alignmentOffsets, cancellationToken);
         await _workload.StartAsync(referenceCore.LogicalCpuIds[0], cancellationToken);
         await WaitAsync(_algorithm.SettleTime, cancellationToken);
-        var defaultMeasurement = await MeasureBaselineAsync(
+        var referenceMeasurement = await MeasureBaselineAsync(
             referenceCore.PhysicalCoreId,
             cancellationToken);
-        var defaultVoltage = defaultMeasurement.RepresentativeVoltageV;
-        var defaultResults = ranking.Select(core =>
+        var referenceVoltage = referenceMeasurement.RepresentativeVoltageV;
+        var results = ranking.Select(core =>
         {
             var alignment = alignmentByCore[core.PhysicalCoreId];
             var measured = core.PhysicalCoreId == referenceCore.PhysicalCoreId
-                ? defaultVoltage
+                ? referenceVoltage
                 : alignment.MeasuredVoltageV;
             return new VoltageProfileCoreResult(
                 core.PhysicalCoreId,
-                defaultOffsets[core.PhysicalCoreId],
+                alignmentOffsets[core.PhysicalCoreId],
                 measured,
-                defaultVoltage,
-                measured - defaultVoltage,
+                referenceVoltage,
+                measured - referenceVoltage,
                 alignment.Status,
                 core.PhysicalCoreId == referenceCore.PhysicalCoreId
-                    ? [defaultMeasurement]
+                    ? [referenceMeasurement]
                     : []);
         }).ToArray();
         var profile = new VoltageProfileResult(
-            defaultVoltage,
-            true,
-            defaultResults,
+            referenceVoltage,
+            false,
+            results,
             DateTimeOffset.UtcNow)
         {
             CcdId = ccdId,
         };
-        Emit("voltage_profile_completed", ("ccd_id", ccdId), ("profile", profile));
+        Emit("voltage_limit_aligned_start_completed",
+            ("ccd_id", ccdId),
+            ("target_voltage_v", referenceVoltage),
+            ("offsets", alignmentOffsets),
+            ("profile", profile));
         return profile;
     }
 
@@ -159,7 +209,7 @@ public sealed partial class AlignmentEngine
         IReadOnlyList<RankedCore> ranking,
         VoltageProfileResult previousProfile,
         double targetVoltageV,
-        IReadOnlyDictionary<int, double> startingVoltages)
+        IReadOnlyDictionary<int, double>? startingVoltages)
     {
         public int CcdId { get; } = ccdId;
         public IReadOnlyList<RankedCore> Ranking { get; } = ranking;
