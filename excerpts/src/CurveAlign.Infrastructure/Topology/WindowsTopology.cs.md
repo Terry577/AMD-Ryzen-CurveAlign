@@ -33,12 +33,14 @@
             .Select(group => checked((int)GetActiveProcessorCount((ushort)group)))
             .ToArray();
         var coreBytes = ReadRelationshipBuffer(RelationProcessorCore);
-        var numaBytes = ReadRelationshipBuffer(RelationNumaNode);
+        var numaBytes = ReadNumaRelationshipBuffer();
+        var numaNodeMappings = ParseNumaNodeMappings(numaBytes, activeCounts);
         return new WindowsTopologySnapshot(
             activeCounts,
             ParseProcessorCores(coreBytes, activeCounts))
         {
-            NumaNodes = ParseNumaNodes(numaBytes),
+            NumaNodes = numaNodeMappings.Select(node => node.NodeId).ToArray(),
+            NumaNodeMappings = numaNodeMappings,
         };
     }
 
@@ -46,13 +48,7 @@
         ReadOnlySpan<byte> bytes,
         IReadOnlyList<int> activeProcessorsPerGroup)
     {
-        if (activeProcessorsPerGroup.Count == 0 ||
-            activeProcessorsPerGroup.Any(count => count is < 1 or > 64))
-            throw new InvalidDataException(
-                "Processor groups must contain between 1 and 64 active processors.");
-        var offsets = new int[activeProcessorsPerGroup.Count];
-        for (var index = 1; index < offsets.Length; index++)
-            offsets[index] = offsets[index - 1] + activeProcessorsPerGroup[index - 1];
+        var offsets = CreateGroupOffsets(activeProcessorsPerGroup);
         var cores = new List<PhysicalCoreInfo>();
         var position = 0;
         var affinitySize = IntPtr.Size + 8;
@@ -85,7 +81,7 @@
                         record[(affinityOffset + IntPtr.Size)..(affinityOffset + IntPtr.Size + 2)]);
                     if (group >= activeProcessorsPerGroup.Count)
                         throw new InvalidDataException($"Unknown processor group {group}.");
-                    for (byte processor = 0;
+                    for (var processor = 0;
                          processor < activeProcessorsPerGroup[group];
                          processor++)
                     {
@@ -93,7 +89,7 @@
                             logical.Add(new LogicalProcessorLocation(
                                 offsets[group] + processor,
                                 group,
-                                processor));
+                                checked((byte)processor)));
                     }
                 }
                 if (logical.Count == 0)
@@ -119,6 +115,21 @@
             throw new InvalidDataException(
                 "A logical processor was assigned to more than one physical core.");
         return normalized;
+    }
+
+    private static int[] CreateGroupOffsets(
+        IReadOnlyList<int> activeProcessorsPerGroup)
+    {
+        if (activeProcessorsPerGroup.Count == 0 ||
+            activeProcessorsPerGroup.Any(count => count is < 1 or > 64))
+        {
+            throw new InvalidDataException(
+                "Processor groups must contain between 1 and 64 active processors.");
+        }
+        var offsets = new int[activeProcessorsPerGroup.Count];
+        for (var index = 1; index < offsets.Length; index++)
+            offsets[index] = offsets[index - 1] + activeProcessorsPerGroup[index - 1];
+        return offsets;
     }
 
     private static byte[] ReadRelationshipBuffer(int relationship)

@@ -319,10 +319,12 @@ public sealed class ResultApplicationViewModel : ObservableObject, IAsyncDisposa
         try
         {
             var configuration = CurrentConfiguration();
-            await _host.ApplyHardwareOffsetsAsync(
-                configuration,
-                CancellationToken.None);
-            StatusText = L["application_apply_complete"];
+            if (await _host.ApplyHardwareOffsetsAsync(
+                    configuration,
+                    CancellationToken.None))
+            {
+                StatusText = L["application_apply_complete"];
+            }
         }
         finally
         {
@@ -335,8 +337,12 @@ public sealed class ResultApplicationViewModel : ObservableObject, IAsyncDisposa
         IsWorking = true;
         try
         {
-            await _host.ApplyHardwareFmaxAsync(FmaxMhz, CancellationToken.None);
-            StatusText = L["application_fmax_complete"];
+            if (await _host.ApplyHardwareFmaxAsync(
+                    FmaxMhz,
+                    CancellationToken.None))
+            {
+                StatusText = L["application_fmax_complete"];
+            }
         }
         finally
         {

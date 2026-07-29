@@ -45,6 +45,7 @@ public sealed record HardwareInfoSnapshot
     public required HardwareInfoSource Source { get; init; }
     public required HardwareInfoDetails Hardware { get; init; }
     public required HardwareTopologyDetails Topology { get; init; }
+    public string? DeviceId { get; init; }
 
     public bool IsCurrent =>
         SchemaVersion == CurrentSchemaVersion &&
@@ -64,6 +65,12 @@ public sealed record HardwareInfoSnapshot
             throw new InvalidDataException("Hardware information is missing its hardware data.");
         if (Topology is null)
             throw new InvalidDataException("Hardware information is missing its topology data.");
+        if (DeviceId is not null &&
+            (DeviceId.Length != 64 || DeviceId.Any(character => !Uri.IsHexDigit(character))))
+        {
+            throw new InvalidDataException(
+                "Hardware information contains an invalid device fingerprint.");
+        }
         Require(Source.Backend, "source backend");
         Require(Source.Version, "source version");
         Require(Source.Command, "source command");

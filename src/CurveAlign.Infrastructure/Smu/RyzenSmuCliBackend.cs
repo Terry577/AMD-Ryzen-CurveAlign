@@ -52,7 +52,38 @@ public sealed class RyzenSmuCliBackend :
     }
 
     public async Task<string> GetVersionAsync(CancellationToken cancellationToken) =>
-        (await RunReadAsync("--version", cancellationToken)).StandardOutput.Trim();
+        NormalizeVersionOutput(
+            (await RunReadAsync("--version", cancellationToken)).StandardOutput);
+
+    public static string NormalizeVersionOutput(string output)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(output);
+        var line = output.Split(
+                ['\r', '\n'],
+                StringSplitOptions.RemoveEmptyEntries |
+                StringSplitOptions.TrimEntries)
+            .FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(line))
+            throw new BackendException("SMU CLI returned an empty version.");
+
+        var token = line.Split(
+                [' ', '\t'],
+                StringSplitOptions.RemoveEmptyEntries |
+                StringSplitOptions.TrimEntries)
+            .LastOrDefault(part => part.Any(char.IsDigit)) ?? line;
+        if (token.Length > 1 &&
+            (token[0] is 'v' or 'V') &&
+            char.IsDigit(token[1]))
+        {
+            token = token[1..];
+        }
+        var buildMetadata = token.IndexOf('+', StringComparison.Ordinal);
+        if (buildMetadata > 0)
+            token = token[..buildMetadata];
+        if (string.IsNullOrWhiteSpace(token) || token.Length > 32)
+            throw new BackendException("SMU CLI returned an invalid version.");
+        return token;
+    }
 
     public async Task<IReadOnlyDictionary<int, bool>> GetEnabledCoreStatusesAsync(
         CancellationToken cancellationToken) =>

@@ -65,8 +65,11 @@ public sealed partial class AlignmentEngine
         var results = new List<CoreAlignmentResult>();
         var ranking = new List<RankedCore>();
         var ccdResults = new List<CcdAlignmentResult>();
+        var zeroOffsetBaselines = new List<ZeroOffsetBaselineResult>();
+        var rankingBaselines = new List<ZeroOffsetBaselineResult>();
         var sessionCcdCount = 1;
         var profiles = new List<VoltageProfileResult>();
+        var alignedStartingProfiles = new List<VoltageProfileResult>();
         RankedCore? referenceCore = null;
         var referenceVoltage = double.NaN;
         var providerInitialized = false;
@@ -139,11 +142,11 @@ public sealed partial class AlignmentEngine
             await _workload.StartAsync(ranking[0].LogicalCpuIds[0], cancellationToken);
             Emit("workload_started");
 
-            var zeroOffsetBaselines = await MeasureZeroOffsetBaselinesAsync(
+            zeroOffsetBaselines.AddRange(await MeasureZeroOffsetBaselinesAsync(
                 ranking,
                 topology.PhysicalCoreIds,
                 ccdTopology.CcdCount,
-                cancellationToken);
+                cancellationToken));
             profiles.AddRange(CreateZeroOffsetProfiles(ranking, zeroOffsetBaselines));
 
             Transition(SessionState.MeasuringReference);
@@ -172,6 +175,11 @@ public sealed partial class AlignmentEngine
                 await WaitAsync(_algorithm.SettleTime, cancellationToken);
                 var measurement = await MeasureBaselineAsync(core.PhysicalCoreId, cancellationToken);
                 baselines[core.PhysicalCoreId] = measurement;
+                rankingBaselines.Add(new ZeroOffsetBaselineResult(
+                    core.CcdId,
+                    core.PhysicalCoreId,
+                    measurement,
+                    measurement.CapturedAtUtc));
                 Emit("baseline_completed",
                     ("core_id", core.PhysicalCoreId),
                     ("ccd_id", core.CcdId),
@@ -288,6 +296,7 @@ public sealed partial class AlignmentEngine
                     results,
                     topology.PhysicalCoreIds,
                     ccdResults,
+                    alignedStartingProfiles,
                     cancellationToken));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -441,10 +450,13 @@ public sealed partial class AlignmentEngine
         {
             CcdCount = sessionCcdCount,
             CcdResults = ccdResults,
+            ZeroOffsetBaselines = zeroOffsetBaselines,
+            RankingBaselines = rankingBaselines,
+            AlignedStartingProfiles = alignedStartingProfiles,
         };
     }
 
-    private async Task<IReadOnlyList<ZeroOffsetBaseline>> MeasureZeroOffsetBaselinesAsync(
+    private async Task<IReadOnlyList<ZeroOffsetBaselineResult>> MeasureZeroOffsetBaselinesAsync(
         IReadOnlyList<RankedCore> ranking,
         IReadOnlyList<int> physicalCoreIds,
         int ccdCount,
@@ -454,7 +466,7 @@ public sealed partial class AlignmentEngine
         Emit("zero_offset_baseline_started", ("offsets", zeroOffsets));
         await WriteAndVerifyAsync(zeroOffsets, cancellationToken);
 
-        var baselines = new List<ZeroOffsetBaseline>(ccdCount);
+        var baselines = new List<ZeroOffsetBaselineResult>(ccdCount);
         foreach (var ccdId in Enumerable.Range(0, ccdCount))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -475,7 +487,7 @@ public sealed partial class AlignmentEngine
             var measurement = await MeasureBaselineAsync(
                 measurementCore.PhysicalCoreId,
                 cancellationToken);
-            var baseline = new ZeroOffsetBaseline(
+            var baseline = new ZeroOffsetBaselineResult(
                 ccdId,
                 measurementCore.PhysicalCoreId,
                 measurement,
@@ -490,12 +502,6 @@ public sealed partial class AlignmentEngine
         Emit("zero_offset_baseline_completed", ("ccd_count", ccdCount));
         return baselines;
     }
-
-    private sealed record ZeroOffsetBaseline(
-        int CcdId,
-        int PhysicalCoreId,
-        CandidateMeasurement Measurement,
-        DateTimeOffset CompletedAtUtc);
 
     private async Task<CoreAlignmentResult> AlignCoreAsync(
         RankedCore core,

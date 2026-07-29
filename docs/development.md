@@ -14,6 +14,8 @@
 
 - 结果应用领域服务：`CurveAlign.Core/Application`；
 
+- DeviceId：`CurveAlign.Infrastructure/Identity`；
+
 UI 修改后在 Windows 运行：
 
 截图模式不会触发开始命令或硬件写入。

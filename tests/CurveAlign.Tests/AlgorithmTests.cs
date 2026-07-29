@@ -200,6 +200,20 @@ public sealed class AlgorithmTests
         Assert.True(result.RestoredToZero);
         Assert.True(result.RestoredFmax);
         Assert.Equal(4, result.Results.Count);
+        var zeroOffsetBaseline = Assert.Single(result.ZeroOffsetBaselines);
+        Assert.Equal(0, zeroOffsetBaseline.CcdId);
+        Assert.Equal(0, zeroOffsetBaseline.PhysicalCoreId);
+        Assert.Equal(
+            zeroOffsetBaseline.Measurement.Statistics.SampleCount,
+            zeroOffsetBaseline.Measurement.Samples.Count);
+        Assert.NotEmpty(zeroOffsetBaseline.Measurement.Samples);
+        Assert.Equal(4, result.RankingBaselines.Count);
+        Assert.Equal(
+            [0, 1, 2, 3],
+            result.RankingBaselines.Select(item => item.PhysicalCoreId));
+        Assert.All(
+            result.RankingBaselines,
+            baseline => Assert.NotEmpty(baseline.Measurement.Samples));
         var defaultProfile = Assert.Single(result.VoltageProfiles);
         Assert.True(defaultProfile.IsDefaultProfile);
         Assert.All(defaultProfile.Results, core => Assert.Equal(0, core.Offset));
@@ -352,6 +366,22 @@ public sealed class AlgorithmTests
                 Assert.Equal(6, ccd.CoreRanking.Count);
             });
         Assert.Equal([(0, 0), (1, 6)], references);
+        Assert.Equal([0, 1], result.ZeroOffsetBaselines.Select(item => item.CcdId));
+        Assert.All(
+            result.ZeroOffsetBaselines,
+            baseline =>
+            {
+                Assert.NotEmpty(baseline.Measurement.Samples);
+                Assert.Equal(
+                    baseline.Measurement.Statistics.SampleCount,
+                    baseline.Measurement.Samples.Count);
+            });
+        Assert.Equal(12, result.RankingBaselines.Count);
+        Assert.Equal(
+            Enumerable.Range(0, 12),
+            result.RankingBaselines
+                .Select(item => item.PhysicalCoreId)
+                .Order());
         Assert.True(result.Results.Single(item => item.PhysicalCoreId == 0).IsGoldCore);
         var ccd1First = result.Results.Single(item => item.PhysicalCoreId == 6);
         Assert.Equal(1, ccd1First.QualityRank);
@@ -572,6 +602,17 @@ public sealed class AlgorithmTests
         Assert.DoesNotContain(
             result.VoltageProfiles,
             profile => displayedAlignedProfiles.ContainsValue(profile));
+        Assert.Equal(
+            displayedAlignedProfiles.OrderBy(item => item.Key).Select(item => item.Value),
+            result.AlignedStartingProfiles.OrderBy(profile => profile.CcdId));
+        Assert.All(
+            result.AlignedStartingProfiles,
+            profile => Assert.NotEmpty(
+                Assert.Single(
+                    profile.Results,
+                    core => core.Measurements.Count > 0)
+                    .Measurements[0]
+                    .Samples));
     }
 
     [Fact]
