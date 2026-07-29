@@ -75,6 +75,18 @@
         Assert.Contains("isRealHardware", errors.Keys);
     }
 
+    public void UploadBeforeHardwareRestorationIsRejected()
+    {
+        var request = CreateValidRequest() with
+        {
+            RestoredHardwareState = false
+        };
+
+        var errors = _validator.Validate(request);
+
+        Assert.Contains("restoredHardwareState", errors.Keys);
+    }
+
     public void MeasurementCcdMustMatchPhysicalCoreTopology()
     {
         var request = CreateValidRequest() with
