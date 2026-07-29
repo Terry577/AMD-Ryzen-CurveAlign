@@ -7,3 +7,10 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 日期 / Date | 版本 / Tag | 修改 / Change |
 |---|---|---|
 | 2026-07-29 |  | chore: initialize CurveAlign Cloud |
+| 2026-07-30 |  | build cloud platform and secure admin login |
+| 2026-07-30 |  | make admin dashboard client-version agnostic |
+| 2026-07-30 |  | add device telemetry management |
+| 2026-07-30 |  | support public 0.6 telemetry uploads |
+| 2026-07-30 |  | preserve ranking samples and bound decompression |
+| 2026-07-30 |  | secure device telemetry and admin controls |
+| 2026-07-30 |  | Merge cloud platform admin login |
