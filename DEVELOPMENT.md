@@ -72,3 +72,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-29 |  | docs: update v0.5.5 documentation |
 | 2026-07-29 |  | docs: refresh current product overview |
 | 2026-07-30 |  | Add opt-in telemetry and version metadata |
+| 2026-07-30 |  | fix telemetry receipt formatting |
