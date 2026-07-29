@@ -12,3 +12,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-30 |  | add device telemetry management |
 | 2026-07-30 |  | support public 0.6 telemetry uploads |
 | 2026-07-30 |  | preserve ranking samples and bound decompression |
+| 2026-07-30 |  | secure device telemetry and admin controls |
