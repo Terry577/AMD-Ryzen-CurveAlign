@@ -10,6 +10,8 @@ public sealed class HardwareInfoStore
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         WriteIndented = true,
         UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+        DefaultIgnoreCondition =
+            System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
     };
 
     private readonly string _path;
@@ -101,18 +103,60 @@ public sealed class HardwareInfoCache(
         bool captureAllowed,
         CancellationToken cancellationToken)
     {
+        return await EnsureCurrentAsync(
+            captureAllowed,
+            expectedDeviceId: null,
+            cancellationToken);
+    }
+
+    public async Task<HardwareInfoSnapshot?> EnsureCurrentAsync(
+        bool captureAllowed,
+        string? expectedDeviceId,
+        CancellationToken cancellationToken)
+    {
         var existing = await LoadAsync(cancellationToken);
-        if (existing?.IsCurrent == true || !captureAllowed)
+        var identityMatches =
+            expectedDeviceId is null ||
+            string.Equals(
+                existing?.DeviceId,
+                expectedDeviceId,
+                StringComparison.OrdinalIgnoreCase);
+        if (existing?.IsCurrent == true && identityMatches)
             return existing;
-        return await RefreshAsync(cancellationToken);
+        if (!captureAllowed)
+            return identityMatches ? existing : null;
+        return await RefreshAsync(expectedDeviceId, cancellationToken);
     }
 
     public async Task<HardwareInfoSnapshot> RefreshAsync(
         CancellationToken cancellationToken)
     {
-        var candidate = await provider.CaptureAsync(cancellationToken);
+        return await RefreshAsync(
+            deviceId: null,
+            cancellationToken);
+    }
+
+    public async Task<HardwareInfoSnapshot> RefreshAsync(
+        string? deviceId,
+        CancellationToken cancellationToken)
+    {
+        var candidate = await provider.CaptureAsync(cancellationToken) with
+        {
+            DeviceId = deviceId,
+        };
         await store.SaveAsync(candidate, cancellationToken);
         Current = candidate;
         return candidate;
+    }
+
+    public async Task ClearDeviceBindingAsync(
+        CancellationToken cancellationToken)
+    {
+        var existing = Current ?? await LoadAsync(cancellationToken);
+        if (existing?.DeviceId is null)
+            return;
+        var unbound = existing with { DeviceId = null };
+        await store.SaveAsync(unbound, cancellationToken);
+        Current = unbound;
     }
 }

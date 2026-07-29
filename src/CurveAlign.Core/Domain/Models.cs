@@ -180,6 +180,12 @@ public sealed record CcdAlignmentResult(
     double ReferenceVoltageV,
     IReadOnlyList<int> CoreRanking);
 
+public sealed record ZeroOffsetBaselineResult(
+    int CcdId,
+    int PhysicalCoreId,
+    CandidateMeasurement Measurement,
+    DateTimeOffset CompletedAtUtc);
+
 public sealed record VoltageProfileCoreResult(
     int PhysicalCoreId,
     int Offset,
@@ -218,4 +224,7 @@ public sealed record AlignmentSessionResult(
 {
     public int CcdCount { get; init; } = 1;
     public IReadOnlyList<CcdAlignmentResult> CcdResults { get; init; } = [];
+    public IReadOnlyList<ZeroOffsetBaselineResult> ZeroOffsetBaselines { get; init; } = [];
+    public IReadOnlyList<ZeroOffsetBaselineResult> RankingBaselines { get; init; } = [];
+    public IReadOnlyList<VoltageProfileResult> AlignedStartingProfiles { get; init; } = [];
 }

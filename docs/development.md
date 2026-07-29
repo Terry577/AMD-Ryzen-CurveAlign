@@ -14,6 +14,8 @@
 
 - 结果应用领域服务：`CurveAlign.Core/Application`；
 
+- DeviceId：`CurveAlign.Infrastructure/Identity`；
+
 UI 修改后在 Windows 运行：
 
 截图模式不会触发开始命令或硬件写入。
@@ -30,6 +32,10 @@ UI 修改后在 Windows 运行：
 
 - 应用配置测试机器/拓扑绑定、结果筛选、完整双 CCD 档、写入读回及 CO/FMax 独立
   回滚、实测电压归因和计划任务实际状态；
+
+- 访问测试覆盖精确版本/类型/HardwareId、签名请求与响应、时间戳、nonce 重放和
+  离线 fail closed；还应覆盖普通启动、真实计算、硬件冒烟测试、手动应用 CO/FMax
+  和无界面开机写入的所有调用点；
 
 - Helper 在 Windows Release 构建并进行协议冒烟；
 

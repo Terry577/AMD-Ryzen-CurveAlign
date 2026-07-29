@@ -3,52 +3,6 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
-    public MainViewModel(
-        IUserInteraction interaction,
-        string? componentRoot = null,
-        string? dotnetRoot = null,
-        HardwareInfoCache? hardwareInfoCache = null)
-    {
-        _interaction = interaction;
-        _uiContext = SynchronizationContext.Current ?? new SynchronizationContext();
-        _applicationRoot = AppContext.BaseDirectory;
-        _componentRoot = Path.GetFullPath(componentRoot ?? _applicationRoot);
-        _dotnetRoot = string.IsNullOrWhiteSpace(dotnetRoot)
-            ? null
-            : Path.GetFullPath(dotnetRoot);
-        _settingsStore = new SettingsStore(Path.Combine(_applicationRoot, "settings.json"));
-        _applicationConfigStore = new ApplicationConfigStore(
-            Path.Combine(_applicationRoot, "configs", "active.json"));
-        _applicationAuditWriter = new ApplicationAuditWriter(
-            Path.Combine(_applicationRoot, "logs", "hardware-application.jsonl"));
-        _hardwareInfoCache = hardwareInfoCache ?? new HardwareInfoCache(
-            new HardwareInfoStore(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "CurveAlign",
-                "hardware-info.json")),
-            new ArcaHardwareInfoProvider(ArcaSmuPath, _dotnetRoot));
-        L = new Localizer(UiLanguage.System);
-        DetectCommand = new AsyncCommand(DetectEnvironmentAsync, () => IsIdle, HandleCommandError);
-        RefreshSensorsCommand = new AsyncCommand(RefreshSensorsAsync, () => IsIdle, HandleCommandError);
-        ValidateRankingCommand = new RelayCommand(ValidateRanking, () => IsIdle);
-        StartCommand = new AsyncCommand(StartAlignmentAsync, () => IsIdle, HandleCommandError);
-        StopCommand = new RelayCommand(
-            StopAlignment,
-            () => IsBusy && !IsSmokeTestRunning);
-        SmokeTestCommand = new AsyncCommand(RunSmokeTestAsync, () => IsIdle && HardwareMode, HandleCommandError);
-        DecreaseFmaxCommand = new RelayCommand(() => AdjustFmax(-25), () => IsIdle && FmaxAvailable);
-        IncreaseFmaxCommand = new RelayCommand(() => AdjustFmax(25), () => IsIdle && FmaxAvailable);
-        OpenResultsCommand = new RelayCommand(
-            () => _interaction.OpenFolder(_lastReportDirectory ?? ReportsRoot),
-            () => Directory.Exists(_lastReportDirectory ?? ReportsRoot));
-        OpenLogsCommand = new RelayCommand(
-            () => _interaction.OpenFolder(LogsRoot),
-            () => Directory.Exists(LogsRoot));
-        OpenResultApplicationCommand = new RelayCommand(
-            () => ResultApplicationRequested?.Invoke(this, EventArgs.Empty),
-            () => CanOpenResultApplication);
-    }
-
     public void SelectCcd(int ccdId)
     {
         if (!IsIdle || ccdId < 0 || ccdId >= (_ccdTopology?.CcdCount ?? 1))
@@ -202,63 +156,71 @@
             cancellationToken);
     }
 
-    internal async Task ApplyHardwareFmaxAsync(
+    internal async Task<bool> ApplyHardwareFmaxAsync(
         int fmaxMhz,
         CancellationToken cancellationToken)
     {
         EnsureHardwareApplicationReady();
-        if (!ApplicationFmaxAvailable)
-            throw new InvalidOperationException(L["application_fmax_unavailable"]);
-        Limits.ValidateFmax(fmaxMhz);
-        var previewBackend = CreateApplicationBackend(hardwareWritesEnabled: false);
-        _ = await previewBackend.ValidateTopologyAsync(cancellationToken);
-        var current = await previewBackend.GetFmaxAsync(cancellationToken);
-        if ((RequiresPhraseConfirmation &&
-             !await _interaction.RequirePhraseAsync(
-                 L["application_apply_phrase"],
-                 "I UNDERSTAND",
-                 L["application_fmax_title"])) ||
-            !await _interaction.ConfirmAsync(
-                L.Format("application_fmax_warning", current, fmaxMhz),
-                L["application_fmax_title"]))
-            return;
-
         IsInitializing = true;
         try
         {
-            var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
-            _ = await backend.ValidateTopologyAsync(cancellationToken);
-            var result = await HardwareConfigurationApplier.ApplyFmaxAsync(
-                backend,
-                fmaxMhz,
-                cancellationToken);
-            await WriteApplicationAuditAsync(
-                "apply_fmax",
-                true,
-                null,
-                null,
-                null,
-                result.PreviousFmaxMhz,
-                result.AppliedFmaxMhz,
-                null);
-            SelectedFmaxMhz = result.AppliedFmaxMhz;
-            _detectedFmaxMhz = result.AppliedFmaxMhz;
-            await _interaction.ShowInformationAsync(
-                L["application_fmax_complete"],
-                L["application_fmax_title"]);
-        }
-        catch (Exception exception)
-        {
-            await WriteApplicationAuditAsync(
-                "apply_fmax",
-                false,
-                null,
-                null,
-                null,
-                current,
-                fmaxMhz,
-                exception);
-            throw;
+            if (!await EnsureClientVersionAllowedAsync(cancellationToken))
+                return false;
+            if (!ApplicationFmaxAvailable)
+                throw new InvalidOperationException(L["application_fmax_unavailable"]);
+            Limits.ValidateFmax(fmaxMhz);
+            var previewBackend = CreateApplicationBackend(hardwareWritesEnabled: false);
+            _ = await previewBackend.ValidateTopologyAsync(cancellationToken);
+            var current = await previewBackend.GetFmaxAsync(cancellationToken);
+            if ((RequiresPhraseConfirmation &&
+                 !await _interaction.RequirePhraseAsync(
+                     L["application_apply_phrase"],
+                     "I UNDERSTAND",
+                     L["application_fmax_title"])) ||
+                !await _interaction.ConfirmAsync(
+                    L.Format("application_fmax_warning", current, fmaxMhz),
+                    L["application_fmax_title"]))
+            {
+                return false;
+            }
+
+            try
+            {
+                var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
+                _ = await backend.ValidateTopologyAsync(cancellationToken);
+                var result = await HardwareConfigurationApplier.ApplyFmaxAsync(
+                    backend,
+                    fmaxMhz,
+                    cancellationToken);
+                await WriteApplicationAuditAsync(
+                    "apply_fmax",
+                    true,
+                    null,
+                    null,
+                    null,
+                    result.PreviousFmaxMhz,
+                    result.AppliedFmaxMhz,
+                    null);
+                SelectedFmaxMhz = result.AppliedFmaxMhz;
+                _detectedFmaxMhz = result.AppliedFmaxMhz;
+                await _interaction.ShowInformationAsync(
+                    L["application_fmax_complete"],
+                    L["application_fmax_title"]);
+                return true;
+            }
+            catch (Exception exception)
+            {
+                await WriteApplicationAuditAsync(
+                    "apply_fmax",
+                    false,
+                    null,
+                    null,
+                    null,
+                    current,
+                    fmaxMhz,
+                    exception);
+                throw;
+            }
         }
         finally
         {

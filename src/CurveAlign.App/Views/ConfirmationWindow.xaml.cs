@@ -8,7 +8,10 @@ public partial class ConfirmationWindow : SmoothWindow
     public ConfirmationWindow(
         string message,
         string title,
-        UiLanguage language)
+        UiLanguage language,
+        string? continueText = null,
+        string? cancelText = null,
+        string? hint = null)
     {
         InitializeComponent();
         Title = title;
@@ -28,6 +31,12 @@ public partial class ConfirmationWindow : SmoothWindow
             CancelButton.Content = "Cancel";
             ContinueButton.Content = "Continue";
         }
+        if (!string.IsNullOrWhiteSpace(continueText))
+            ContinueButton.Content = continueText;
+        if (!string.IsNullOrWhiteSpace(cancelText))
+            CancelButton.Content = cancelText;
+        if (!string.IsNullOrWhiteSpace(hint))
+            DialogHint.Text = hint;
     }
 
     private void Continue_Click(object sender, RoutedEventArgs e) =>

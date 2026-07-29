@@ -5,7 +5,7 @@
 ```csharp
     public async Task VoltageSamplesUpdateTheActiveTableRowImmediately()
     {
-        await using var viewModel = new MainViewModel(new SilentInteraction());
+        await using var viewModel = CreateViewModel();
         var row = Row(2);
         viewModel.CoreRows.Add(row);
 
@@ -27,7 +27,7 @@
 
     public async Task BaselineCompletionUpdatesTheMeasuredCoreRow()
     {
-        await using var viewModel = new MainViewModel(new SilentInteraction());
+        await using var viewModel = CreateViewModel();
         var row = Row(1);
         row.CurrentCo = -40;
         viewModel.CoreRows.Add(row);
@@ -48,7 +48,7 @@
 
     public async Task SuccessfulRestoreResetsEveryDisplayedCurrentCo()
     {
-        await using var viewModel = new MainViewModel(new SilentInteraction());
+        await using var viewModel = CreateViewModel();
         foreach (var core in Enumerable.Range(0, 4))
         {
             var row = Row(core);
@@ -64,7 +64,7 @@
 
     public async Task ResultApplicationDisplaysTheRecordedFmax()
     {
-        await using var host = new MainViewModel(new SilentInteraction());
+        await using var host = CreateViewModel();
         host.PrepareResultApplicationForScreenshot();
         await using var viewModel = new ResultApplicationViewModel(host);
 
@@ -96,7 +96,7 @@
 
     public async Task CompletedResultsHideStatusAndKeepProfileValues()
     {
-        await using var viewModel = new MainViewModel(new SilentInteraction());
+        await using var viewModel = CreateViewModel();
         foreach (var core in Enumerable.Range(0, 8))
             viewModel.CoreRows.Add(Row(core));
 
@@ -109,38 +109,9 @@
             row => Assert.Equal(3, row.Profiles.Count));
     }
 
-    public async Task DualCcdViewSwitchesWithEngineEventsAndKeepsCcd1Normal()
-    {
-        await using var viewModel = new MainViewModel(new SilentInteraction());
-        viewModel.PrepareDualCcdForScreenshot(0);
-
-        Assert.True(viewModel.Ccd1Available);
-        Assert.Equal(8, viewModel.VisibleCoreRows.Count);
-        Assert.Contains(
-            viewModel.VisibleCoreRows,
-            row => row.BaseType == viewModel.L["gold_core"]);
-        Assert.Contains(
-            viewModel.VisibleCoreRows,
-            row => row.BaseType == viewModel.L["silver_core"]);
-
-        viewModel.ApplyEngineEvent(Event(
-            "baseline_completed",
-            ("ccd_id", 1),
-            ("core_id", 8),
-            ("voltage_v", 1.2150),
-            ("scanned_cores", 9),
-            ("total_cores", 16)));
-
-        Assert.Equal(1, viewModel.SelectedCcdId);
-        Assert.Equal(Enumerable.Range(8, 8), viewModel.VisibleCoreRows.Select(row => row.CoreId));
-        Assert.All(
-            viewModel.VisibleCoreRows,
-            row => Assert.Equal(viewModel.L["normal"], row.BaseType));
-    }
-
     public async Task DualCcdVoltageProfileColumnsFollowTheSelectedCcd()
     {
-        await using var viewModel = new MainViewModel(new SilentInteraction());
+        await using var viewModel = CreateViewModel();
         viewModel.PrepareDualCcdForScreenshot(0);
         var ccd0Profile = new VoltageProfileResult(
             1.20,

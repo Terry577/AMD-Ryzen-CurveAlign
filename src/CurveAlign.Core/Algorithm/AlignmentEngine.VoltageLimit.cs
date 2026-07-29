@@ -11,6 +11,7 @@ public sealed partial class AlignmentEngine
         IReadOnlyList<CoreAlignmentResult> alignmentResults,
         IReadOnlyList<int> physicalCoreIds,
         IReadOnlyList<CcdAlignmentResult> ccdResults,
+        List<VoltageProfileResult> alignedStartingProfiles,
         CancellationToken cancellationToken)
     {
         var alignmentOffsets = alignmentResults.ToDictionary(
@@ -40,6 +41,7 @@ public sealed partial class AlignmentEngine
                 referenceCore,
                 ccd.CcdId,
                 cancellationToken);
+            alignedStartingProfiles.Add(alignedStartingProfile);
             states.Add(new VoltageLimitCcdState(
                 ccd.CcdId,
                 ccdRanking,
@@ -112,7 +114,7 @@ public sealed partial class AlignmentEngine
 
     private List<VoltageProfileResult> CreateZeroOffsetProfiles(
         IReadOnlyList<RankedCore> ranking,
-        IReadOnlyList<ZeroOffsetBaseline> baselines)
+        IReadOnlyList<ZeroOffsetBaselineResult> baselines)
     {
         var profiles = new List<VoltageProfileResult>(baselines.Count);
         foreach (var baseline in baselines.OrderBy(item => item.CcdId))

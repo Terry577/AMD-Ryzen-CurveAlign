@@ -47,6 +47,24 @@
         Measurements = result.Measurements.Select(MeasurementPayload),
     };
 
+    private static object ProfilePayload(VoltageProfileResult profile) => new
+    {
+        profile.CcdId,
+        profile.TargetVoltageV,
+        profile.IsDefaultProfile,
+        CompletedAt = profile.CompletedAtUtc,
+        Results = profile.Results.Select(result => new
+        {
+            result.PhysicalCoreId,
+            result.Offset,
+            result.MeasuredVoltageV,
+            result.TargetVoltageV,
+            result.VoltageDeltaV,
+            Status = AlignmentEngine.StatusValue(result.Status),
+            Measurements = result.Measurements.Select(MeasurementPayload),
+        }),
+    };
+
     private static object MeasurementPayload(CandidateMeasurement measurement) => new
     {
         measurement.PhysicalCoreId,
@@ -74,6 +92,9 @@
             sample.VoltageV,
             sample.SensorId,
             sample.Provider,
+            sample.Sequence,
+            sample.UpdateSequence,
+            sample.ValueChanged,
         }),
     };
 

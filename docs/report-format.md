@@ -12,6 +12,10 @@
 使用自己的 CO `0` 双窗口 10% 截尾均值。目标电压档也带 `ccd_id`，不能把 CCD0
 参考或某一档目标当作另一 CCD 的目标。
 
+参考核心的 `results[].measurements` 可能直接复用同一排名基线；这不会改变本地
+样本内容。云端映射会先发送一次 `ranking_baseline` 电压序列，再把复用的
+`alignment_final` 标为 `carriedForward` 且样本数组为空，避免重复传输。
+
 - 核心、候选 CO、捕获时间；
 
 - 代表电压、参考电压、绝对误差；
@@ -20,16 +24,27 @@
 
 - 平均/最大采样间隔；
 
+- 完整原始样本数组。每个 JSON 样本还包含 `sequence`、`update_sequence` 和
+  `value_changed`，用于区分流序号、传感器更新序号以及值是否发生变化。
+
+以上是本地报告契约。若一次统计检查失败后成功重试，`CandidateMeasurement` 只保留
+最终成功窗口；被重试替代的失败窗口只可能出现在运行日志事件中，不属于完成结果的
+原始样本。
+
 参考核心可能复用对齐基线测量。默认电压档在体质检验前独立测量，每个 CCD 只让一个
 测量核心携带原始 `measurements`；目标电压档则只保留实际搜索过的测量，因此并非
 每个 profile result 都拥有原始 `measurements`。
 
-第一项为 `is_default_profile: true`，其完整布局固定为所有核心 CO=0；
+启用负压极限测试时，每个 CCD 在最终对齐完成后，以最终完整 CO 布局重新测量一次
+内部起点。该数组保存这一步的完整布局、代表电压和实际候选，供运行过程、诊断和
+经同意上传使用；它不是额外的用户可选最终配置，也不会替代 `results`。
+
+每个 CCD 都有一项 `is_default_profile: true`，其完整布局固定为所有核心 CO=0；
 `target_voltage_v` 是在体质检验和对齐前写入该布局后测得的当前 CCD 基准电压。
 只有实际运行轻负载的测量核心带测量值，其余核心的 `measured_voltage_v` 为
 `null`。该档只用于记录和结果应用，不作为排名、对齐或极限步进的输入。若启用极限
-负压测试，后续目标档仍以最终对齐后的完整 CO 布局和重新测得的参考电压作为内部
-起点，如 `1.2000 V`、`1.1800 V`；这个内部对齐起点不会重复写入结果列表。
+负压测试，后续目标档仍以 `aligned_starting_profiles` 记录的最终对齐布局和重新
+测得的参考电压作为内部起点，如 `1.2000 V`、`1.1800 V`。
 
 每个 profile result 记录核心、CO、测量电压、目标、电压差、状态和本档候选。
 多 CCD 会话按同步轮次写入：先记录全部 CCD 的默认档，再依次记录本轮 CCD0、CCD1
@@ -38,10 +53,11 @@
 ## CSV
 
 每个默认对齐候选一行，包含核心、排名、CO、捕获时间、统计值、采样间隔和绝对误差。
-目标电压档候选的完整细节保留在 JSON 的 `voltage_profiles[].results[].measurements`。
+`zero_offset_baselines`、`ranking_baselines` 与目标电压档候选的完整细节只保留在
+JSON；后者位于 `voltage_profiles[].results[].measurements`。
 
 每个默认对齐原始样本一行，包含核心、排名、候选 CO、单调时间、UTC 时间、电压、
-传感器 ID 和 Provider。该文件可能很大。
+传感器 ID 和 Provider。该文件可能很大；CO=0 与排名基线仍需读取 `result.json`。
 
 每个档位、每个核心一行：
 

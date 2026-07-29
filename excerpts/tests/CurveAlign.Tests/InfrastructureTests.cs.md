@@ -436,10 +436,23 @@
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(2, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.5.5", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.6.0", root.GetProperty("application").GetProperty("version").GetString());
         Assert.Equal(1, root.GetProperty("cpu").GetProperty("ccd_count").GetInt32());
         Assert.Single(root.GetProperty("session").GetProperty("ccd_rankings").EnumerateArray());
         Assert.Single(root.GetProperty("ccd_references").EnumerateArray());
+        var baseline = Assert.Single(
+            root.GetProperty("zero_offset_baselines").EnumerateArray());
+        Assert.Equal(0, baseline.GetProperty("ccd_id").GetInt32());
+        var baselineSamples = baseline
+            .GetProperty("measurement")
+            .GetProperty("samples")
+            .EnumerateArray()
+            .ToArray();
+        Assert.Equal(2, baselineSamples.Length);
+        Assert.Equal(7, baselineSamples[0].GetProperty("sequence").GetInt64());
+        Assert.Equal(11, baselineSamples[0].GetProperty("update_sequence").GetInt64());
+        Assert.True(baselineSamples[0].GetProperty("value_changed").GetBoolean());
+        Assert.Single(root.GetProperty("aligned_starting_profiles").EnumerateArray());
         Assert.True(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
         Assert.True(File.Exists(paths.ResultsCsv));
