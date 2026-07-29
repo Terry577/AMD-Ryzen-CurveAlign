@@ -69,3 +69,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-29 |  | release: CurveAlign v0.5.4 |
 | 2026-07-29 | `arca/v0.5.4` | test: make CCD labels locale-independent |
 | 2026-07-29 | `arca/v0.5.5` | release: CurveAlign v0.5.5 |
+| 2026-07-29 |  | docs: update v0.5.5 documentation |

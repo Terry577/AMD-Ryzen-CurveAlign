@@ -12,6 +12,8 @@
 
 - 设置与报告：`CurveAlign.Infrastructure/Persistence`；
 
+- 结果应用领域服务：`CurveAlign.Core/Application`；
+
 UI 修改后在 Windows 运行：
 
 截图模式不会触发开始命令或硬件写入。
@@ -27,7 +29,7 @@ UI 修改后在 Windows 运行：
 - 设置和报告测试公共 wire/schema 契约；
 
 - 应用配置测试机器/拓扑绑定、结果筛选、完整双 CCD 档、写入读回及 CO/FMax 独立
-  回滚；
+  回滚、实测电压归因和计划任务实际状态；
 
 - Helper 在 Windows Release 构建并进行协议冒烟；
 
