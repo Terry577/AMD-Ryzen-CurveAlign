@@ -7,3 +7,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 日期 / Date | 版本 / Tag | 修改 / Change |
 |---|---|---|
 | 2026-07-29 |  | chore: initialize CurveAlign Cloud |
+| 2026-07-30 |  | build cloud platform and secure admin login |
