@@ -55,14 +55,23 @@
     </Border>
 
     <Grid Grid.Row="2" Margin="0,10,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
       <TextBlock x:Name="SafeDefaultText"
+                 Margin="0,0,12,0"
                  VerticalAlignment="Center"
                  FontSize="12"
-                 Foreground="{StaticResource MutedBrush}" />
-      <StackPanel Orientation="Horizontal"
+                 Foreground="{StaticResource MutedBrush}"
+                 TextTrimming="CharacterEllipsis" />
+      <StackPanel Grid.Column="1"
+                  Orientation="Horizontal"
                   HorizontalAlignment="Right"
                   VerticalAlignment="Center">
         <Button x:Name="ContinueButton"
+                Width="Auto"
+                MinWidth="132"
                 IsDefault="False"
                 Style="{StaticResource DialogDangerButton}"
                 Click="Continue_Click" />

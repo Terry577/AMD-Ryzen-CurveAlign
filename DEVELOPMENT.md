@@ -79,3 +79,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-30 |  | feat: record hardware measurements across the frequency sweep |
 | 2026-07-30 |  | fix: include release workflow in staged builds |
 | 2026-07-30 |  | perf: reuse fixed alignment during contribution sweep |
+| 2026-07-30 |  | fix: continue startup without a second launch after confirmation |
