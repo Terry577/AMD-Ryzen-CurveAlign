@@ -16,6 +16,8 @@
 
 - DeviceId：`CurveAlign.Infrastructure/Identity`；
 
+- 普通测试数据、队列、传输与访问门禁：`CurveAlign.Infrastructure/Cloud`；
+
 UI 修改后在 Windows 运行：
 
 截图模式不会触发开始命令或硬件写入。

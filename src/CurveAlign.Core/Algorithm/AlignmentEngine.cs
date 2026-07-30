@@ -683,9 +683,28 @@ public sealed partial class AlignmentEngine
     private async Task<CandidateMeasurement> MeasureBaselineAsync(
         int physicalCoreId,
         CancellationToken cancellationToken)
+        => await MeasureStableVoltageAsync(
+            physicalCoreId,
+            0,
+            0,
+            cancellationToken);
+
+    private async Task<CandidateMeasurement> MeasureStableVoltageAsync(
+        int physicalCoreId,
+        int offset,
+        double referenceVoltage,
+        CancellationToken cancellationToken)
     {
-        var first = await MeasureCandidateAsync(physicalCoreId, 0, 0, cancellationToken);
-        var second = await MeasureCandidateAsync(physicalCoreId, 0, 0, cancellationToken);
+        var first = await MeasureCandidateAsync(
+            physicalCoreId,
+            offset,
+            referenceVoltage,
+            cancellationToken);
+        var second = await MeasureCandidateAsync(
+            physicalCoreId,
+            offset,
+            referenceVoltage,
+            cancellationToken);
         var samples = first.Samples.Concat(second.Samples).ToArray();
         var statistics = Sampling.Calculate(
             samples,
@@ -693,14 +712,15 @@ public sealed partial class AlignmentEngine
             _algorithm.MaximumSampleStandardDeviationV);
         return new CandidateMeasurement(
             physicalCoreId,
-            0,
+            offset,
             statistics.TrimmedMeanV,
-            0,
-            statistics.TrimmedMeanV,
+            referenceVoltage,
+            Matching.VoltageError(statistics.TrimmedMeanV, referenceVoltage),
             statistics,
             samples[^1].WallTimeUtc,
             samples);
     }
+
 
     private async Task WriteAndVerifyAsync(
         IReadOnlyDictionary<int, int> expected,
