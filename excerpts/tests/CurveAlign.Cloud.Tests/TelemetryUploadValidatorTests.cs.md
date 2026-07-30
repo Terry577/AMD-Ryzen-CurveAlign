@@ -111,4 +111,49 @@
 
         Assert.Contains("measurements[0].ccdIndex", errors.Keys);
     }
+
+    public void RepresentativeMustMatchServerTrimmedMean()
+    {
+        var valid = CreateValidRequest();
+        int[] trimmedSamples =
+        [
+            500_000,
+            500_000,
+            .. Samples(1_218_500, 18),
+            2_000_000,
+            2_000_000
+        ];
+        var validTrimmed = valid with
+        {
+            Measurements =
+            [
+                valid.Measurements[0] with
+                {
+                    SamplesMicrovolts = trimmedSamples
+                },
+                valid.Measurements[1]
+            ]
+        };
+        Assert.Empty(_validator.Validate(validTrimmed));
+
+        var request = validTrimmed with
+        {
+            Measurements =
+            [
+                validTrimmed.Measurements[0] with
+                {
+                    RepresentativeMicrovolts =
+                        validTrimmed.Measurements[0]
+                            .RepresentativeMicrovolts + 2
+                },
+                validTrimmed.Measurements[1]
+            ]
+        };
+
+        var errors = _validator.Validate(request);
+
+        Assert.Contains(
+            "measurements[0].representativeMicrovolts",
+            errors.Keys);
+    }
 ```
