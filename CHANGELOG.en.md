@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.6.0 - 2026-07-31
+
+- Recorded per-CCD baselines, per-core ranks and voltage windows across 17 points at 25 MHz spacing within ±200 MHz of the reference FMax.
+- Reused one measured ranking and alignment throughout the sweep. Each frequency compares zero offsets with the same aligned layout. Documented platform test coverage.
+
 ## v0.5.5 - 2026-07-29
 
 - Added a separate results editor for per-CCD profiles, baseline and aligned results, target voltages and independent FMax changes.
