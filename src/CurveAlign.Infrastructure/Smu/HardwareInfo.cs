@@ -24,6 +24,9 @@ public sealed record HardwareInfoDetails
     public required string Bios { get; init; }
     public required string Firmware { get; init; }
     public required string Smu { get; init; }
+    public string? PowerManagementVersion { get; init; }
+    public string? PowerManagementSize { get; init; }
+    public string? VcoreMap { get; init; }
 }
 
 public sealed record HardwareTopologyDetails
@@ -37,7 +40,7 @@ public sealed record HardwareInfoSnapshot
 {
     public const int CurrentSchemaVersion = 2;
     public const string CurrentBackend = "arca";
-    public const string CurrentBackendVersion = "0.3.1";
+    public const string CurrentBackendVersion = "0.3.2";
     public const string CurrentCommand = "--info";
 
     public required int SchemaVersion { get; init; }
@@ -120,6 +123,9 @@ public static partial class ArcaHardwareInfoParser
         "BIOS",
         "Firmware",
         "SMU",
+        "PM Version",
+        "PM Size",
+        "Vcore Map",
     ];
 
     public static (HardwareInfoDetails Hardware, HardwareTopologyDetails Topology) Parse(
@@ -155,6 +161,18 @@ public static partial class ArcaHardwareInfoParser
             !string.Equals(configuration, "N/A", StringComparison.Ordinal))
             throw new BackendException(
                 $"Arca --info returned an invalid Config value: {configuration}");
+        if (!PowerManagementVersionRegex().IsMatch(values["PM Version"]))
+            throw new BackendException(
+                $"Arca --info returned an invalid PM Version value: " +
+                $"{values["PM Version"]}");
+        if (!PowerManagementSizeRegex().IsMatch(values["PM Size"]))
+            throw new BackendException(
+                $"Arca --info returned an invalid PM Size value: " +
+                $"{values["PM Size"]}");
+        if (!VcoreMapRegex().IsMatch(values["Vcore Map"]))
+            throw new BackendException(
+                $"Arca --info returned an invalid Vcore Map value: " +
+                $"{values["Vcore Map"]}");
         var topology = configMatch.Success
             ? new HardwareTopologyDetails
             {
@@ -186,6 +204,9 @@ public static partial class ArcaHardwareInfoParser
             Bios = values["BIOS"],
             Firmware = values["Firmware"],
             Smu = values["SMU"],
+            PowerManagementVersion = values["PM Version"],
+            PowerManagementSize = values["PM Size"],
+            VcoreMap = values["Vcore Map"],
         };
         return (hardware, topology);
     }
@@ -195,6 +216,21 @@ public static partial class ArcaHardwareInfoParser
         @"(?<cores>\d+)\s+physical\s+cores$",
         RegexOptions.CultureInvariant)]
     private static partial Regex ConfigurationRegex();
+
+    [GeneratedRegex(
+        @"^0x[0-9A-Fa-f]{8}$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex PowerManagementVersionRegex();
+
+    [GeneratedRegex(
+        @"^0x[0-9A-Fa-f]{8}\s+bytes$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex PowerManagementSizeRegex();
+
+    [GeneratedRegex(
+        @"^(?:Unmapped|[A-Za-z0-9][A-Za-z0-9 _/-]*\s+\(entry\s+\d+\))$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex VcoreMapRegex();
 }
 
 public interface IHardwareInfoProvider

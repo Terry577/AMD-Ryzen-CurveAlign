@@ -3,6 +3,14 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
+    private void SetVoltageSourceStatus(bool ready)
+    {
+        _voltageSourceReady = ready;
+        VoltageSourceStatus =
+            $"{VoltageSourceName(_settings)} · " +
+            (ready ? L["ready"] : L["not_ready"]);
+    }
+
     public void SelectCcd(int ccdId)
     {
         if (!IsIdle || ccdId < 0 || ccdId >= (_ccdTopology?.CcdCount ?? 1))
@@ -35,6 +43,9 @@
     {
         if (exception is OperationCanceledException)
             return;
+        _ = ReportCommandFailureAsync(
+            "result_application",
+            exception);
         _ = _interaction.ShowErrorAsync(exception.Message, L["error"]);
     }
 
@@ -53,8 +64,8 @@
         EnsureHardwareApplicationReady();
         if (_topology is null ||
             SelectedSensor is null ||
-            SensorHelperStatus != L["ready"] ||
-            !File.Exists(SensorHelperPath) ||
+            !_voltageSourceReady ||
+            !VoltageSourceComponentExists(_settings) ||
             !File.Exists(WorkloadHelperPath) ||
             !Avx2.IsSupported)
             throw new InvalidOperationException(L["hardware_requirements"]);
@@ -69,11 +80,12 @@
                 WorkloadHelperPath,
                 _topology.LogicalProcessors,
                 dotnetRoot: _dotnetRoot),
-            new SensorHelperVoltageProvider(
-                SensorHelperPath,
-                (int)_settings.ToSamplingSettings().TargetInterval.TotalMilliseconds,
-                TimeSpan.FromSeconds(3),
-                dotnetRoot: _dotnetRoot));
+            CreateVoltageProvider(
+                _settings,
+                _settings.ToSamplingSettings() with
+                {
+                    StaleAfter = TimeSpan.FromSeconds(3),
+                }));
         try
         {
             await session.StartAsync(
@@ -288,7 +300,8 @@
             ApplyHardwareProcessorSummary();
             await RefreshSensorsCoreAsync();
             if (Sensors.Count == 0)
-                throw new SensorException("Sensor Helper did not return any voltage sensors.");
+                throw new SensorException(
+                    "The selected voltage source did not return a usable sensor.");
         }
         catch (Exception exception)
         {
@@ -333,10 +346,9 @@
             InstallMockSensor();
             return;
         }
-        var client = new SensorHelperClient(
-            SensorHelperPath,
-            dotnetRoot: _dotnetRoot);
-        var sensors = await client.EnumerateAsync(CancellationToken.None);
+        var sensors = await EnumerateVoltageSensorsAsync(
+            _settings,
+            CancellationToken.None);
         var preferred = SensorSelection.SelectPreferred(
             sensors,
             _settings.SelectedSensorId,
@@ -356,6 +368,7 @@
                 sensor.SensorId == preferred.SensorId &&
                 sensor.HardwareId == preferred.HardwareId &&
                 sensor.SensorName == preferred.SensorName);
+        SetVoltageSourceStatus(SelectedSensor is not null);
     }
 
     private void InstallMockSensor()
@@ -372,7 +385,11 @@
             sensor.HardwareId == $"mock/cpu/{_simulatedCoreCount}");
         if (_system?.IsWindows != true)
         {
-            SensorHelperStatus = L["ready"];
+            _voltageSourceReady = true;
+            VoltageSourceStatus =
+                L.Language == UiLanguage.ZhCn
+                    ? "模拟电压 · 已就绪"
+                    : "Mock voltage · Ready";
             SmuStatus = L["ready"];
         }
     }
@@ -907,6 +924,41 @@
             TimeSpan.FromSeconds(1));
     }
 
+    private void HandleCommandError(Exception exception)
+    {
+        if (exception is OperationCanceledException)
+            return;
+        _ = ReportCommandFailureAsync("command", exception);
+        _ = _interaction.ShowErrorAsync(exception.Message, L["error"]);
+    }
+
+    private Task ReportCommandFailureAsync(
+        string stage,
+        Exception exception)
+    {
+        var message = exception.Message;
+        var (subsystem, code) =
+            exception is SensorException
+                ? ("voltage", "voltage_operation_failed")
+                : exception is HardwareConfigurationApplyException ||
+                  message.Contains("verification", StringComparison.OrdinalIgnoreCase) ||
+                  message.Contains("read-back", StringComparison.OrdinalIgnoreCase)
+                    ? ("write_verification", "hardware_write_verification_failed")
+                    : message.Contains("workload", StringComparison.OrdinalIgnoreCase)
+                        ? ("workload", "workload_operation_failed")
+                        : message.Contains("FMax", StringComparison.OrdinalIgnoreCase)
+                            ? ("fmax", "fmax_operation_failed")
+                            : exception is BackendException
+                                ? ("smu", "smu_operation_failed")
+                                : ("preflight", "command_preflight_failed");
+        return ReportClientDiagnosticAsync(
+            stage,
+            subsystem,
+            code,
+            blocking: true,
+            exception);
+    }
+
     private void ValidateApplicationConfigurationCompatibility(
         AppliedConfiguration configuration)
     {
@@ -987,31 +1039,87 @@
     {
         if (!HardwareEnvironmentReady(requireComponents: true) ||
             _topology is null)
+        {
+            var failure = DescribeHardwareReadinessFailure();
+            await ReportClientDiagnosticAsync(
+                "preflight",
+                failure.Subsystem,
+                failure.Code,
+                blocking: true);
             throw new InvalidOperationException(L["hardware_requirements"]);
+        }
         if (_hardwareCcdTopology is null)
+        {
+            await ReportClientDiagnosticAsync(
+                "preflight",
+                "topology",
+                "ccd_topology_unavailable",
+                blocking: true,
+                detail: _hardwareInfoError);
             throw new InvalidOperationException(L["ccd_topology_unavailable"]);
+        }
         var backend = new RyzenSmuCliBackend(
             _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
             _topology.ToCoreTopology(),
             false,
             _settings.SmuBackend == SmuBackendKind.Legacy,
             dotnetRoot: _dotnetRoot);
-        _ = await backend.ValidateTopologyAsync(CancellationToken.None);
+        try
+        {
+            _ = await backend.ValidateTopologyAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            await ReportClientDiagnosticAsync(
+                "preflight",
+                "smu",
+                "smu_topology_revalidation_failed",
+                blocking: true,
+                exception);
+            throw;
+        }
         if (!requireSelectedSensor)
             return;
         if (SelectedSensor is null)
+        {
+            await ReportClientDiagnosticAsync(
+                "preflight",
+                "voltage",
+                "voltage_sensor_not_selected",
+                blocking: true);
             throw new SensorException(L["select_sensor"]);
-        var sensors = await new SensorHelperClient(
-                SensorHelperPath,
-                dotnetRoot: _dotnetRoot)
-            .EnumerateAsync(CancellationToken.None);
+        }
+        IReadOnlyList<VoltageSensor> sensors;
+        try
+        {
+            sensors = await EnumerateVoltageSensorsAsync(
+                _settings,
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            await ReportClientDiagnosticAsync(
+                "preflight",
+                "voltage",
+                "voltage_source_revalidation_failed",
+                blocking: true,
+                exception);
+            throw;
+        }
         if (!sensors.Any(sensor =>
                 sensor.SensorId == SelectedSensor.SensorId &&
                 sensor.HardwareId == SelectedSensor.HardwareId &&
                 sensor.SensorName == SelectedSensor.SensorName &&
                 sensor.CurrentValueV is > 0 &&
                 double.IsFinite(sensor.CurrentValueV.Value)))
+        {
+            await ReportClientDiagnosticAsync(
+                "preflight",
+                "voltage",
+                "selected_voltage_sensor_unavailable",
+                blocking: true);
             throw new SensorException(L["select_sensor"]);
+        }
     }
 
     private void RaiseCommandStates()

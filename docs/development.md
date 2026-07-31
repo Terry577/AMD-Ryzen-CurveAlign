@@ -6,8 +6,6 @@
 
 - SMU：`CurveAlign.Infrastructure/Smu`；
 
-- 传感器：`CurveAlign.Infrastructure/Sensors`；
-
 - 负载：`CurveAlign.Infrastructure/Workload`；
 
 - 设置与报告：`CurveAlign.Infrastructure/Persistence`；
@@ -17,6 +15,9 @@
 - DeviceId：`CurveAlign.Infrastructure/Identity`；
 
 - 普通测试数据、队列、传输与访问门禁：`CurveAlign.Infrastructure/Cloud`；
+
+- 阻断诊断合同、清洗、有界队列、签名传输与回执验证：
+  `ClientDiagnostic*.cs` 和 `ServerResponseVerifier.cs`；
 
 UI 修改后在 Windows 运行：
 

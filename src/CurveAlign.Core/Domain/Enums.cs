@@ -38,4 +38,5 @@ public enum SessionState
 public enum SamplingPreset { Fast, Standard, Precise, Custom }
 public enum CoFloorPreset { Low, Medium, High, Custom }
 public enum SmuBackendKind { Arca, Legacy }
+public enum VoltageSourceKind { Smu, SensorHelper }
 public enum UiLanguage { System, ZhCn, English }

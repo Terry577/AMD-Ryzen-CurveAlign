@@ -70,6 +70,9 @@
             BIOS       1.A32
             Firmware   0B404035
             SMU        98.83.0
+            PM Version 0x00620105
+            PM Size    0x00000724 bytes
+            Vcore Map  Vcore Peak (entry 18)
             """);
 
         Assert.Equal("AMD Ryzen 7 9800X3D 8-Core Processor", parsed.Hardware.Cpu);
@@ -82,6 +85,15 @@
         Assert.Equal("1.A32", parsed.Hardware.Bios);
         Assert.Equal("0B404035", parsed.Hardware.Firmware);
         Assert.Equal("98.83.0", parsed.Hardware.Smu);
+        Assert.Equal(
+            "0x00620105",
+            parsed.Hardware.PowerManagementVersion);
+        Assert.Equal(
+            "0x00000724 bytes",
+            parsed.Hardware.PowerManagementSize);
+        Assert.Equal(
+            "Vcore Peak (entry 18)",
+            parsed.Hardware.VcoreMap);
         Assert.Equal(1, parsed.Topology.CcdCount);
         Assert.Equal(1, parsed.Topology.CcxCount);
         Assert.Equal(8, parsed.Topology.PhysicalCoreCount);
@@ -100,6 +112,9 @@
             BIOS N/A
             Firmware N/A
             SMU N/A
+            PM Version 0x00620205
+            PM Size 0x00000724 bytes
+            Vcore Map Unmapped
             """);
 
         Assert.Equal("N/A", parsed.Hardware.Bios);
@@ -121,6 +136,9 @@
             BIOS N/A
             Firmware N/A
             SMU N/A
+            PM Version 0x00620205
+            PM Size 0x00000724 bytes
+            Vcore Map Vcore Peak (entry 18)
             """);
 
         Assert.Equal(2, parsed.Topology.CcdCount);
@@ -227,7 +245,7 @@
         Assert.Contains("\"captured_at_utc\"", json, StringComparison.Ordinal);
         Assert.Contains("\"motherboard_vendor\"", json, StringComparison.Ordinal);
         Assert.Contains("\"ccd_count\": 1", json, StringComparison.Ordinal);
-        Assert.Contains("\"version\": \"0.3.1\"", json, StringComparison.Ordinal);
+        Assert.Contains("\"version\": \"0.3.2\"", json, StringComparison.Ordinal);
         Assert.Empty(Directory.EnumerateFiles(_temporaryDirectory, "*.tmp"));
     }
 
@@ -364,6 +382,20 @@
         Assert.Throws<SensorException>(() => SensorProtocol.ParseVoltage(line, "/cpu/0"));
     }
 
+    public void SmuVcoreProtocolParsesCanonicalProbeAndStream()
+    {
+        var voltage = SmuVcoreProtocol.ParseCurrentVoltage(
+            "Current Vcore: 1.225000 V.\r\n");
+        var reading = SmuVcoreProtocol.ParseStreamReading(
+            "VCORE\t7\t1050\t2026-07-31T08:00:00.1234567+00:00\t1.218750");
+
+        Assert.Equal(1.225, voltage, 6);
+        Assert.Equal(7, reading.Sequence);
+        Assert.Equal(1050, reading.ElapsedMilliseconds);
+        Assert.Equal(1.21875, reading.VoltageV, 6);
+        Assert.Equal(TimeSpan.Zero, reading.WallTimeUtc.Offset);
+    }
+
     public void SensorDiagnosticsSeparatePollingFromValueRefresh()
     {
         var samples = Enumerable.Range(1, 8)
@@ -436,7 +468,7 @@
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(2, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.6.0", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.6.1", root.GetProperty("application").GetProperty("version").GetString());
         Assert.Equal(1, root.GetProperty("cpu").GetProperty("ccd_count").GetInt32());
         Assert.Single(root.GetProperty("session").GetProperty("ccd_rankings").EnumerateArray());
         Assert.Single(root.GetProperty("ccd_references").EnumerateArray());
