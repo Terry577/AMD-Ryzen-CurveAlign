@@ -5,24 +5,26 @@ namespace CurveAlign.Infrastructure.Smu;
 public static class HardwareCcdTopologyBuilder
 {
     public static CoreCcdTopology Create(
-        CoreTopology coreTopology,
+        CoreTopology smuCoreTopology,
         HardwareTopologyDetails hardware,
         SmuTopologyValidation? validation)
     {
         if (hardware.CcdCount is < 1 or > 2)
             throw new BackendException("Hardware information does not contain a supported CCD count.");
-        if (hardware.PhysicalCoreCount != coreTopology.PhysicalCoreIds.Count)
+        if (hardware.PhysicalCoreCount != smuCoreTopology.PhysicalCoreIds.Count)
             throw new BackendException(
-                "Hardware information and Windows report different physical core counts.");
+                "SMU hardware information and the enabled-core topology contain " +
+                "different physical core counts.");
 
         if (hardware.CcdCount == 1)
             return CoreCcdTopology.Create(
-                coreTopology,
+                smuCoreTopology,
                 1,
-                coreTopology.PhysicalCoreIds.ToDictionary(core => core, _ => 0));
+                smuCoreTopology.PhysicalCoreIds.ToDictionary(core => core, _ => 0));
 
         if (validation is null ||
-            validation.EnabledCoreToPhysicalCore.Count != coreTopology.PhysicalCoreIds.Count ||
+            validation.EnabledCoreToPhysicalCore.Count !=
+            smuCoreTopology.PhysicalCoreIds.Count ||
             validation.PhysicalCoreSlotCount < hardware.CcdCount ||
             validation.PhysicalCoreSlotCount % hardware.CcdCount != 0)
             throw new BackendException(
@@ -35,7 +37,7 @@ public static class HardwareCcdTopologyBuilder
         try
         {
             return CoreCcdTopology.Create(
-                coreTopology,
+                smuCoreTopology,
                 hardware.CcdCount,
                 mapping);
         }

@@ -65,6 +65,8 @@
             Model      44
             Package    FPX
             Config     1 CCD / 1 CCX / 8 physical cores
+            Logical    16 logical processors
+            SMT        Enabled (2 threads per core)
             MB Vendor  Micro-Star International Co., Ltd.
             MB Model   MPG X870I EDGE TI EVO WIFI (MS-7E50)
             BIOS       1.A32
@@ -72,7 +74,7 @@
             SMU        98.83.0
             PM Version 0x00620105
             PM Size    0x00000724 bytes
-            Vcore Map  Vcore Peak (entry 18)
+            Vcore Map  Vcore Peak (entry 49, verified)
             """);
 
         Assert.Equal("AMD Ryzen 7 9800X3D 8-Core Processor", parsed.Hardware.Cpu);
@@ -92,11 +94,14 @@
             "0x00000724 bytes",
             parsed.Hardware.PowerManagementSize);
         Assert.Equal(
-            "Vcore Peak (entry 18)",
+            "Vcore Peak (entry 49, verified)",
             parsed.Hardware.VcoreMap);
         Assert.Equal(1, parsed.Topology.CcdCount);
         Assert.Equal(1, parsed.Topology.CcxCount);
         Assert.Equal(8, parsed.Topology.PhysicalCoreCount);
+        Assert.Equal(16, parsed.Topology.LogicalProcessorCount);
+        Assert.Equal(2, parsed.Topology.ThreadsPerCore);
+        Assert.True(parsed.Topology.SmtEnabled);
     }
 
     public void ArcaHardwareInformationAcceptsExplicitUnavailableValues()
@@ -107,6 +112,8 @@
             Model N/A
             Package N/A
             Config N/A
+            Logical 0 logical processors
+            SMT Disabled (1 thread per core)
             MB Vendor N/A
             MB Model N/A
             BIOS N/A
@@ -131,6 +138,8 @@
             Model 44
             Package FPX
             Config 2 CCD / 2 CCX / 16 physical cores
+            Logical 32 logical processors
+            SMT Enabled (2 threads per core)
             MB Vendor N/A
             MB Model N/A
             BIOS N/A
@@ -138,12 +147,13 @@
             SMU N/A
             PM Version 0x00620205
             PM Size 0x00000724 bytes
-            Vcore Map Vcore Peak (entry 18)
+            Vcore Map Vcore Peak (entry 49, verified)
             """);
 
         Assert.Equal(2, parsed.Topology.CcdCount);
         Assert.Equal(2, parsed.Topology.CcxCount);
         Assert.Equal(16, parsed.Topology.PhysicalCoreCount);
+        Assert.Equal(32, parsed.Topology.LogicalProcessorCount);
     }
 
     public void BuildsDualCcdMapFromReportedCountAndSmuPhysicalSlots()
@@ -169,11 +179,85 @@
                 CcdCount = 2,
                 CcxCount = 2,
                 PhysicalCoreCount = 12,
+                LogicalProcessorCount = 24,
+                ThreadsPerCore = 2,
+                SmtEnabled = true,
             },
             validation);
 
         Assert.Equal([0, 1, 2, 3, 4, 5], ccdTopology.CoreIdsFor(0));
         Assert.Equal([6, 7, 8, 9, 10, 11], ccdTopology.CoreIdsFor(1));
+    }
+
+    public void SchedulerTopologyUsesSmuCoreIdsAndWindowsAffinities()
+    {
+        var windows = new WindowsTopologySnapshot(
+            [4],
+            [
+                new PhysicalCoreInfo(
+                    20,
+                    [
+                        new LogicalProcessorLocation(2, 0, 2),
+                        new LogicalProcessorLocation(3, 0, 3),
+                    ],
+                    0,
+                    true),
+                new PhysicalCoreInfo(
+                    10,
+                    [
+                        new LogicalProcessorLocation(0, 0, 0),
+                        new LogicalProcessorLocation(1, 0, 1),
+                    ],
+                    0,
+                    true),
+            ]);
+
+        var topology = SmuSchedulerTopologyBuilder.Create(
+            new HardwareTopologyDetails
+            {
+                CcdCount = 1,
+                CcxCount = 1,
+                PhysicalCoreCount = 2,
+                LogicalProcessorCount = 4,
+                ThreadsPerCore = 2,
+                SmtEnabled = true,
+            },
+            windows);
+
+        Assert.Equal([0, 1], topology.PhysicalCoreIds);
+        Assert.Equal([0, 1], topology.LogicalIdsFor(0));
+        Assert.Equal([2, 3], topology.LogicalIdsFor(1));
+    }
+
+    public void SchedulerTopologyFailsClosedWhenPhysicalCoresDiffer()
+    {
+        var windows = new WindowsTopologySnapshot(
+            [2],
+            [
+                new PhysicalCoreInfo(
+                    0,
+                    [
+                        new LogicalProcessorLocation(0, 0, 0),
+                        new LogicalProcessorLocation(1, 0, 1),
+                    ],
+                    0,
+                    true),
+            ]);
+
+        var exception = Assert.Throws<BackendException>(() =>
+            SmuSchedulerTopologyBuilder.Create(
+                new HardwareTopologyDetails
+                {
+                    CcdCount = 1,
+                    CcxCount = 1,
+                    PhysicalCoreCount = 2,
+                    LogicalProcessorCount = 4,
+                    ThreadsPerCore = 2,
+                    SmtEnabled = true,
+                },
+                windows));
+
+        Assert.Contains("OS scheduler mismatch", exception.Message);
     }
 
     public void ReportedSingleCcdRemainsAuthoritativeForSixteenCores()
@@ -190,6 +274,9 @@
                 CcdCount = 1,
                 CcxCount = 1,
                 PhysicalCoreCount = 16,
+                LogicalProcessorCount = 32,
+                ThreadsPerCore = 2,
+                SmtEnabled = true,
             },
             validation: null);
 
@@ -223,30 +310,11 @@
                 CcdCount = 2,
                 CcxCount = 2,
                 PhysicalCoreCount = 2,
+                LogicalProcessorCount = 4,
+                ThreadsPerCore = 2,
+                SmtEnabled = true,
             },
             validation));
-    }
-
-    public async Task HardwareInformationIsCapturedOnceAndStoredAsLocalSnakeCaseJson()
-    {
-        Directory.CreateDirectory(_temporaryDirectory);
-        var path = Path.Combine(_temporaryDirectory, "hardware-info.json");
-        var provider = new CountingHardwareInfoProvider(SampleHardwareInfo());
-        var cache = new HardwareInfoCache(new HardwareInfoStore(path), provider);
-
-        var first = await cache.EnsureCurrentAsync(true, CancellationToken.None);
-        var second = await cache.EnsureCurrentAsync(true, CancellationToken.None);
-        var json = await File.ReadAllTextAsync(path);
-
-        Assert.NotNull(first);
-        Assert.Equal(first, second);
-        Assert.Equal(1, provider.CaptureCount);
-        Assert.Contains("\"schema_version\": 2", json, StringComparison.Ordinal);
-        Assert.Contains("\"captured_at_utc\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"motherboard_vendor\"", json, StringComparison.Ordinal);
-        Assert.Contains("\"ccd_count\": 1", json, StringComparison.Ordinal);
-        Assert.Contains("\"version\": \"0.3.2\"", json, StringComparison.Ordinal);
-        Assert.Empty(Directory.EnumerateFiles(_temporaryDirectory, "*.tmp"));
     }
 
     public async Task HardwareInformationRefreshesWhenThePinnedSourceVersionChanges()

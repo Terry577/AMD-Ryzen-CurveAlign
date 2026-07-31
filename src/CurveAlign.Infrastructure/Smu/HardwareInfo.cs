@@ -34,13 +34,16 @@ public sealed record HardwareTopologyDetails
     public required int CcdCount { get; init; }
     public required int CcxCount { get; init; }
     public required int PhysicalCoreCount { get; init; }
+    public required int LogicalProcessorCount { get; init; }
+    public required int ThreadsPerCore { get; init; }
+    public required bool SmtEnabled { get; init; }
 }
 
 public sealed record HardwareInfoSnapshot
 {
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
     public const string CurrentBackend = "arca";
-    public const string CurrentBackendVersion = "0.3.2";
+    public const string CurrentBackendVersion = "0.3.3";
     public const string CurrentCommand = "--info";
 
     public required int SchemaVersion { get; init; }
@@ -90,7 +93,9 @@ public sealed record HardwareInfoSnapshot
         var topologyUnavailable =
             Topology.CcdCount == 0 &&
             Topology.CcxCount == 0 &&
-            Topology.PhysicalCoreCount == 0;
+            Topology.PhysicalCoreCount == 0 &&
+            Topology.LogicalProcessorCount == 0 &&
+            Topology.ThreadsPerCore == 0;
         if (topologyUnavailable)
             return;
         if (Topology.CcdCount is < 1 or > 2)
@@ -100,7 +105,26 @@ public sealed record HardwareInfoSnapshot
         if (Topology.PhysicalCoreCount < Topology.CcdCount ||
             Topology.PhysicalCoreCount > 128)
             throw new InvalidDataException("Hardware information contains an invalid core count.");
+        if (Topology.LogicalProcessorCount < Topology.PhysicalCoreCount ||
+            Topology.LogicalProcessorCount > 256)
+            throw new InvalidDataException(
+                "Hardware information contains an invalid logical-processor count.");
+        if (Topology.ThreadsPerCore is < 1 or > 2 ||
+            Topology.SmtEnabled != (Topology.ThreadsPerCore > 1) ||
+            Topology.LogicalProcessorCount !=
+            checked(Topology.PhysicalCoreCount * Topology.ThreadsPerCore))
+        {
+            throw new InvalidDataException(
+                "Hardware information contains an inconsistent SMT topology.");
+        }
     }
+
+    public CpuInfo ToCpuInfo() => new(
+        "AuthenticAMD",
+        Hardware.Cpu,
+        Topology.PhysicalCoreCount,
+        Topology.LogicalProcessorCount,
+        Topology.SmtEnabled);
 
     private static void Require(string value, string field)
     {
@@ -118,6 +142,8 @@ public static partial class ArcaHardwareInfoParser
         "Model",
         "Package",
         "Config",
+        "Logical",
+        "SMT",
         "MB Vendor",
         "MB Model",
         "BIOS",
@@ -157,10 +183,20 @@ public static partial class ArcaHardwareInfoParser
 
         var configuration = values["Config"];
         var configMatch = ConfigurationRegex().Match(configuration);
+        var logicalProcessorMatch =
+            LogicalProcessorRegex().Match(values["Logical"]);
+        var smtMatch = SmtRegex().Match(values["SMT"]);
         if (!configMatch.Success &&
             !string.Equals(configuration, "N/A", StringComparison.Ordinal))
             throw new BackendException(
                 $"Arca --info returned an invalid Config value: {configuration}");
+        if (!logicalProcessorMatch.Success)
+            throw new BackendException(
+                $"Arca --info returned an invalid Logical value: " +
+                $"{values["Logical"]}");
+        if (!smtMatch.Success)
+            throw new BackendException(
+                $"Arca --info returned an invalid SMT value: {values["SMT"]}");
         if (!PowerManagementVersionRegex().IsMatch(values["PM Version"]))
             throw new BackendException(
                 $"Arca --info returned an invalid PM Version value: " +
@@ -185,12 +221,25 @@ public static partial class ArcaHardwareInfoParser
                 PhysicalCoreCount = int.Parse(
                     configMatch.Groups["cores"].Value,
                     CultureInfo.InvariantCulture),
+                LogicalProcessorCount = int.Parse(
+                    logicalProcessorMatch.Groups["logical"].Value,
+                    CultureInfo.InvariantCulture),
+                ThreadsPerCore = int.Parse(
+                    smtMatch.Groups["threads"].Value,
+                    CultureInfo.InvariantCulture),
+                SmtEnabled = string.Equals(
+                    smtMatch.Groups["state"].Value,
+                    "Enabled",
+                    StringComparison.Ordinal),
             }
             : new HardwareTopologyDetails
             {
                 CcdCount = 0,
                 CcxCount = 0,
                 PhysicalCoreCount = 0,
+                LogicalProcessorCount = 0,
+                ThreadsPerCore = 0,
+                SmtEnabled = false,
             };
         var hardware = new HardwareInfoDetails
         {
@@ -218,6 +267,17 @@ public static partial class ArcaHardwareInfoParser
     private static partial Regex ConfigurationRegex();
 
     [GeneratedRegex(
+        @"^(?<logical>\d+)\s+logical\s+processors$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex LogicalProcessorRegex();
+
+    [GeneratedRegex(
+        @"^(?<state>Enabled|Disabled)\s+\((?<threads>[12])\s+" +
+        @"threads?\s+per\s+core\)$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex SmtRegex();
+
+    [GeneratedRegex(
         @"^0x[0-9A-Fa-f]{8}$",
         RegexOptions.CultureInvariant)]
     private static partial Regex PowerManagementVersionRegex();
@@ -228,7 +288,11 @@ public static partial class ArcaHardwareInfoParser
     private static partial Regex PowerManagementSizeRegex();
 
     [GeneratedRegex(
-        @"^(?:Unmapped|[A-Za-z0-9][A-Za-z0-9 _/-]*\s+\(entry\s+\d+\))$",
+        @"^(?:Unmapped|" +
+        @"[A-Za-z0-9][A-Za-z0-9 _/-]*\s+\(entry\s+\d+,\s+" +
+        @"(?:verified|structural mapping)\)|" +
+        @"SMU SVI CPU Core Rail\s+\(SMN\s+0x[0-9A-Fa-f]{8},\s+" +
+        @"VID bits\s+\d+:\d+,\s+(?:verified|structural mapping)\))$",
         RegexOptions.CultureInvariant)]
     private static partial Regex VcoreMapRegex();
 }

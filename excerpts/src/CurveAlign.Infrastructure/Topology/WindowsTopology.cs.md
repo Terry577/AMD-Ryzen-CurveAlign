@@ -3,23 +3,18 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
-    public static string CreateEnvironmentIdentity(
-        string installationId,
-        string cpuVendor,
-        string cpuModel,
-        int physicalCoreCount,
-        int logicalProcessorCount)
+    public static string ComputeEnvironmentIdentity(
+        SystemSnapshot system,
+        CpuInfo cpu,
+        CoreCcdTopology ccdTopology)
     {
-        var source = string.Join(
-            "\n",
-            installationId.Trim(),
-            cpuVendor.Trim(),
-            cpuModel.Trim(),
-            physicalCoreCount.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            logicalProcessorCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return Convert.ToHexString(
-            SHA256.HashData(Encoding.UTF8.GetBytes(source)))
-            .ToLowerInvariant();
+        ArgumentNullException.ThrowIfNull(system);
+        ArgumentNullException.ThrowIfNull(cpu);
+        ArgumentNullException.ThrowIfNull(ccdTopology);
+        var installationId = ReadWindowsInstallationId(system.IsWindows);
+        return string.IsNullOrWhiteSpace(installationId)
+            ? ""
+            : CreateEnvironmentIdentity(installationId, cpu, ccdTopology);
     }
 
     public static WindowsTopologySnapshot CollectTopology()

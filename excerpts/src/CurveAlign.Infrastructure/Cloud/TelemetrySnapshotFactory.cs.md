@@ -4,36 +4,46 @@
 
 ```csharp
     public static TelemetryHardwareSnapshot CreateHardware(
-        SystemSnapshot system,
         WindowsTopologySnapshot topology,
         CoreCcdTopology ccdTopology,
         HardwareInfoSnapshot hardwareInfo,
         bool fmaxSupported)
     {
-        ArgumentNullException.ThrowIfNull(system);
         ArgumentNullException.ThrowIfNull(topology);
         ArgumentNullException.ThrowIfNull(ccdTopology);
         ArgumentNullException.ThrowIfNull(hardwareInfo);
+        hardwareInfo.Validate();
+
+        var smuTopology = SmuSchedulerTopologyBuilder.Create(
+            hardwareInfo.Topology,
+            topology);
+        if (!ccdTopology.PhysicalCoreToCcd.Keys.Order().SequenceEqual(
+                smuTopology.PhysicalCoreIds))
+        {
+            throw new BackendException(
+                "The CCD mapping does not contain every SMU enabled physical core.");
+        }
 
         var numaByLogicalProcessor = topology.NumaNodeMappings
             .SelectMany(node => node.LogicalProcessors.Select(
                 logical => (logical.GlobalId, node.NodeId)))
             .ToDictionary(pair => pair.GlobalId, pair => (int?)pair.NodeId);
-        var physicalCores = topology.PhysicalCores
-            .OrderBy(core => core.PhysicalCoreId)
-            .Select(core => new TelemetryPhysicalCore
+        var logicalLocations = topology.LogicalProcessors.ToDictionary(
+            logical => logical.GlobalId);
+        var physicalCores = smuTopology.PhysicalCoreIds
+            .Select(coreId => new TelemetryPhysicalCore
             {
-                CoreIndex = core.PhysicalCoreId,
-                CcdIndex = ccdTopology.CcdFor(core.PhysicalCoreId),
-                LogicalProcessors = core.LogicalProcessors
-                    .OrderBy(logical => logical.GlobalId)
-                    .Select(logical => new TelemetryLogicalProcessor
+                CoreIndex = coreId,
+                CcdIndex = ccdTopology.CcdFor(coreId),
+                LogicalProcessors = smuTopology.LogicalIdsFor(coreId)
+                    .Select(logicalId => logicalLocations[logicalId])
+                    .Select(location => new TelemetryLogicalProcessor
                     {
-                        GlobalIndex = logical.GlobalId,
-                        Group = logical.Group,
-                        ProcessorNumber = logical.ProcessorNumber,
+                        GlobalIndex = location.GlobalId,
+                        Group = location.Group,
+                        ProcessorNumber = location.ProcessorNumber,
                         NumaNode = numaByLogicalProcessor.GetValueOrDefault(
-                            logical.GlobalId),
+                            location.GlobalId),
                     })
                     .ToArray(),
             })
@@ -41,15 +51,16 @@
 
         return new TelemetryHardwareSnapshot
         {
-            CpuName = Require(system.CpuModel, "CPU model"),
-            CpuArchitecture = Require(system.Architecture, "CPU architecture"),
+            CpuName = Require(hardwareInfo.Hardware.Cpu, "CPU model"),
+            CpuArchitecture = ArchitectureFromCpuid(
+                hardwareInfo.Hardware.Cpuid),
             Cpuid = Optional(hardwareInfo.Hardware.Cpuid),
             Model = Optional(hardwareInfo.Hardware.Model),
             Package = Optional(hardwareInfo.Hardware.Package),
             CcdCount = ccdTopology.CcdCount,
-            PhysicalCoreCount = topology.PhysicalCores.Count,
-            LogicalProcessorCount = topology.LogicalProcessorCount,
-            SmtEnabled = topology.SmtEnabled,
+            PhysicalCoreCount = hardwareInfo.Topology.PhysicalCoreCount,
+            LogicalProcessorCount = hardwareInfo.Topology.LogicalProcessorCount,
+            SmtEnabled = hardwareInfo.Topology.SmtEnabled,
             PhysicalCores = physicalCores,
             ProcessorGroups = topology.ActiveProcessorsPerGroup
                 .Select((count, group) => new TelemetryProcessorGroup

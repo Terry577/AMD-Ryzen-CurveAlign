@@ -83,3 +83,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-30 |  | docs: finalize v0.6.0 release notes |
 | 2026-07-31 | `arca/v0.6.0` | docs: clarify v0.6.0 hardware validation scope |
 | 2026-07-31 |  | release: prepare v0.6.1 |
+| 2026-08-01 |  | release: rebuild v0.6.1 with Arca SMU 0.3.3 |

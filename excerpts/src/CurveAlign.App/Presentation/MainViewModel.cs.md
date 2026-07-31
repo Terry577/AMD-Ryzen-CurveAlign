@@ -106,19 +106,25 @@
         int? fmaxMhz,
         ResultApplicationCandidate? source)
     {
-        if (_system is null || _topology is null || _hardwareCcdTopology is null)
+        if (_system is null ||
+            _hardwareCpu is null ||
+            _smuCoreTopology is null ||
+            _hardwareCcdTopology is null)
             throw new InvalidOperationException(L["hardware_requirements"]);
-        var environmentId = WindowsSystemProbe.ComputeEnvironmentIdentity(_system, _topology);
+        var environmentId = WindowsSystemProbe.ComputeEnvironmentIdentity(
+            _system,
+            _hardwareCpu,
+            _hardwareCcdTopology);
         if (string.IsNullOrWhiteSpace(environmentId))
             throw new InvalidOperationException(L["application_environment_unavailable"]);
         var configuration = new AppliedConfiguration
         {
             SavedAtUtc = DateTimeOffset.UtcNow,
             EnvironmentId = environmentId,
-            CpuManufacturer = _system.CpuVendor,
-            CpuModel = _system.CpuModel,
-            PhysicalCoreCount = _topology.PhysicalCores.Count,
-            LogicalProcessorCount = _topology.LogicalProcessorCount,
+            CpuManufacturer = _hardwareCpu.Manufacturer,
+            CpuModel = _hardwareCpu.Model,
+            PhysicalCoreCount = _hardwareCpu.PhysicalCoreCount,
+            LogicalProcessorCount = _hardwareCpu.LogicalProcessorCount,
             CcdCount = _hardwareCcdTopology.CcdCount,
             CoreToCcd = new Dictionary<int, int>(
                 _hardwareCcdTopology.PhysicalCoreToCcd),
@@ -276,7 +282,6 @@
         try
         {
             await DetectEnvironmentCoreAsync();
-            await EnsureHardwareInfoCacheAsync();
             await RestoreConfiguredHardwareModeAsync();
         }
         finally
@@ -312,15 +317,74 @@
         }
     }
 
+    private void ApplyRuntimeHardwareInformation(
+        HardwareInfoSnapshot snapshot)
+    {
+        snapshot.Validate();
+        _runtimeHardwareInfo = snapshot;
+        _hardwareCpu = snapshot.ToCpuInfo();
+        if (_system is not null)
+        {
+            _system = _system with
+            {
+                CpuVendor = _hardwareCpu.Manufacturer,
+                CpuModel = _hardwareCpu.Model,
+                IsAmd = true,
+                IsRyzen = _hardwareCpu.Model.Contains(
+                    "Ryzen",
+                    StringComparison.OrdinalIgnoreCase),
+            };
+        }
+        if (HardwareMode)
+            ApplyHardwareProcessorSummary();
+        _smuCoreTopology = _topology is null
+            ? null
+            : SmuSchedulerTopologyBuilder.Create(
+                snapshot.Topology,
+                _topology);
+    }
+
+    private async Task EnsureSavedRankingCompatibilityAsync()
+    {
+        if (_system is null ||
+            _hardwareCpu is null ||
+            _smuCoreTopology is null ||
+            _hardwareCcdTopology is null)
+        {
+            return;
+        }
+
+        var environmentId = WindowsSystemProbe.ComputeEnvironmentIdentity(
+            _system,
+            _hardwareCpu,
+            _hardwareCcdTopology);
+        if (CoreRankingCompatibility.IsCompatible(
+                _settings.CoreRanking,
+                _smuCoreTopology.PhysicalCoreIds,
+                _settings.RankingEnvironmentId,
+                environmentId))
+        {
+            return;
+        }
+
+        _settings = _settings with
+        {
+            CoreRanking = [],
+            RankingEnvironmentId = "",
+        };
+        RankingText = "";
+        await _settingsStore.SaveAsync(_settings, CancellationToken.None);
+    }
+
     private void ApplyHardwareProcessorSummary()
     {
-        if (_system is null || _topology is null)
-            throw new InvalidOperationException("Hardware topology is unavailable.");
-        ProcessorName = string.IsNullOrWhiteSpace(_system.CpuModel)
+        if (_hardwareCpu is null)
+            throw new InvalidOperationException("SMU hardware information is unavailable.");
+        ProcessorName = string.IsNullOrWhiteSpace(_hardwareCpu.Model)
             ? "AMD Ryzen"
-            : _system.CpuModel;
+            : _hardwareCpu.Model;
         CoreThreadText =
-            $"{_topology.PhysicalCores.Count} / {_topology.LogicalProcessorCount}";
+            $"{_hardwareCpu.PhysicalCoreCount} / {_hardwareCpu.LogicalProcessorCount}";
     }
 
     private async Task RefreshSensorsAsync()
@@ -391,6 +455,36 @@
                     ? "模拟电压 · 已就绪"
                     : "Mock voltage · Ready";
             SmuStatus = L["ready"];
+        }
+    }
+
+    private void ConfigureHardwareCcdTopology(HardwareInfoSnapshot snapshot)
+    {
+        if (_smuCoreTopology is null)
+        {
+            _hardwareCcdTopology = null;
+            return;
+        }
+
+        try
+        {
+            _hardwareCcdTopology = HardwareCcdTopologyBuilder.Create(
+                _smuCoreTopology,
+                snapshot.Topology,
+                _arcaTopologyValidation);
+            if (HardwareMode)
+                ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
+        }
+        catch (BackendException exception)
+        {
+            _hardwareCcdTopology = null;
+            _hardwareInfoError = exception.Message;
+            _ = ReportClientDiagnosticAsync(
+                "environment_detection",
+                "topology",
+                "ccd_topology_mapping_failed",
+                blocking: true,
+                exception);
         }
     }
 
@@ -962,14 +1056,14 @@
     private void ValidateApplicationConfigurationCompatibility(
         AppliedConfiguration configuration)
     {
-        if (_system is null || _topology is null || _hardwareCcdTopology is null)
+        if (_system is null || _hardwareCpu is null || _hardwareCcdTopology is null)
             throw new InvalidOperationException(L["hardware_requirements"]);
         try
         {
             ApplicationConfigurationCompatibility.Validate(
                 configuration,
                 _system,
-                _topology,
+                _hardwareCpu,
                 _hardwareCcdTopology);
         }
         catch (InvalidDataException)
@@ -986,11 +1080,11 @@
 
     private RyzenSmuCliBackend CreateApplicationBackend(bool hardwareWritesEnabled)
     {
-        if (_topology is null)
+        if (_smuCoreTopology is null)
             throw new InvalidOperationException(L["hardware_requirements"]);
         return new RyzenSmuCliBackend(
             _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
-            _topology.ToCoreTopology(),
+            _smuCoreTopology,
             hardwareWritesEnabled,
             _settings.SmuBackend == SmuBackendKind.Legacy,
             dotnetRoot: _dotnetRoot);
@@ -1038,7 +1132,8 @@
         bool requireSelectedSensor)
     {
         if (!HardwareEnvironmentReady(requireComponents: true) ||
-            _topology is null)
+            _topology is null ||
+            _smuCoreTopology is null)
         {
             var failure = DescribeHardwareReadinessFailure();
             await ReportClientDiagnosticAsync(
@@ -1060,7 +1155,7 @@
         }
         var backend = new RyzenSmuCliBackend(
             _settings.SmuBackend == SmuBackendKind.Arca ? ArcaSmuPath : LegacySmuPath,
-            _topology.ToCoreTopology(),
+            _smuCoreTopology,
             false,
             _settings.SmuBackend == SmuBackendKind.Legacy,
             dotnetRoot: _dotnetRoot);

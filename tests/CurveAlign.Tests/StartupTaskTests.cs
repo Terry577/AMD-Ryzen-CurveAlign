@@ -1,6 +1,7 @@
 using CurveAlign.App.Startup;
 using CurveAlign.Core.Domain;
 using CurveAlign.Infrastructure.Persistence;
+using CurveAlign.Infrastructure.Smu;
 using CurveAlign.Infrastructure.Topology;
 
 namespace CurveAlign.Tests;
@@ -67,7 +68,7 @@ public sealed class StartupTaskTests
     }
 
     [Fact]
-    public void SavedConfigurationCompatibilityIncludesWindowsAndCcdBinding()
+    public void SavedConfigurationCompatibilityUsesSmuCpuAndCcdBinding()
     {
         var system = new SystemSnapshot(
             true,
@@ -75,7 +76,7 @@ public sealed class StartupTaskTests
             true,
             "X64",
             "AuthenticAMD",
-            "AMD Ryzen test",
+            "Windows CPU name must not be authoritative",
             true,
             true);
         var topology = new WindowsTopologySnapshot(
@@ -99,11 +100,20 @@ public sealed class StartupTaskTests
                     true),
             ]);
         var ccdTopology = CoreCcdTopology.ForSingleCcd(topology.ToCoreTopology());
+        var cpu = new CpuInfo(
+            "AuthenticAMD",
+            "AMD Ryzen from SMU",
+            2,
+            4,
+            true);
         var configuration = new AppliedConfiguration
         {
-            EnvironmentId = WindowsSystemProbe.ComputeEnvironmentIdentity(system, topology),
-            CpuManufacturer = system.CpuVendor,
-            CpuModel = system.CpuModel,
+            EnvironmentId = WindowsSystemProbe.ComputeEnvironmentIdentity(
+                system,
+                cpu,
+                ccdTopology),
+            CpuManufacturer = cpu.Manufacturer,
+            CpuModel = cpu.Model,
             PhysicalCoreCount = 2,
             LogicalProcessorCount = 4,
             CcdCount = 1,
@@ -114,7 +124,7 @@ public sealed class StartupTaskTests
         ApplicationConfigurationCompatibility.Validate(
             configuration,
             system,
-            topology,
+            cpu,
             ccdTopology);
         var incompatible = configuration with
         {
@@ -125,8 +135,83 @@ public sealed class StartupTaskTests
             ApplicationConfigurationCompatibility.Validate(
                 incompatible,
                 system,
-                topology,
+                cpu,
                 ccdTopology));
+    }
+
+    [Fact]
+    public void StartupCoreTopologyUsesSmuCoreSequenceAndWindowsAffinities()
+    {
+        var hardware = new HardwareTopologyDetails
+        {
+            CcdCount = 1,
+            CcxCount = 1,
+            PhysicalCoreCount = 2,
+            LogicalProcessorCount = 4,
+            ThreadsPerCore = 2,
+            SmtEnabled = true,
+        };
+        var schedulerTopology = new WindowsTopologySnapshot(
+            [4],
+            [
+                new PhysicalCoreInfo(
+                    19,
+                    [
+                        new LogicalProcessorLocation(1, 0, 1),
+                        new LogicalProcessorLocation(3, 0, 3),
+                    ],
+                    0,
+                    true),
+                new PhysicalCoreInfo(
+                    7,
+                    [
+                        new LogicalProcessorLocation(0, 0, 0),
+                        new LogicalProcessorLocation(2, 0, 2),
+                    ],
+                    0,
+                    true),
+            ]);
+
+        var topology = SmuSchedulerTopologyBuilder.Create(
+            hardware,
+            schedulerTopology);
+
+        Assert.Equal([0, 2], topology.LogicalIdsFor(0));
+        Assert.Equal([1, 3], topology.LogicalIdsFor(1));
+    }
+
+    [Fact]
+    public void StartupCoreTopologyFailsClosedOnPhysicalCoreMismatch()
+    {
+        var hardware = new HardwareTopologyDetails
+        {
+            CcdCount = 1,
+            CcxCount = 1,
+            PhysicalCoreCount = 2,
+            LogicalProcessorCount = 4,
+            ThreadsPerCore = 2,
+            SmtEnabled = true,
+        };
+        var schedulerTopology = new WindowsTopologySnapshot(
+            [2],
+            [
+                new PhysicalCoreInfo(
+                    0,
+                    [
+                        new LogicalProcessorLocation(0, 0, 0),
+                        new LogicalProcessorLocation(1, 0, 1),
+                    ],
+                    0,
+                    true),
+            ]);
+
+        var exception = Assert.Throws<BackendException>(() =>
+            SmuSchedulerTopologyBuilder.Create(hardware, schedulerTopology));
+
+        Assert.Contains(
+            "OS scheduler mismatch",
+            exception.Message,
+            StringComparison.Ordinal);
     }
 
     private static string TaskXml(string executablePath)

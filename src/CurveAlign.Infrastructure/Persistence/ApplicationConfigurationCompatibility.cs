@@ -8,14 +8,17 @@ public static class ApplicationConfigurationCompatibility
     public static void Validate(
         AppliedConfiguration configuration,
         SystemSnapshot system,
-        WindowsTopologySnapshot topology,
+        CpuInfo cpu,
         CoreCcdTopology ccdTopology)
     {
         ApplicationConfigStore.Validate(configuration);
         ArgumentNullException.ThrowIfNull(system);
-        ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(cpu);
         ArgumentNullException.ThrowIfNull(ccdTopology);
-        var environmentId = WindowsSystemProbe.ComputeEnvironmentIdentity(system, topology);
+        var environmentId = WindowsSystemProbe.ComputeEnvironmentIdentity(
+            system,
+            cpu,
+            ccdTopology);
         if (string.IsNullOrWhiteSpace(environmentId) ||
             !string.Equals(
                 configuration.EnvironmentId,
@@ -23,18 +26,19 @@ public static class ApplicationConfigurationCompatibility
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(
                 configuration.CpuManufacturer.Trim(),
-                system.CpuVendor.Trim(),
+                cpu.Manufacturer.Trim(),
                 StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(
                 configuration.CpuModel.Trim(),
-                system.CpuModel.Trim(),
+                cpu.Model.Trim(),
                 StringComparison.OrdinalIgnoreCase) ||
-            configuration.PhysicalCoreCount != topology.PhysicalCores.Count ||
-            configuration.LogicalProcessorCount != topology.LogicalProcessorCount ||
+            configuration.PhysicalCoreCount != cpu.PhysicalCoreCount ||
+            configuration.LogicalProcessorCount != cpu.LogicalProcessorCount ||
             configuration.CcdCount != ccdTopology.CcdCount ||
             !configuration.CoreToCcd.OrderBy(pair => pair.Key).SequenceEqual(
                 ccdTopology.PhysicalCoreToCcd.OrderBy(pair => pair.Key)))
             throw new InvalidDataException(
-                "The saved configuration does not match this Windows installation, CPU, or CCD/core topology.");
+                "The saved configuration does not match this installation or " +
+                "the SMU-reported CPU/CCD topology.");
     }
 }

@@ -123,6 +123,57 @@
             final.RepresentativeMicrovolts);
     }
 
+    public void HardwareSnapshotPreservesCcdGroupAndNumaMembership()
+    {
+        var topology = CreateWindowsTopology();
+        var coreTopology = topology.ToCoreTopology();
+        var ccdTopology = CoreCcdTopology.Create(
+            coreTopology,
+            2,
+            new Dictionary<int, int>
+            {
+                [0] = 0,
+                [1] = 0,
+                [2] = 1,
+                [3] = 1,
+            });
+
+        var snapshot = TelemetrySnapshotFactory.CreateHardware(
+            topology,
+            ccdTopology,
+            CreateHardwareInfo(),
+            true);
+
+        Assert.Equal("AMD Ryzen 9 9950X 16-Core Processor", snapshot.CpuName);
+        Assert.Equal("GraniteRidge", snapshot.CpuArchitecture);
+        Assert.Equal("B40F40 (GraniteRidge)", snapshot.Cpuid);
+        Assert.Equal(2, snapshot.CcdCount);
+        Assert.Equal(4, snapshot.PhysicalCoreCount);
+        Assert.Equal(8, snapshot.LogicalProcessorCount);
+        Assert.True(snapshot.SmtEnabled);
+        Assert.Equal([0, 0, 1, 1], snapshot.PhysicalCores
+            .Select(core => core.CcdIndex));
+        Assert.Equal(
+            [(0, 4), (1, 4)],
+            snapshot.ProcessorGroups.Select(group =>
+                (group.Group, group.ActiveProcessorCount)));
+        Assert.Equal([0, 1], snapshot.NumaNodes.Select(node => node.Node));
+        Assert.Equal(
+            [0, 1, 2, 3],
+            snapshot.NumaNodes[0].LogicalProcessorGlobalIndexes);
+        Assert.Equal(
+            [4, 5, 6, 7],
+            snapshot.NumaNodes[1].LogicalProcessorGlobalIndexes);
+        Assert.All(
+            snapshot.PhysicalCores.Take(2)
+                .SelectMany(core => core.LogicalProcessors),
+            logical => Assert.Equal(0, logical.NumaNode));
+        Assert.All(
+            snapshot.PhysicalCores.Skip(2)
+                .SelectMany(core => core.LogicalProcessors),
+            logical => Assert.Equal(1, logical.NumaNode));
+    }
+
     public async Task OutboxWritesAtomicallyAndRoundTripsThePayload()
     {
         Directory.CreateDirectory(_temporaryDirectory);
