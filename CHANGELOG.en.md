@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.6.1 - 2026-08-01
+
+- Updated Arca SMU to 0.3.3 and sampled actual Vcore from a continuous stream instead of starting a process for each sample. Retained the sensor helper fallback.
+- Refreshed CPU, cores, threads, SMT and CCD topology on startup and extended Zen 4 and Zen 5 diagnostics.
+
 ## v0.6.0 - 2026-07-31
 
 - Recorded per-CCD baselines, per-core ranks and voltage windows across 17 points at 25 MHz spacing within ±200 MHz of the reference FMax.
