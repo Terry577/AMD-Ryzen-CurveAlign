@@ -19,3 +19,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-31 |  | feat: collect blocking diagnostics and separate protocol versions |
 | 2026-08-01 |  | fix: distinguish hardware and active thread topology |
 | 2026-08-01 |  | feat: redesign administration workspace |
+| 2026-08-01 |  | fix: validate the SMU backend against the client release |
