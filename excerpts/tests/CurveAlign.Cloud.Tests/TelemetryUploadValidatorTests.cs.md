@@ -156,4 +156,106 @@
             "measurements[0].representativeMicrovolts",
             errors.Keys);
     }
+
+    public void SmuHardwareThreadCapacityCanExceedWindowsActiveMappings()
+    {
+        var request = CreateRequestWithReducedActiveSchedulerTopology();
+
+        var errors = _validator.Validate(request);
+
+        Assert.Empty(errors);
+    }
+
+    public void ActiveSchedulerTopologyRejectsDuplicateLogicalProcessors()
+    {
+        var valid = CreateRequestWithReducedActiveSchedulerTopology();
+        var cores = valid.Hardware.PhysicalCores;
+        var request = valid with
+        {
+            Hardware = valid.Hardware with
+            {
+                PhysicalCores =
+                [
+                    cores[0],
+                    cores[1] with
+                    {
+                        LogicalProcessors =
+                        [
+                            cores[1].LogicalProcessors[0] with
+                            {
+                                GlobalIndex = 0
+                            }
+                        ]
+                    },
+                    cores[2],
+                    cores[3]
+                ]
+            }
+        };
+
+        var errors = _validator.Validate(request);
+
+        Assert.Contains(
+            "hardware.physicalCores[1].logicalProcessors",
+            errors.Keys);
+    }
+
+    public void ActiveSchedulerTopologyRejectsMissingPhysicalCore()
+    {
+        var valid = CreateRequestWithReducedActiveSchedulerTopology();
+        var request = valid with
+        {
+            Hardware = valid.Hardware with
+            {
+                PhysicalCores = valid.Hardware.PhysicalCores
+                    .Take(3)
+                    .ToArray()
+            }
+        };
+
+        var errors = _validator.Validate(request);
+
+        Assert.Contains("hardware.physicalCores", errors.Keys);
+    }
+
+    public void ActiveSchedulerTopologyRejectsProcessorGroupCountMismatch()
+    {
+        var valid = CreateRequestWithReducedActiveSchedulerTopology();
+        var request = valid with
+        {
+            Hardware = valid.Hardware with
+            {
+                ProcessorGroups =
+                [
+                    valid.Hardware.ProcessorGroups[0] with
+                    {
+                        ActiveProcessorCount = 3
+                    }
+                ]
+            }
+        };
+
+        var errors = _validator.Validate(request);
+
+        Assert.Contains("hardware.processorGroups", errors.Keys);
+    }
+
+    public void HardwareThreadCapacityMustMatchSmtSemantics(
+        bool smtEnabled,
+        int logicalProcessorCount)
+    {
+        var valid = CreateRequestWithReducedActiveSchedulerTopology();
+        var request = valid with
+        {
+            Hardware = valid.Hardware with
+            {
+                SmtEnabled = smtEnabled,
+                LogicalProcessorCount = logicalProcessorCount
+            }
+        };
+
+        var errors = _validator.Validate(request);
+
+        Assert.Contains("hardware.logicalProcessorCount", errors.Keys);
+    }
 ```

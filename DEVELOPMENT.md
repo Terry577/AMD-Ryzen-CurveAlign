@@ -17,3 +17,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-07-30 |  | feat: collect hardware research measurements |
 | 2026-07-30 |  | fix: enforce fixed contribution layouts |
 | 2026-07-31 |  | feat: collect blocking diagnostics and separate protocol versions |
+| 2026-08-01 |  | fix: distinguish hardware and active thread topology |
