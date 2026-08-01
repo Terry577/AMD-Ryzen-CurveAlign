@@ -649,9 +649,11 @@
         public List<bool> FmaxWriteLoadStates { get; } = [];
         public List<CombinedApplyCall> CombinedApplies { get; } = [];
         public Func<int, HardwareControlState, HardwareControlState>?
-            CombinedReadTransform { get; set; }
+            CombinedReadTransform
+        { get; set; }
         public Func<int, HardwareControlState, HardwareControlState>?
-            CombinedApplyTransform { get; set; }
+            CombinedApplyTransform
+        { get; set; }
 
         public Task<IReadOnlyDictionary<int, int>> GetOffsetsAsync(
             CancellationToken cancellationToken)
