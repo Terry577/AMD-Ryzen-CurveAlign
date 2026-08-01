@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.6.2 - 2026-08-01
+
+- Updated to Arca SMU 0.3.4 and extended platform mappings. Skip missed sampling cycles and duplicate timestamps while still checking backwards time and gaps.
+- Capture and restore the original per-core offsets including mixed signs. Reports record initial offsets, restored offsets and recovery status.
+
 ## v0.6.1 - 2026-08-01
 
 - Updated Arca SMU to 0.3.3 and sampled actual Vcore from a continuous stream instead of starting a process for each sample. Retained the sensor helper fallback.

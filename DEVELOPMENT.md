@@ -87,3 +87,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-01 | `arca/v0.6.1` | fix: recover from rejected sample submissions |
 | 2026-08-01 |  | release: prepare v0.6.2 |
 | 2026-08-01 |  | fix: tolerate duplicate SMU Vcore timestamps |
+| 2026-08-01 | `arca/v0.6.2` | release: finalize v0.6.2 timestamp hotfix |
