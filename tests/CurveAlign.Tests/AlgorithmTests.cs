@@ -116,6 +116,21 @@ public sealed class AlgorithmTests
     public void CoOffsetsRejectOutsideProductBoundary(int value) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => Limits.ValidateCoOffset(value));
 
+    [Theory]
+    [InlineData(-50)]
+    [InlineData(0)]
+    [InlineData(10)]
+    [InlineData(50)]
+    public void HardwareCoOffsetsAcceptObservedAndRestorableBoundary(int value) =>
+        Assert.Equal(value, Limits.ValidateHardwareCoOffset(value));
+
+    [Theory]
+    [InlineData(-51)]
+    [InlineData(51)]
+    public void HardwareCoOffsetsRejectValuesTheSmuCannotRepresent(int value) =>
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => Limits.ValidateHardwareCoOffset(value));
+
     [Fact]
     public void CandidateOffsetsDescendToConfiguredFloor() =>
         Assert.Equal([0, -1, -2, -3], Limits.CandidateOffsets(-3));
@@ -138,7 +153,7 @@ public sealed class AlgorithmTests
     }
 
     [Fact]
-    public void SamplingUsesTenPercentTrimmedMean()
+    public void SamplingUsesMiddleFiftyPercentMean()
     {
         var samples = Enumerable.Range(0, 20)
             .Select(index => new VoltageSample(
@@ -149,6 +164,44 @@ public sealed class AlgorithmTests
                 "test"))
             .ToArray();
         var result = Sampling.Calculate(samples);
+        Assert.Equal(1.2, result.TrimmedMeanV, 6);
+    }
+
+    [Fact]
+    public void SamplingTrimsTwentyFivePercentFromEachTail()
+    {
+        var result = Sampling.Calculate(VoltageSamples(
+            0.5,
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            1.5,
+            1.6,
+            2.0));
+
+        Assert.Equal(1.35, result.TrimmedMeanV, 6);
+    }
+
+    [Fact]
+    public void SamplingUsesSymmetricFloorTrimForNonMultipleOfFour()
+    {
+        var result = Sampling.Calculate(VoltageSamples(
+            0.5,
+            1.1,
+            1.2,
+            1.3,
+            1.4,
+            2.0));
+
+        Assert.Equal(1.25, result.TrimmedMeanV, 6);
+    }
+
+    [Fact]
+    public void SamplingKeepsSmallValidWindowsInsteadOfTrimmingEverything()
+    {
+        var result = Sampling.Calculate(VoltageSamples(1.1, 1.3));
+
         Assert.Equal(1.2, result.TrimmedMeanV, 6);
     }
 
@@ -167,6 +220,14 @@ public sealed class AlgorithmTests
     {
         var topology = Topology(4);
         var backend = new MockCurveOptimizerBackend(topology);
+        var originalOffsets = new Dictionary<int, int>
+        {
+            [0] = 10,
+            [1] = -4,
+            [2] = 0,
+            [3] = 6,
+        };
+        await backend.SetOffsetsAsync(originalOffsets, CancellationToken.None);
         var workload = new MockWorkloadController(topology);
         var targets = new Dictionary<int, int>
         {
@@ -198,6 +259,13 @@ public sealed class AlgorithmTests
 
         Assert.Equal("completed", result.Status);
         Assert.True(result.RestoredToZero);
+        Assert.True(result.RestoredOriginalHardwareState);
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            result.InitialOffsets.OrderBy(pair => pair.Key));
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            result.RestoredOffsets.OrderBy(pair => pair.Key));
         Assert.True(result.RestoredFmax);
         Assert.Equal(4, result.Results.Count);
         var zeroOffsetBaseline = Assert.Single(result.ZeroOffsetBaselines);
@@ -217,10 +285,61 @@ public sealed class AlgorithmTests
         var defaultProfile = Assert.Single(result.VoltageProfiles);
         Assert.True(defaultProfile.IsDefaultProfile);
         Assert.All(defaultProfile.Results, core => Assert.Equal(0, core.Offset));
-        Assert.All(
-            await backend.GetOffsetsAsync(CancellationToken.None),
-            pair => Assert.Equal(0, pair.Value));
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            (await backend.GetOffsetsAsync(CancellationToken.None))
+            .OrderBy(pair => pair.Key));
         Assert.Equal(5225, await backend.GetFmaxAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task FirmwareClampedFmaxUsesActualValueForCompletedSession()
+    {
+        var topology = Topology(2);
+        var inner = new MockCurveOptimizerBackend(topology, initialFmaxMhz: 5200);
+        var backend = new ClampedFmaxBackend(inner, maximumFmaxMhz: 5225);
+        var workload = new MockWorkloadController(topology);
+        var provider = new MockVoltageProvider(
+            inner,
+            workload,
+            new Dictionary<int, int> { [0] = -2, [1] = -4 });
+        var appliedEvents = new List<AlignmentEvent>();
+        var engine = new AlignmentEngine(
+            backend,
+            provider,
+            workload,
+            new ManualCoreRankingProvider(topology, [0, 1]),
+            new CpuInfo("AuthenticAMD", "Mock CPU", 2, 4, true),
+            new AlgorithmSettings
+            {
+                MinimumOffset = -5,
+                MinimumValidSamples = 2,
+                SampleWindow = TimeSpan.FromMilliseconds(1),
+                SettleTime = TimeSpan.Zero,
+            },
+            new SamplingSettings { TargetInterval = TimeSpan.FromMilliseconds(1) },
+            backend,
+            5250,
+            (_, _) => Task.CompletedTask);
+        engine.EventEmitted += (_, message) =>
+        {
+            if (message.Name == "fmax_applied")
+                appliedEvents.Add(message);
+        };
+
+        var result = await engine.RunAsync(
+            "mock/core-voltage",
+            CancellationToken.None);
+
+        Assert.Equal("completed", result.Status);
+        Assert.Equal(5200, result.OriginalFmaxMhz);
+        Assert.Equal(5225, result.TestFmaxMhz);
+        Assert.True(result.RestoredFmax);
+        Assert.Equal(5200, await backend.GetFmaxAsync(CancellationToken.None));
+        var applied = Assert.Single(appliedEvents);
+        Assert.Equal(5250, applied.Data["requested_fmax_mhz"]);
+        Assert.Equal(5225, applied.Data["actual_fmax_mhz"]);
+        Assert.Equal(true, applied.Data["firmware_clamped"]);
     }
 
     [Fact]
@@ -228,6 +347,8 @@ public sealed class AlgorithmTests
     {
         var topology = Topology(2);
         var backend = new MockCurveOptimizerBackend(topology);
+        var originalOffsets = new Dictionary<int, int> { [0] = 10, [1] = -4 };
+        await backend.SetOffsetsAsync(originalOffsets, CancellationToken.None);
         var workload = new MockWorkloadController(topology);
         var provider = new MockVoltageProvider(
             backend,
@@ -259,9 +380,16 @@ public sealed class AlgorithmTests
 
         Assert.Equal("cancelled", result.Status);
         Assert.True(result.RestoredToZero);
-        Assert.All(
-            await backend.GetOffsetsAsync(CancellationToken.None),
-            pair => Assert.Equal(0, pair.Value));
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            result.InitialOffsets.OrderBy(pair => pair.Key));
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            result.RestoredOffsets.OrderBy(pair => pair.Key));
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            (await backend.GetOffsetsAsync(CancellationToken.None))
+            .OrderBy(pair => pair.Key));
     }
 
     [Fact]
@@ -620,6 +748,8 @@ public sealed class AlgorithmTests
     {
         var topology = Topology(2);
         var backend = new MockCurveOptimizerBackend(topology);
+        var originalOffsets = new Dictionary<int, int> { [0] = 10, [1] = -5 };
+        await backend.SetOffsetsAsync(originalOffsets, CancellationToken.None);
         var workload = new MockWorkloadController(topology);
         var engine = CreateFailureEngine(
             topology,
@@ -630,9 +760,10 @@ public sealed class AlgorithmTests
         await Assert.ThrowsAsync<SensorException>(
             () => engine.RunAsync("broken", CancellationToken.None));
 
-        Assert.All(
-            await backend.GetOffsetsAsync(CancellationToken.None),
-            pair => Assert.Equal(0, pair.Value));
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            (await backend.GetOffsetsAsync(CancellationToken.None))
+            .OrderBy(pair => pair.Key));
     }
 
     [Fact]
@@ -640,6 +771,8 @@ public sealed class AlgorithmTests
     {
         var topology = Topology(2);
         var inner = new MockCurveOptimizerBackend(topology);
+        var originalOffsets = new Dictionary<int, int> { [0] = 10, [1] = -5 };
+        await inner.SetOffsetsAsync(originalOffsets, CancellationToken.None);
         var backend = new FailFirstTwoWritesBackend(inner);
         var workload = new MockWorkloadController(topology);
         var engine = CreateFailureEngine(
@@ -651,9 +784,10 @@ public sealed class AlgorithmTests
         await Assert.ThrowsAsync<BackendException>(
             () => engine.RunAsync("broken", CancellationToken.None));
 
-        Assert.All(
-            await inner.GetOffsetsAsync(CancellationToken.None),
-            pair => Assert.Equal(0, pair.Value));
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            (await inner.GetOffsetsAsync(CancellationToken.None))
+            .OrderBy(pair => pair.Key));
         Assert.True(backend.WriteCount >= 3);
     }
 
@@ -665,6 +799,8 @@ public sealed class AlgorithmTests
         {
             FailOnFmaxWriteNumber = 1,
         };
+        var originalOffsets = new Dictionary<int, int> { [0] = 10, [1] = -5 };
+        await backend.SetOffsetsAsync(originalOffsets, CancellationToken.None);
         var workload = new MockWorkloadController(topology);
         var engine = new AlignmentEngine(
             backend,
@@ -682,9 +818,10 @@ public sealed class AlgorithmTests
             () => engine.RunAsync("broken", CancellationToken.None));
 
         Assert.Equal(5225, await backend.GetFmaxAsync(CancellationToken.None));
-        Assert.All(
-            await backend.GetOffsetsAsync(CancellationToken.None),
-            pair => Assert.Equal(0, pair.Value));
+        Assert.Equal(
+            originalOffsets.OrderBy(pair => pair.Key),
+            (await backend.GetOffsetsAsync(CancellationToken.None))
+            .OrderBy(pair => pair.Key));
     }
 
     private static CoreTopology Topology(int cores) =>
@@ -730,6 +867,14 @@ public sealed class AlgorithmTests
             HardwareId = "/lpc/0",
         },
     ];
+
+    private static VoltageSample[] VoltageSamples(params double[] voltages) =>
+        voltages.Select((voltage, index) => new VoltageSample(
+            (index + 1) * 1_000_000L,
+            DateTimeOffset.UnixEpoch.AddMilliseconds(index + 1),
+            voltage,
+            "sensor",
+            "test")).ToArray();
 
     private static VoltageStatistics Statistics() =>
         new(2, 1.2, 1.2, 1.2, 1.2, 1.2, 0, 1, 1);
@@ -801,5 +946,36 @@ public sealed class AlgorithmTests
         public Task<CoreTopology> GetEnabledCoreMappingAsync(
             CancellationToken cancellationToken) =>
             inner.GetEnabledCoreMappingAsync(cancellationToken);
+    }
+
+    private sealed class ClampedFmaxBackend(
+        MockCurveOptimizerBackend inner,
+        int maximumFmaxMhz) : ICurveOptimizerBackend, IFrequencyLimitBackend
+    {
+        public Task<IReadOnlyDictionary<int, int>> GetOffsetsAsync(
+            CancellationToken cancellationToken) =>
+            inner.GetOffsetsAsync(cancellationToken);
+
+        public Task SetOffsetsAsync(
+            IReadOnlyDictionary<int, int> offsets,
+            CancellationToken cancellationToken) =>
+            inner.SetOffsetsAsync(offsets, cancellationToken);
+
+        public Task VerifyOffsetsAsync(
+            IReadOnlyDictionary<int, int> expected,
+            CancellationToken cancellationToken) =>
+            inner.VerifyOffsetsAsync(expected, cancellationToken);
+
+        public Task<CoreTopology> GetEnabledCoreMappingAsync(
+            CancellationToken cancellationToken) =>
+            inner.GetEnabledCoreMappingAsync(cancellationToken);
+
+        public Task<int> GetFmaxAsync(CancellationToken cancellationToken) =>
+            inner.GetFmaxAsync(cancellationToken);
+
+        public Task SetFmaxAsync(
+            int megahertz,
+            CancellationToken cancellationToken) =>
+            inner.SetFmaxAsync(Math.Min(megahertz, maximumFmaxMhz), cancellationToken);
     }
 }

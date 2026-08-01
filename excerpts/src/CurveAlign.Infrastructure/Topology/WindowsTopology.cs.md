@@ -126,26 +126,4 @@
             offsets[index] = offsets[index - 1] + activeProcessorsPerGroup[index - 1];
         return offsets;
     }
-
-    private static byte[] ReadRelationshipBuffer(int relationship)
-    {
-        var length = 0u;
-        _ = GetLogicalProcessorInformationEx(relationship, IntPtr.Zero, ref length);
-        var error = Marshal.GetLastWin32Error();
-        if (error != ErrorInsufficientBuffer || length == 0)
-            throw new Win32Exception(error, "Topology buffer sizing failed.");
-        var pointer = Marshal.AllocHGlobal(checked((int)length));
-        try
-        {
-            if (!GetLogicalProcessorInformationEx(relationship, pointer, ref length))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Topology query failed.");
-            var bytes = new byte[length];
-            Marshal.Copy(pointer, bytes, 0, bytes.Length);
-            return bytes;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(pointer);
-        }
-    }
 ```

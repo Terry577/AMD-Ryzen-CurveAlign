@@ -272,7 +272,7 @@
         MinimumCoOffset = value;
     }
 
-    private async Task DetectEnvironmentAsync()
+    private async Task DetectEnvironmentAsync(bool showFailure = false)
     {
         if (IsBusy)
             return;
@@ -281,8 +281,19 @@
             IsInitializing = true;
         try
         {
+            SmuStatus = L["detecting"];
+            await Task.Yield();
             await DetectEnvironmentCoreAsync();
             await RestoreConfiguredHardwareModeAsync();
+            if (showFailure &&
+                !HardwareEnvironmentReady(requireComponents: true))
+            {
+                await _interaction.ShowErrorAsync(
+                    string.IsNullOrWhiteSpace(_hardwareInfoError)
+                        ? L["hardware_requirements"]
+                        : _hardwareInfoError,
+                    L["error"]);
+            }
         }
         finally
         {
@@ -479,12 +490,7 @@
         {
             _hardwareCcdTopology = null;
             _hardwareInfoError = exception.Message;
-            _ = ReportClientDiagnosticAsync(
-                "environment_detection",
-                "topology",
-                "ccd_topology_mapping_failed",
-                blocking: true,
-                exception);
+            throw;
         }
     }
 
@@ -722,6 +728,8 @@
         Progress = 100;
         SampleProgressText = "100%";
         LightLoadText = L["stopped"];
+        if (session.RestoredOriginalHardwareState)
+            ApplyRestoredOffsets(session.RestoredOffsets);
         foreach (var result in session.Results)
         {
             var row = CoreRows.First(item => item.CoreId == result.PhysicalCoreId);

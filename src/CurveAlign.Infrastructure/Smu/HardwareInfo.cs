@@ -43,7 +43,7 @@ public sealed record HardwareInfoSnapshot
 {
     public const int CurrentSchemaVersion = 3;
     public const string CurrentBackend = "arca";
-    public const string CurrentBackendVersion = "0.3.3";
+    public const string CurrentBackendVersion = "0.3.4";
     public const string CurrentCommand = "--info";
 
     public required int SchemaVersion { get; init; }
@@ -323,6 +323,24 @@ public sealed class ArcaHardwareInfoProvider : IHardwareInfoProvider
     public async Task<HardwareInfoSnapshot> CaptureAsync(
         CancellationToken cancellationToken)
     {
+        var versionResult = await ProcessRunner.RunAsync(
+            _executable,
+            ["--version"],
+            _timeout,
+            cancellationToken,
+            _dotnetRoot);
+        var actualVersion = RyzenSmuCliBackend.NormalizeVersionOutput(
+            versionResult.StandardOutput);
+        if (!string.Equals(
+                actualVersion,
+                HardwareInfoSnapshot.CurrentBackendVersion,
+                StringComparison.Ordinal))
+        {
+            throw new BackendException(
+                $"CurveAlign requires Arca SMU " +
+                $"{HardwareInfoSnapshot.CurrentBackendVersion}, but the bundled " +
+                $"component reported {actualVersion}.");
+        }
         var result = await ProcessRunner.RunAsync(
             _executable,
             [HardwareInfoSnapshot.CurrentCommand],
@@ -337,7 +355,7 @@ public sealed class ArcaHardwareInfoProvider : IHardwareInfoProvider
             Source = new HardwareInfoSource
             {
                 Backend = HardwareInfoSnapshot.CurrentBackend,
-                Version = HardwareInfoSnapshot.CurrentBackendVersion,
+                Version = actualVersion,
                 Command = HardwareInfoSnapshot.CurrentCommand,
             },
             Hardware = parsed.Hardware,

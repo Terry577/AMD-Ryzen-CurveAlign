@@ -22,9 +22,21 @@ public static class HardwareRecovery
         ICurveOptimizerBackend backend,
         int maximumAttempts = 2)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(maximumAttempts, 1);
         var topology = await backend.GetEnabledCoreMappingAsync(CancellationToken.None);
         var expected = topology.PhysicalCoreIds.ToDictionary(id => id, _ => 0);
+        return await RestoreOffsetsAsync(backend, expected, maximumAttempts);
+    }
+
+    public static async Task<RestoreResult> RestoreOffsetsAsync(
+        ICurveOptimizerBackend backend,
+        IReadOnlyDictionary<int, int> expectedOffsets,
+        int maximumAttempts = 2)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(expectedOffsets);
+        Limits.ValidateHardwareOffsets(expectedOffsets);
+        var expected = new Dictionary<int, int>(expectedOffsets);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumAttempts, 1);
         Exception? lastError = null;
         for (var attempt = 1; attempt <= maximumAttempts; attempt++)
         {
@@ -33,10 +45,10 @@ public static class HardwareRecovery
                 await backend.SetOffsetsAsync(expected, CancellationToken.None);
                 await backend.VerifyOffsetsAsync(expected, CancellationToken.None);
                 var actual = await backend.GetOffsetsAsync(CancellationToken.None);
-                Limits.ValidateOffsets(actual);
+                Limits.ValidateHardwareOffsets(actual);
                 if (!OffsetsEqual(actual, expected))
                     throw new BackendException(
-                        $"All-core zero verification returned unexpected offsets: " +
+                        $"CO restoration verification returned unexpected offsets: " +
                         $"{string.Join(", ", actual.Select(pair => $"{pair.Key}:{pair.Value}"))}");
                 return new RestoreResult(true, attempt, actual);
             }
@@ -48,10 +60,12 @@ public static class HardwareRecovery
 
         try
         {
+            var actual = await backend.GetOffsetsAsync(CancellationToken.None);
+            Limits.ValidateHardwareOffsets(actual);
             return new RestoreResult(
                 false,
                 maximumAttempts,
-                await backend.GetOffsetsAsync(CancellationToken.None),
+                actual,
                 lastError?.Message);
         }
         catch

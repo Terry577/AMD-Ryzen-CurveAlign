@@ -14,15 +14,19 @@ public static class HardwareConfigurationApplier
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(curveBackend);
-        Limits.ValidateOffsets(targetOffsets);
+        ArgumentNullException.ThrowIfNull(targetOffsets);
+        var validatedTargetOffsets = new Dictionary<int, int>(targetOffsets);
+        Limits.ValidateOffsets(validatedTargetOffsets);
         if (targetFmaxMhz is not null)
         {
             ArgumentNullException.ThrowIfNull(frequencyBackend);
             Limits.ValidateFmax(targetFmaxMhz.Value);
         }
 
-        var previousOffsets = await curveBackend.GetOffsetsAsync(cancellationToken);
-        if (!previousOffsets.Keys.Order().SequenceEqual(targetOffsets.Keys.Order()))
+        var observedOffsets = await curveBackend.GetOffsetsAsync(cancellationToken);
+        Limits.ValidateHardwareOffsets(observedOffsets);
+        var previousOffsets = new Dictionary<int, int>(observedOffsets);
+        if (!previousOffsets.Keys.Order().SequenceEqual(validatedTargetOffsets.Keys.Order()))
             throw new ArgumentException(
                 "The target configuration does not match the enabled physical cores.",
                 nameof(targetOffsets));
@@ -31,8 +35,8 @@ public static class HardwareConfigurationApplier
             : await frequencyBackend!.GetFmaxAsync(cancellationToken);
         try
         {
-            await curveBackend.SetOffsetsAsync(targetOffsets, cancellationToken);
-            await curveBackend.VerifyOffsetsAsync(targetOffsets, cancellationToken);
+            await curveBackend.SetOffsetsAsync(validatedTargetOffsets, cancellationToken);
+            await curveBackend.VerifyOffsetsAsync(validatedTargetOffsets, cancellationToken);
             if (targetFmaxMhz is not null)
             {
                 await frequencyBackend!.SetFmaxAsync(targetFmaxMhz.Value, cancellationToken);
@@ -44,7 +48,7 @@ public static class HardwareConfigurationApplier
             }
             return new HardwareConfigurationApplyResult(
                 new Dictionary<int, int>(previousOffsets),
-                new Dictionary<int, int>(targetOffsets),
+                new Dictionary<int, int>(validatedTargetOffsets),
                 previousFmax,
                 targetFmaxMhz);
         }

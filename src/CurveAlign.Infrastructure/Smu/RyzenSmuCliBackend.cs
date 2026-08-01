@@ -188,7 +188,7 @@ public sealed class RyzenSmuCliBackend :
         CancellationToken cancellationToken)
     {
         RequireWrites();
-        Limits.ValidateOffsets(offsets);
+        Limits.ValidateHardwareOffsets(offsets);
         if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
             throw new BackendException("Hardware writes require a complete physical-core layout.");
         var specification = string.Join(
@@ -201,7 +201,7 @@ public sealed class RyzenSmuCliBackend :
         IReadOnlyDictionary<int, int> expected,
         CancellationToken cancellationToken)
     {
-        Limits.ValidateOffsets(expected);
+        Limits.ValidateHardwareOffsets(expected);
         var actual = await GetOffsetsAsync(cancellationToken);
         var mismatches = expected.Where(pair =>
             !actual.TryGetValue(pair.Key, out var value) || value != pair.Value).ToArray();

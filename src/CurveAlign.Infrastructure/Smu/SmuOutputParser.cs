@@ -117,7 +117,7 @@ public static partial class SmuOutputParser
             throw new BackendException(malformedMessage);
         try
         {
-            return raw.Select(value => Limits.ValidateCoOffset(
+            return raw.Select(value => Limits.ValidateHardwareCoOffset(
                 int.Parse(value.Trim(), CultureInfo.InvariantCulture))).ToArray();
         }
         catch (Exception exception) when (

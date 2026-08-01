@@ -222,6 +222,25 @@ public sealed record AlignmentSessionResult(
     , IReadOnlyList<VoltageProfileResult> VoltageProfiles
     )
 {
+    // RestoredToZero is retained as a positional member so schema-v2 reports
+    // and callers remain compatible. Since 0.6.2 it records exact restoration
+    // of the pre-run per-core CO layout, which may contain positive values.
+    public bool RestoredOriginalHardwareState => RestoredToZero;
+    // OriginalFmaxMhz remains the schema-v2 name for compatibility. It is the
+    // live FMax observed immediately before this run, not necessarily the
+    // value selected as the post-run restore target.
+    public int? PreRunFmaxMhz => OriginalFmaxMhz;
+    public int? RestoreTargetFmaxMhz { get; init; }
+    public int? RestoredFmaxMhz { get; init; }
+    public string FmaxRestoreSource { get; init; } = "not_applicable";
+    public bool RestoredOriginalFmax =>
+        RestoredFmax &&
+        OriginalFmaxMhz is not null &&
+        RestoredFmaxMhz == OriginalFmaxMhz;
+    public IReadOnlyDictionary<int, int> InitialOffsets { get; init; } =
+        new Dictionary<int, int>();
+    public IReadOnlyDictionary<int, int> RestoredOffsets { get; init; } =
+        new Dictionary<int, int>();
     public int CcdCount { get; init; } = 1;
     public IReadOnlyList<CcdAlignmentResult> CcdResults { get; init; } = [];
     public IReadOnlyList<ZeroOffsetBaselineResult> ZeroOffsetBaselines { get; init; } = [];

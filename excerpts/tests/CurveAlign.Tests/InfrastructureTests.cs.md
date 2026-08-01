@@ -49,7 +49,9 @@
 
     public void ParsesArcaOffsetCsv()
     {
-        Assert.Equal([0, -1, -30, -50], SmuOutputParser.ParseOffsets("0,-1,-30,-50\r\n"));
+        Assert.Equal(
+            [10, 0, -30, -50],
+            SmuOutputParser.ParseOffsets("10,0,-30,-50\r\n"));
     }
 
     public void ParsesCanonicalFmax()
@@ -536,7 +538,7 @@
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(2, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.6.1", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.6.2", root.GetProperty("application").GetProperty("version").GetString());
         Assert.Equal(1, root.GetProperty("cpu").GetProperty("ccd_count").GetInt32());
         Assert.Single(root.GetProperty("session").GetProperty("ccd_rankings").EnumerateArray());
         Assert.Single(root.GetProperty("ccd_references").EnumerateArray());
@@ -555,6 +557,22 @@
         Assert.Single(root.GetProperty("aligned_starting_profiles").EnumerateArray());
         Assert.True(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
+        Assert.True(
+            root.GetProperty("session")
+                .GetProperty("restored_original_hardware_state")
+                .GetBoolean());
+        Assert.Equal(
+            10,
+            root.GetProperty("session")
+                .GetProperty("initial_co_offsets")
+                .GetProperty("0")
+                .GetInt32());
+        Assert.Equal(
+            10,
+            root.GetProperty("session")
+                .GetProperty("restored_co_offsets")
+                .GetProperty("0")
+                .GetInt32());
         Assert.True(File.Exists(paths.ResultsCsv));
         Assert.True(File.Exists(paths.CandidatesCsv));
         Assert.True(File.Exists(paths.SamplesCsv));
@@ -613,8 +631,25 @@
                 CancellationToken.None));
 
         Assert.True(exception.RollbackSucceeded);
-        Assert.Equal(new Dictionary<int, int> { [0] = 0, [1] = -2 }, backend.Offsets);
+        Assert.Equal(new Dictionary<int, int> { [0] = 10, [1] = -2 }, backend.Offsets);
         Assert.Equal(5200, backend.FmaxMhz);
+    }
+
+    public async Task ApplicationTargetStillRejectsPositiveCoBeforeWritingHardware()
+    {
+        var backend = new TransactionalHardwareBackend();
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            HardwareConfigurationApplier.ApplyAsync(
+                backend,
+                new Dictionary<int, int> { [0] = 1, [1] = 0 },
+                null,
+                null,
+                CancellationToken.None));
+
+        Assert.Equal(
+            new Dictionary<int, int> { [0] = 10, [1] = -2 },
+            backend.Offsets);
     }
 
     public async Task FmaxRollbackStillRunsWhenOffsetRollbackFails()

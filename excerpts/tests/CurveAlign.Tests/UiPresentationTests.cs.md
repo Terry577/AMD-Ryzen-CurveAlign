@@ -46,7 +46,7 @@
         Assert.Equal("1.2250 V", viewModel.CurrentVoltageText);
     }
 
-    public async Task SuccessfulRestoreResetsEveryDisplayedCurrentCo()
+    public async Task SuccessfulRestoreDisplaysEveryOriginalPerCoreCo()
     {
         await using var viewModel = CreateViewModel();
         foreach (var core in Enumerable.Range(0, 4))
@@ -55,11 +55,23 @@
             row.CurrentCo = core == 1 ? 0 : -40;
             viewModel.CoreRows.Add(row);
         }
+        var restoredOffsets = new Dictionary<int, int>
+        {
+            [0] = 10,
+            [1] = 0,
+            [2] = -5,
+            [3] = 6,
+        };
 
-        viewModel.ApplyEngineEvent(Event("restore_completed", ("success", true)));
+        viewModel.ApplyEngineEvent(Event(
+            "restore_completed",
+            ("success", true),
+            ("offsets", restoredOffsets)));
 
-        Assert.All(viewModel.CoreRows, row => Assert.Equal(0, row.CurrentCo));
-        Assert.Equal("0", viewModel.CurrentCoText);
+        Assert.All(
+            viewModel.CoreRows,
+            row => Assert.Equal(restoredOffsets[row.CoreId], row.CurrentCo));
+        Assert.Equal("—", viewModel.CurrentCoText);
     }
 
     public async Task ResultApplicationDisplaysTheRecordedFmax()

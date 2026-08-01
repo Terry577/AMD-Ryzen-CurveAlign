@@ -74,11 +74,19 @@ public sealed partial class AlignmentEngine
         var referenceVoltage = double.NaN;
         var providerInitialized = false;
         var cancelled = false;
+        IReadOnlyDictionary<int, int>? initialOffsets = null;
+        IReadOnlyDictionary<int, int> restoredOffsets =
+            new Dictionary<int, int>();
+        // Kept under the legacy result name for report compatibility. The
+        // value now means that the exact pre-run per-core CO state was kept or
+        // restored successfully, rather than that every core ended at zero.
         var restoredToZero = false;
         var restoredFmax = _targetFmaxMhz is null;
         int? originalFmax = null;
         int? testFmax = null;
-        var fmaxRestoreRequired = false;
+        int? restoreTargetFmax = null;
+        int? restoredFmaxMhz = null;
+        var fmaxRestoreSource = StandardFmaxPolicy.NotApplicableSource;
         Exception? primaryError = null;
         Exception? restoreError = null;
         Exception? fmaxRestoreError = null;
@@ -94,32 +102,46 @@ public sealed partial class AlignmentEngine
                     .SequenceEqual(topology.PhysicalCoreIds))
                 throw new BackendException("CCD topology does not match the enabled core topology.");
             Transition(SessionState.SavingInitialState);
-            var initialOffsets = await _backend.GetOffsetsAsync(cancellationToken);
-            Limits.ValidateOffsets(initialOffsets);
-            if (!initialOffsets.Keys.Order().SequenceEqual(topology.PhysicalCoreIds))
+            var observedOffsets = await _backend.GetOffsetsAsync(cancellationToken);
+            Limits.ValidateHardwareOffsets(observedOffsets);
+            if (!observedOffsets.Keys.Order().SequenceEqual(topology.PhysicalCoreIds))
                 throw new BackendException("Backend did not return every physical core offset.");
+            initialOffsets = new Dictionary<int, int>(observedOffsets);
 
             if (_targetFmaxMhz is not null)
             {
                 originalFmax = Limits.ValidateFmax(
                     await _fmaxBackend!.GetFmaxAsync(cancellationToken));
-                testFmax = _targetFmaxMhz;
+                var restoreDecision = StandardFmaxPolicy.ResolveRestoreTarget(
+                    _cpuInfo.Model,
+                    originalFmax.Value);
+                restoreTargetFmax = restoreDecision.RestoreTargetFmaxMhz;
+                fmaxRestoreSource = restoreDecision.Source;
+                var requestedFmax = _targetFmaxMhz.Value;
+                testFmax = originalFmax;
                 Emit("fmax_saved",
                     ("original_fmax_mhz", originalFmax),
-                    ("target_fmax_mhz", testFmax));
-                if (testFmax != originalFmax)
+                    ("pre_run_fmax_mhz", originalFmax),
+                    ("requested_fmax_mhz", requestedFmax),
+                    ("target_fmax_mhz", requestedFmax),
+                    ("restore_target_fmax_mhz", restoreTargetFmax),
+                    ("fmax_restore_source", fmaxRestoreSource),
+                    ("standard_fmax_mhz", restoreDecision.StandardFmaxMhz));
+                if (requestedFmax != originalFmax)
                 {
-                    fmaxRestoreRequired = true;
-                    await _fmaxBackend.SetFmaxAsync(testFmax.Value, cancellationToken);
-                    var applied = Limits.ValidateFmax(
+                    await _fmaxBackend.SetFmaxAsync(requestedFmax, cancellationToken);
+                    testFmax = Limits.ValidateFmax(
                         await _fmaxBackend.GetFmaxAsync(cancellationToken));
-                    if (applied != testFmax)
-                        throw new BackendException(
-                            $"FMax write verification expected {testFmax} MHz but read {applied} MHz.");
                 }
                 Emit("fmax_applied",
                     ("original_fmax_mhz", originalFmax),
-                    ("target_fmax_mhz", testFmax));
+                    ("pre_run_fmax_mhz", originalFmax),
+                    ("requested_fmax_mhz", requestedFmax),
+                    ("target_fmax_mhz", testFmax),
+                    ("actual_fmax_mhz", testFmax),
+                    ("firmware_clamped", testFmax != requestedFmax),
+                    ("restore_target_fmax_mhz", restoreTargetFmax),
+                    ("fmax_restore_source", fmaxRestoreSource));
             }
 
             Transition(SessionState.ResettingToZero);
@@ -238,7 +260,7 @@ public sealed partial class AlignmentEngine
                     ("original_rank", inputRanks[ccdReferenceCore.PhysicalCoreId]),
                     ("measurement_windows", 2),
                     ("sample_count", referenceMeasurement.Statistics.SampleCount),
-                    ("estimator", "10_percent_trimmed_mean"));
+                    ("estimator", "25_percent_trimmed_mean"));
                 ccdResults.Add(new CcdAlignmentResult(
                     ccdId,
                     ccdReferenceCore.PhysicalCoreId,
@@ -327,53 +349,55 @@ public sealed partial class AlignmentEngine
             Emit("restore_started");
             try
             {
-                var restore = await HardwareRecovery.RestoreAllCoresToZeroAsync(_backend);
-                restoredToZero = restore.Success;
-                if (!restore.Success)
-                    restoreError = new BackendException(
-                        restore.Error ?? "Unknown CO restoration failure.");
+                if (initialOffsets is null)
+                {
+                    // No CO write is possible before the snapshot completes,
+                    // so the original state is already intact.
+                    restoredToZero = true;
+                }
+                else
+                {
+                    var restore = await HardwareRecovery.RestoreOffsetsAsync(
+                        _backend,
+                        initialOffsets);
+                    restoredToZero = restore.Success;
+                    restoredOffsets = restore.Offsets;
+                    if (!restore.Success)
+                    {
+                        restoreError = new BackendException(
+                            restore.Error ?? "Unknown CO restoration failure.");
+                    }
+                }
             }
             catch (Exception exception)
             {
                 restoreError = exception;
             }
 
-            if (originalFmax is not null && _fmaxBackend is not null)
+            if (originalFmax is not null &&
+                restoreTargetFmax is not null &&
+                _fmaxBackend is not null)
             {
                 Emit("fmax_restore_started",
                     ("original_fmax_mhz", originalFmax),
-                    ("target_fmax_mhz", testFmax));
+                    ("pre_run_fmax_mhz", originalFmax),
+                    ("test_fmax_mhz", testFmax),
+                    ("target_fmax_mhz", restoreTargetFmax),
+                    ("restore_target_fmax_mhz", restoreTargetFmax),
+                    ("fmax_restore_source", fmaxRestoreSource));
                 try
                 {
-                    if (fmaxRestoreRequired)
-                    {
-                        var result = await HardwareRecovery.RestoreFmaxAsync(
-                            _fmaxBackend,
-                            originalFmax.Value);
-                        restoredFmax = result.Success;
-                        if (!result.Success)
-                            fmaxRestoreError = new BackendException(
-                                result.Error ?? "Unknown FMax restoration failure.");
-                    }
-                    else
-                    {
-                        var current = Limits.ValidateFmax(
-                            await _fmaxBackend.GetFmaxAsync(CancellationToken.None));
-                        if (current == originalFmax)
-                        {
-                            restoredFmax = true;
-                        }
-                        else
-                        {
-                            var result = await HardwareRecovery.RestoreFmaxAsync(
-                                _fmaxBackend,
-                                originalFmax.Value);
-                            restoredFmax = result.Success;
-                            if (!restoredFmax)
-                                fmaxRestoreError = new BackendException(
-                                    result.Error ?? "Unknown FMax restoration failure.");
-                        }
-                    }
+                    // Always enter the retrying write/read-back recovery path.
+                    // A separate best-effort read here would create a gap where
+                    // one transient read failure prevents any restore write.
+                    var result = await HardwareRecovery.RestoreFmaxAsync(
+                        _fmaxBackend,
+                        restoreTargetFmax.Value);
+                    restoredFmax = result.Success;
+                    restoredFmaxMhz = result.Megahertz;
+                    if (!restoredFmax)
+                        fmaxRestoreError = new BackendException(
+                            result.Error ?? "Unknown FMax restoration failure.");
                 }
                 catch (Exception exception)
                 {
@@ -381,7 +405,12 @@ public sealed partial class AlignmentEngine
                 }
                 Emit("fmax_restore_completed",
                     ("success", restoredFmax),
-                    ("original_fmax_mhz", originalFmax));
+                    ("original_fmax_mhz", originalFmax),
+                    ("pre_run_fmax_mhz", originalFmax),
+                    ("target_fmax_mhz", restoreTargetFmax),
+                    ("restore_target_fmax_mhz", restoreTargetFmax),
+                    ("restored_actual_fmax_mhz", restoredFmaxMhz),
+                    ("fmax_restore_source", fmaxRestoreSource));
             }
 
             if (providerInitialized)
@@ -395,7 +424,9 @@ public sealed partial class AlignmentEngine
                     cleanupError ??= exception;
                 }
             }
-            Emit("restore_completed", ("success", restoredToZero));
+            Emit("restore_completed",
+                ("success", restoredToZero),
+                ("offsets", restoredOffsets));
         }
 
         if (restoreError is not null || fmaxRestoreError is not null)
@@ -403,9 +434,9 @@ public sealed partial class AlignmentEngine
             Transition(SessionState.Failed);
             var failures = new List<string>();
             if (restoreError is not null)
-                failures.Add("all-core CO=0");
+                failures.Add("saved per-core CO offsets");
             if (fmaxRestoreError is not null)
-                failures.Add($"FMax={originalFmax} MHz");
+                failures.Add($"FMax restore target={restoreTargetFmax} MHz");
             throw new BackendException(
                 $"Failed to restore session hardware state: {string.Join(", ", failures)}.",
                 restoreError ?? fmaxRestoreError);
@@ -448,6 +479,13 @@ public sealed partial class AlignmentEngine
             , profiles
             )
         {
+            InitialOffsets = initialOffsets is null
+                ? new Dictionary<int, int>()
+                : new Dictionary<int, int>(initialOffsets),
+            RestoredOffsets = new Dictionary<int, int>(restoredOffsets),
+            RestoreTargetFmaxMhz = restoreTargetFmax,
+            RestoredFmaxMhz = restoredFmaxMhz,
+            FmaxRestoreSource = fmaxRestoreSource,
             CcdCount = sessionCcdCount,
             CcdResults = ccdResults,
             ZeroOffsetBaselines = zeroOffsetBaselines,

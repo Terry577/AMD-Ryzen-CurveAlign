@@ -567,7 +567,7 @@ public sealed class ResultApplicationViewModel : ObservableObject, IAsyncDisposa
 
     private void ApplyStartupTaskStatus(WindowsStartupTaskStatus status)
     {
-        ApplyAtStartup = status.Exists && status.Enabled;
+        ApplyAtStartup = status.IsOperational;
         ApplyFmaxAtStartup =
             ApplyAtStartup && _host.ApplyFmaxAtStartup;
         StartupTaskStatusText = L[

@@ -5,11 +5,17 @@
 发生不可恢复异常时 Worker 会记录失败日志并可能没有 `result.json`，因此 schema 内
 不伪造一个“完成但恢复失败”的成功结果。
 
-`detected_fmax_mhz` 是启动检测值；`session.original_fmax_mhz` 才是开始时重新读取并用于
-恢复的值。
+`detected_fmax_mhz` 是启动检测值；`session.pre_run_fmax_mhz` 是开始时再次读取的值。
+二者都不应被推断为目录内 CPU 的恢复目标。`configuration.target_fmax_mhz` 是用户请求
+的测试值，`session.test_fmax_mhz` 是固件实际读回并用于本轮测量/上传的值；固件钳位
+时两者可以不同。收尾状态以 `restore_target_fmax_mhz`、`restored_fmax_mhz` 和
+`restored_fmax_target` 为准。
+
+代表电压按排序值两侧各删除 `floor(sample_count / 4)` 个样本，再对中间样本求均值。
+裁剪始终对称，不会只删除单侧瞬态；原始样本、完整样本统计和最终代表值仍同时保留。
 
 `reference` 为兼容读取保留 CCD0 参考。权威数据是 `ccd_references`：每个 CCD
-使用自己的 CO `0` 双窗口 10% 截尾均值。目标电压档也带 `ccd_id`，不能把 CCD0
+使用自己的 CO `0` 双窗口 25% 双侧截尾均值。目标电压档也带 `ccd_id`，不能把 CCD0
 参考或某一档目标当作另一 CCD 的目标。
 
 参考核心的 `results[].measurements` 可能直接复用同一排名基线；这不会改变本地

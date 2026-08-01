@@ -20,7 +20,12 @@ public static class Sampling
             throw new SensorException("Sample monotonic timestamps must be strictly increasing.");
 
         var ordered = samples.Select(sample => sample.VoltageV).Order().ToArray();
-        var trimCount = (int)Math.Floor(ordered.Length * 0.10);
+        // A symmetric 25% trim rejects both low and high transients without
+        // biasing the representative voltage. For counts that are not a
+        // multiple of four, floor the per-side trim so both tails always lose
+        // the same number of samples. This also guarantees at least one value
+        // remains (and at least two for the supported minimum sample count).
+        var trimCount = Math.Min(ordered.Length / 4, (ordered.Length - 1) / 2);
         var trimmed = ordered.Skip(trimCount).Take(ordered.Length - trimCount * 2).ToArray();
         var mean = ordered.Average();
         var variance = ordered.Sum(value => Math.Pow(value - mean, 2)) / ordered.Length;

@@ -11,6 +11,7 @@ public sealed class MockCurveOptimizerBackend :
     private readonly CoreTopology _topology;
     private readonly Dictionary<int, int> _offsets;
     private int _writeCount;
+    private int _fmaxReadCount;
     private int _fmaxWriteCount;
     private int _fmaxMhz;
 
@@ -24,6 +25,7 @@ public sealed class MockCurveOptimizerBackend :
     public List<IReadOnlyDictionary<int, int>> WriteHistory { get; } = [];
     public List<int> FmaxWriteHistory { get; } = [];
     public int? FailOnWriteNumber { get; set; }
+    public int? FailOnFmaxReadNumber { get; set; }
     public int? FailOnFmaxWriteNumber { get; set; }
 
     public Task<IReadOnlyDictionary<int, int>> GetOffsetsAsync(
@@ -39,7 +41,7 @@ public sealed class MockCurveOptimizerBackend :
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Limits.ValidateOffsets(offsets);
+        Limits.ValidateHardwareOffsets(offsets);
         if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
             throw new BackendException("Mock writes require a complete physical-core layout.");
         _writeCount++;
@@ -56,7 +58,7 @@ public sealed class MockCurveOptimizerBackend :
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Limits.ValidateOffsets(expected);
+        Limits.ValidateHardwareOffsets(expected);
         if (!expected.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
             throw new BackendException("Mock verification requires a complete physical-core layout.");
         var mismatches = expected.Where(pair =>
@@ -75,6 +77,9 @@ public sealed class MockCurveOptimizerBackend :
     public Task<int> GetFmaxAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        _fmaxReadCount++;
+        if (FailOnFmaxReadNumber == _fmaxReadCount)
+            throw new BackendException("Injected mock FMax read failure.");
         return Task.FromResult(_fmaxMhz);
     }
 
