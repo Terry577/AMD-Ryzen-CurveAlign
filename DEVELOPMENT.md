@@ -22,3 +22,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-01 |  | fix: validate the SMU backend against the client release |
 | 2026-08-01 |  | fix: preserve compatibility with earlier request formats |
 | 2026-08-01 |  | feat: add filters for measurement submissions and offset deltas |
+| 2026-08-01 |  | fix: raise upload rate limit for contribution sweeps |
