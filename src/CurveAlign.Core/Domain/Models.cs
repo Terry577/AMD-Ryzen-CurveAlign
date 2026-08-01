@@ -222,10 +222,10 @@ public sealed record AlignmentSessionResult(
     , IReadOnlyList<VoltageProfileResult> VoltageProfiles
     )
 {
-    // RestoredToZero is retained as a positional member so schema-v2 reports
-    // and callers remain compatible. Since 0.6.2 it records exact restoration
-    // of the pre-run per-core CO layout, which may contain positive values.
-    public bool RestoredOriginalHardwareState => RestoredToZero;
+    // Retained for the schema-v2 compatibility field. This is true only when
+    // every restored core is actually CO=0; exact pre-run restoration is
+    // represented independently because valid firmware layouts may be positive.
+    public bool RestoredOriginalHardwareState { get; init; }
     // OriginalFmaxMhz remains the schema-v2 name for compatibility. It is the
     // live FMax observed immediately before this run, not necessarily the
     // value selected as the post-run restore target.

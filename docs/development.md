@@ -1,44 +1,38 @@
 # development · 开发资料节选 / Technical excerpts
 
-## 修改路径
+## 解决方案结构
 
-- 算法：`CurveAlign.Core/Algorithm`，不得引入 WPF 或具体适配器；
+- `CurveAlign.Core`：领域模型、配置与通用硬件安全应用；
 
-- SMU：`CurveAlign.Infrastructure/Smu`；
+- `CurveAlign.Infrastructure`：SMU、传感器、拓扑、签名协议、云配置、缓存；
 
-- 负载：`CurveAlign.Infrastructure/Workload`；
+- `CurveAlign.Tools`：诊断工具；
 
-- 设置与报告：`CurveAlign.Infrastructure/Persistence`；
+- `workload-helper`：独立轻负载进程；
 
-- 结果应用领域服务：`CurveAlign.Core/Application`；
+- `tests`：单元、协议、构建边界和文档测试。
 
-- DeviceId：`CurveAlign.Infrastructure/Identity`；
+## 架构规则
 
-- 普通测试数据、队列、传输与访问门禁：`CurveAlign.Infrastructure/Cloud`；
+客户端没有计算引擎。添加功能时先判断它属于：
 
-- 阻断诊断合同、清洗、有界队列、签名传输与回执验证：
-  `ClientDiagnostic*.cs` 和 `ServerResponseVerifier.cs`；
+- **服务器决策**：候选、参考、搜索、阶段计划、完成条件、配置结果；
 
-UI 修改后在 Windows 运行：
+- **客户端执行**：签名验证、范围/拓扑、写入/读回、负载、原始窗口、恢复、显示；
 
-截图模式不会触发开始命令或硬件写入。
+- **共同合同**：版本化 DTO、规范化摘要、稳定错误码。
 
-## 测试原则
+不要在 ViewModel、helper、报告解析或“临时兼容”分支复制服务器逻辑。服务不可用时 fail closed，
+不提供离线算法。通用硬件安全范围放在明确的安全命名空间，不复用产品策略常量。
 
-- 值域、统计、匹配、目标档、状态转换使用纯单元测试；
+## 硬件代码
 
-- Mock 会话覆盖完成、停止、异常和恢复；
+- 身份、核心和 CCD 来自 Arca；Windows 只提供逻辑亲和性；
 
-- CO 测试必须区分产品输入范围与硬件观测范围：搜索/编辑仍按版本边界，读取和恢复
-  覆盖 `-50..+50`，并验证正值、负值、混合布局在完成/停止/异常后逐核心原样恢复；
+- 所有写入用完整布局并读回；
 
-- 解析器使用固定协议字符串；
+- 先捕获运行前实际状态，再执行远端循环；
 
-- 设置和报告测试公共 wire/schema 契约；
+- 恢复不假设全零，不允许远端覆盖本地安全快照；
 
-- 应用配置测试机器/拓扑绑定、结果筛选、完整双 CCD 档、写入读回及 CO/FMax 独立
-  回滚、实测电压归因和计划任务实际状态；
-
-- Helper 在 Windows Release 构建并进行协议冒烟；
-
-- 真实写入只允许维护者在专用机器人工安排，CI 永不写硬件。
+- Workload 与 Vcore stream 必须实现 `IAsyncDisposable`/`finally` 清理；

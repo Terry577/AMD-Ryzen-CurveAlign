@@ -576,7 +576,7 @@
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(2, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.6.2", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.7.0", root.GetProperty("application").GetProperty("version").GetString());
         Assert.Equal(1, root.GetProperty("cpu").GetProperty("ccd_count").GetInt32());
         Assert.Single(root.GetProperty("session").GetProperty("ccd_rankings").EnumerateArray());
         Assert.Single(root.GetProperty("ccd_references").EnumerateArray());
@@ -593,7 +593,7 @@
         Assert.Equal(11, baselineSamples[0].GetProperty("update_sequence").GetInt64());
         Assert.True(baselineSamples[0].GetProperty("value_changed").GetBoolean());
         Assert.Single(root.GetProperty("aligned_starting_profiles").EnumerateArray());
-        Assert.True(
+        Assert.False(
             root.GetProperty("session").GetProperty("restored_all_cores_to_zero").GetBoolean());
         Assert.True(
             root.GetProperty("session")
@@ -651,6 +651,24 @@
         var result = await HardwareRecovery.RestoreAllCoresToZeroAsync(backend);
         Assert.False(result.Success);
         Assert.Equal(2, result.Attempts);
+    }
+
+    public void WindowsMachineDpapiProtectsConfigurationCacheBytes()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+        var plaintext = Encoding.UTF8.GetBytes(
+            "server-signed active configuration test payload");
+        var protector = new WindowsDpapiMachineDataProtector();
+
+        var ciphertext = protector.Protect(plaintext);
+        var roundTrip = protector.Unprotect(ciphertext);
+
+        Assert.NotEqual(plaintext, ciphertext);
+        Assert.Equal(plaintext, roundTrip);
+        ciphertext[^1] ^= 0x40;
+        Assert.Throws<CryptographicException>(() =>
+            protector.Unprotect(ciphertext));
     }
 
     public async Task FailedFmaxWriteRollsBackTheCompletePreviousConfiguration()

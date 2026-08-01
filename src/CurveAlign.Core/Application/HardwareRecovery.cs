@@ -1,5 +1,4 @@
 using CurveAlign.Core.Abstractions;
-using CurveAlign.Core.Algorithm;
 using CurveAlign.Core.Domain;
 
 namespace CurveAlign.Core.Application;
@@ -34,7 +33,7 @@ public static class HardwareRecovery
     {
         ArgumentNullException.ThrowIfNull(backend);
         ArgumentNullException.ThrowIfNull(expectedOffsets);
-        Limits.ValidateHardwareOffsets(expectedOffsets);
+        HardwareSafety.ValidateHardwareOffsets(expectedOffsets);
         var expected = new Dictionary<int, int>(expectedOffsets);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumAttempts, 1);
         Exception? lastError = null;
@@ -45,7 +44,7 @@ public static class HardwareRecovery
                 await backend.SetOffsetsAsync(expected, CancellationToken.None);
                 await backend.VerifyOffsetsAsync(expected, CancellationToken.None);
                 var actual = await backend.GetOffsetsAsync(CancellationToken.None);
-                Limits.ValidateHardwareOffsets(actual);
+                HardwareSafety.ValidateHardwareOffsets(actual);
                 if (!OffsetsEqual(actual, expected))
                     throw new BackendException(
                         $"CO restoration verification returned unexpected offsets: " +
@@ -61,7 +60,7 @@ public static class HardwareRecovery
         try
         {
             var actual = await backend.GetOffsetsAsync(CancellationToken.None);
-            Limits.ValidateHardwareOffsets(actual);
+            HardwareSafety.ValidateHardwareOffsets(actual);
             return new RestoreResult(
                 false,
                 maximumAttempts,
@@ -79,7 +78,7 @@ public static class HardwareRecovery
         int originalMhz,
         int maximumAttempts = 2)
     {
-        var expected = Limits.ValidateFmax(originalMhz);
+        var expected = HardwareSafety.ValidateFmax(originalMhz);
         ArgumentOutOfRangeException.ThrowIfLessThan(maximumAttempts, 1);
         Exception? lastError = null;
         for (var attempt = 1; attempt <= maximumAttempts; attempt++)
@@ -87,7 +86,7 @@ public static class HardwareRecovery
             try
             {
                 await backend.SetFmaxAsync(expected, CancellationToken.None);
-                var actual = Limits.ValidateFmax(
+                var actual = HardwareSafety.ValidateFmax(
                     await backend.GetFmaxAsync(CancellationToken.None));
                 if (actual != expected)
                     throw new BackendException(
@@ -105,7 +104,7 @@ public static class HardwareRecovery
             return new FmaxRestoreResult(
                 false,
                 maximumAttempts,
-                Limits.ValidateFmax(await backend.GetFmaxAsync(CancellationToken.None)),
+                HardwareSafety.ValidateFmax(await backend.GetFmaxAsync(CancellationToken.None)),
                 lastError?.Message);
         }
         catch

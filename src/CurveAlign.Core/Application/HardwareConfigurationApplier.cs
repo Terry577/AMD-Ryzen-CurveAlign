@@ -1,5 +1,4 @@
 using CurveAlign.Core.Abstractions;
-using CurveAlign.Core.Algorithm;
 using CurveAlign.Core.Domain;
 
 namespace CurveAlign.Core.Application;
@@ -16,15 +15,15 @@ public static class HardwareConfigurationApplier
         ArgumentNullException.ThrowIfNull(curveBackend);
         ArgumentNullException.ThrowIfNull(targetOffsets);
         var validatedTargetOffsets = new Dictionary<int, int>(targetOffsets);
-        Limits.ValidateOffsets(validatedTargetOffsets);
+        HardwareSafety.ValidateAppliedOffsets(validatedTargetOffsets);
         if (targetFmaxMhz is not null)
         {
             ArgumentNullException.ThrowIfNull(frequencyBackend);
-            Limits.ValidateFmax(targetFmaxMhz.Value);
+            HardwareSafety.ValidateFmax(targetFmaxMhz.Value);
         }
 
         var observedOffsets = await curveBackend.GetOffsetsAsync(cancellationToken);
-        Limits.ValidateHardwareOffsets(observedOffsets);
+        HardwareSafety.ValidateHardwareOffsets(observedOffsets);
         var previousOffsets = new Dictionary<int, int>(observedOffsets);
         if (!previousOffsets.Keys.Order().SequenceEqual(validatedTargetOffsets.Keys.Order()))
             throw new ArgumentException(
@@ -105,7 +104,7 @@ public static class HardwareConfigurationApplier
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(frequencyBackend);
-        Limits.ValidateFmax(targetFmaxMhz);
+        HardwareSafety.ValidateFmax(targetFmaxMhz);
         var previous = await frequencyBackend.GetFmaxAsync(cancellationToken);
         try
         {

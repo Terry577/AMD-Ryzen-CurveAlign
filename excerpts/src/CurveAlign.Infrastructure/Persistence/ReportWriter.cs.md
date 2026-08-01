@@ -43,7 +43,7 @@
         result.ReferenceVoltageV,
         result.VoltageDeltaV,
         result.Matched,
-        Status = AlignmentEngine.StatusValue(result.Status),
+        Status = MatchStatusValues.ToWireValue(result.Status),
         Measurements = result.Measurements.Select(MeasurementPayload),
     };
 
@@ -60,7 +60,7 @@
             result.MeasuredVoltageV,
             result.TargetVoltageV,
             result.VoltageDeltaV,
-            Status = AlignmentEngine.StatusValue(result.Status),
+            Status = MatchStatusValues.ToWireValue(result.Status),
             Measurements = result.Measurements.Select(MeasurementPayload),
         }),
     };
@@ -119,7 +119,7 @@
             Number(result.MeasuredVoltageV),
             Number(result.VoltageDeltaV),
             result.Matched.ToString().ToLowerInvariant(),
-            AlignmentEngine.StatusValue(result.Status))));
+            MatchStatusValues.ToWireValue(result.Status))));
         await WriteLinesAsync(path, lines, cancellationToken);
     }
 
@@ -201,7 +201,7 @@
                     result.Offset,
                     result.MeasuredVoltageV is null ? "" : Number(result.MeasuredVoltageV.Value),
                     result.VoltageDeltaV is null ? "" : Number(result.VoltageDeltaV.Value),
-                    AlignmentEngine.StatusValue(result.Status)));
+                    MatchStatusValues.ToWireValue(result.Status)));
         await WriteLinesAsync(path, lines, cancellationToken);
     }
 ```

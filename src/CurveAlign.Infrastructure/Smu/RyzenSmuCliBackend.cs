@@ -1,5 +1,5 @@
 using CurveAlign.Core.Abstractions;
-using CurveAlign.Core.Algorithm;
+using CurveAlign.Core.Application;
 using CurveAlign.Core.Domain;
 using CurveAlign.Infrastructure.Processes;
 
@@ -188,7 +188,7 @@ public sealed class RyzenSmuCliBackend :
         CancellationToken cancellationToken)
     {
         RequireWrites();
-        Limits.ValidateHardwareOffsets(offsets);
+        HardwareSafety.ValidateHardwareOffsets(offsets);
         if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
             throw new BackendException("Hardware writes require a complete physical-core layout.");
         var specification = string.Join(
@@ -201,7 +201,7 @@ public sealed class RyzenSmuCliBackend :
         IReadOnlyDictionary<int, int> expected,
         CancellationToken cancellationToken)
     {
-        Limits.ValidateHardwareOffsets(expected);
+        HardwareSafety.ValidateHardwareOffsets(expected);
         var actual = await GetOffsetsAsync(cancellationToken);
         var mismatches = expected.Where(pair =>
             !actual.TryGetValue(pair.Key, out var value) || value != pair.Value).ToArray();
@@ -227,7 +227,7 @@ public sealed class RyzenSmuCliBackend :
         RequireWrites();
         await RunWriteAsync(
             "--set-fmax",
-            Limits.ValidateFmax(megahertz).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            HardwareSafety.ValidateFmax(megahertz).ToString(System.Globalization.CultureInfo.InvariantCulture),
             cancellationToken);
     }
 

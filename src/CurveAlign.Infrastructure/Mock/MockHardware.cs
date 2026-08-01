@@ -1,5 +1,5 @@
 using CurveAlign.Core.Abstractions;
-using CurveAlign.Core.Algorithm;
+using CurveAlign.Core.Application;
 using CurveAlign.Core.Domain;
 
 namespace CurveAlign.Infrastructure.Mock;
@@ -19,7 +19,7 @@ public sealed class MockCurveOptimizerBackend :
     {
         _topology = topology;
         _offsets = topology.PhysicalCoreIds.ToDictionary(id => id, _ => 0);
-        _fmaxMhz = Limits.ValidateFmax(initialFmaxMhz);
+        _fmaxMhz = HardwareSafety.ValidateFmax(initialFmaxMhz);
     }
 
     public List<IReadOnlyDictionary<int, int>> WriteHistory { get; } = [];
@@ -41,7 +41,7 @@ public sealed class MockCurveOptimizerBackend :
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Limits.ValidateHardwareOffsets(offsets);
+        HardwareSafety.ValidateHardwareOffsets(offsets);
         if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
             throw new BackendException("Mock writes require a complete physical-core layout.");
         _writeCount++;
@@ -58,7 +58,7 @@ public sealed class MockCurveOptimizerBackend :
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        Limits.ValidateHardwareOffsets(expected);
+        HardwareSafety.ValidateHardwareOffsets(expected);
         if (!expected.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
             throw new BackendException("Mock verification requires a complete physical-core layout.");
         var mismatches = expected.Where(pair =>
@@ -86,7 +86,7 @@ public sealed class MockCurveOptimizerBackend :
     public Task SetFmaxAsync(int megahertz, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var validated = Limits.ValidateFmax(megahertz);
+        var validated = HardwareSafety.ValidateFmax(megahertz);
         _fmaxWriteCount++;
         if (FailOnFmaxWriteNumber == _fmaxWriteCount)
             throw new BackendException("Injected mock FMax write failure.");

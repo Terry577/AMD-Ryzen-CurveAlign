@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using CurveAlign.Core.Algorithm;
+using CurveAlign.Core.Application;
 using CurveAlign.Core.Domain;
 
 namespace CurveAlign.Infrastructure.Smu;
@@ -48,7 +48,7 @@ public static partial class SmuOutputParser
             throw new BackendException("Malformed FMax response.");
         try
         {
-            return Limits.ValidateFmax(value);
+            return HardwareSafety.ValidateFmax(value);
         }
         catch (ArgumentOutOfRangeException exception)
         {
@@ -117,7 +117,7 @@ public static partial class SmuOutputParser
             throw new BackendException(malformedMessage);
         try
         {
-            return raw.Select(value => Limits.ValidateHardwareCoOffset(
+            return raw.Select(value => HardwareSafety.ValidateHardwareCoOffset(
                 int.Parse(value.Trim(), CultureInfo.InvariantCulture))).ToArray();
         }
         catch (Exception exception) when (

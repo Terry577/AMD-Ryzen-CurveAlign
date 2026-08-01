@@ -87,11 +87,11 @@
             Assert.Single(viewModel.Candidates).DisplayName,
             StringComparison.Ordinal);
         Assert.True(viewModel.IsLoadRunning);
-        Assert.True(viewModel.CanEdit);
         Assert.Equal("1.0960 V", viewModel.LiveVoltageText);
         Assert.Equal(
             "CPU Core Voltage (SVI3 TFN)",
             viewModel.LiveSensorText);
+        Assert.True(viewModel.CanEdit);
         viewModel.AdjustFmax(-1);
         Assert.Equal(5225, viewModel.FmaxMhz);
         viewModel.AdjustFmax(1);

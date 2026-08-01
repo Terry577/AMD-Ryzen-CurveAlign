@@ -49,13 +49,18 @@
         _ = _interaction.ShowErrorAsync(exception.Message, L["error"]);
     }
 
-    internal async Task<AppliedConfiguration?> LoadActiveApplicationConfigAsync(
-        CancellationToken cancellationToken)
+    private bool IsCompatibleCloudConfiguration(
+        DeviceConfiguration configuration)
     {
-        var configuration = await _applicationConfigStore.LoadAsync(cancellationToken);
-        if (configuration is not null)
-            ValidateApplicationConfigurationCompatibility(configuration);
-        return configuration;
+        try
+        {
+            ValidateCloudConfigurationCompatibility(configuration);
+            return true;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
     }
 
     internal async Task<LightLoadMonitorSession?> StartApplicationLightLoadAsync(
@@ -140,6 +145,11 @@
             ObservedVoltageAtUtc = source?.ObservedVoltageAtUtc,
             ObservedVoltageSensorId = source?.ObservedVoltageSensorId ?? "",
             ObservedVoltageSensorName = source?.ObservedVoltageSensorName ?? "",
+            ApplyFmax = source?.ApplyFmax ?? false,
+            CloudConfigurationId = source?.CloudConfigurationId,
+            CloudRevision = source?.CloudRevision,
+            AlgorithmVersion = source?.AlgorithmVersion ?? "",
+            CloudConfigurationName = source?.ConfigurationName ?? "",
         };
         ApplicationConfigStore.Validate(configuration);
         ValidateApplicationConfigurationCompatibility(configuration);
@@ -152,11 +162,13 @@
         bool applyFmaxAtStartup,
         CancellationToken cancellationToken)
     {
+        configuration = await ActivateAndCacheConfigurationAsync(
+            configuration,
+            cancellationToken);
         return await ConfigureApplicationStartupAsync(
             applyAtStartup,
             applyFmaxAtStartup,
             configuration,
-            saveConfiguration: true,
             cancellationToken);
     }
 
@@ -166,18 +178,27 @@
         AppliedConfiguration? configuration,
         CancellationToken cancellationToken)
     {
+        if (enabled && configuration is not null)
+        {
+            configuration = await ActivateAndCacheConfigurationAsync(
+                configuration,
+                cancellationToken);
+        }
         return await ConfigureApplicationStartupAsync(
             enabled,
             applyFmaxAtStartup,
             configuration,
-            saveConfiguration: enabled,
             cancellationToken);
     }
 
     internal async Task<bool> ApplyHardwareFmaxAsync(
-        int fmaxMhz,
+        AppliedConfiguration configuration,
         CancellationToken cancellationToken)
     {
+        ValidateApplicationConfigurationCompatibility(configuration);
+        var fmaxMhz = configuration.FmaxMhz ??
+                      throw new InvalidOperationException(
+                          L["application_fmax_unavailable"]);
         EnsureHardwareApplicationReady();
         IsInitializing = true;
         try
@@ -186,7 +207,7 @@
                 return false;
             if (!ApplicationFmaxAvailable)
                 throw new InvalidOperationException(L["application_fmax_unavailable"]);
-            Limits.ValidateFmax(fmaxMhz);
+            HardwareSafety.ValidateFmax(fmaxMhz);
             var previewBackend = CreateApplicationBackend(hardwareWritesEnabled: false);
             _ = await previewBackend.ValidateTopologyAsync(cancellationToken);
             var current = await previewBackend.GetFmaxAsync(cancellationToken);
@@ -213,7 +234,7 @@
                 await WriteApplicationAuditAsync(
                     "apply_fmax",
                     true,
-                    null,
+                    configuration,
                     null,
                     null,
                     result.PreviousFmaxMhz,
@@ -231,7 +252,7 @@
                 await WriteApplicationAuditAsync(
                     "apply_fmax",
                     false,
-                    null,
+                    configuration,
                     null,
                     null,
                     current,
@@ -621,26 +642,16 @@
         _ = _interaction.ShowInformationAsync(L["ranking_valid"], L["core_ranking"]);
     }
 
-    private void EngineEventEmitted(object? sender, AlignmentEvent message)
-    {
-        _uiContext.Post(_ => ApplyEngineEvent(message), null);
-        if (_logger is not null)
-            _ = _logger.WriteAsync(
-                message.Name == "voltage_updated" ? "debug" : "info",
-                message.Name,
-                message.Data);
-    }
-
     internal void PrepareLiveStateForScreenshot()
     {
         if (CoreRows.Count < 3)
             return;
         var offsets = CoreRows.ToDictionary(row => row.CoreId, _ => MinimumCoOffset);
         offsets[2] = -12;
-        ApplyEngineEvent(new AlignmentEvent(
+        ApplyEngineEvent(new UiCalculationEvent(
             "layout_verified",
             new Dictionary<string, object?> { ["offsets"] = offsets }));
-        ApplyEngineEvent(new AlignmentEvent(
+        ApplyEngineEvent(new UiCalculationEvent(
             "baseline_completed",
             new Dictionary<string, object?>
             {
@@ -649,7 +660,7 @@
                 ["scanned_cores"] = 1,
                 ["total_cores"] = CoreRows.Count,
             }));
-        ApplyEngineEvent(new AlignmentEvent(
+        ApplyEngineEvent(new UiCalculationEvent(
             "reference_selected",
             new Dictionary<string, object?>
             {
@@ -657,7 +668,7 @@
                 ["voltage_v"] = 1.2250,
                 ["original_rank"] = 1,
             }));
-        ApplyEngineEvent(new AlignmentEvent(
+        ApplyEngineEvent(new UiCalculationEvent(
             "candidate_started",
             new Dictionary<string, object?>
             {
@@ -665,7 +676,7 @@
                 ["offset"] = -12,
                 ["reference_voltage_v"] = 1.2250,
             }));
-        ApplyEngineEvent(new AlignmentEvent(
+        ApplyEngineEvent(new UiCalculationEvent(
             "voltage_updated",
             new Dictionary<string, object?>
             {
@@ -743,7 +754,7 @@
             row.MeasuredVoltage = result.MeasuredVoltageV;
             row.ReferenceVoltage = result.ReferenceVoltageV;
             row.VoltageDelta = result.VoltageDeltaV;
-            row.Status = TranslateStatus(AlignmentEngine.StatusValue(result.Status));
+            row.Status = TranslateStatus(MatchStatusValues.ToWireValue(result.Status));
         }
         foreach (var profile in session.VoltageProfiles)
             AddProfile(profile);
@@ -970,13 +981,6 @@
         RaisePropertyChanged(nameof(MinimumCoOffset));
         RaisePropertyChanged(nameof(SamplingSummary));
         RaisePropertyChanged(nameof(SearchSummary));
-    }
-
-    private void AdjustFmax(int delta)
-    {
-        var candidate = SelectedFmaxMhz + delta;
-        if (candidate is >= 25 and <= 0xFFFFF)
-            SelectedFmaxMhz = candidate;
     }
 
     private string TranslateState(string state) => state switch

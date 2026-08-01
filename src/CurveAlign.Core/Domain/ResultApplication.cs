@@ -21,11 +21,16 @@ public sealed record ResultApplicationCandidate
     public DateTimeOffset? ObservedVoltageAtUtc { get; init; }
     public string ObservedVoltageSensorId { get; init; } = "";
     public string ObservedVoltageSensorName { get; init; } = "";
+    public Guid? CloudConfigurationId { get; init; }
+    public long? CloudRevision { get; init; }
+    public string AlgorithmVersion { get; init; } = "";
+    public bool ApplyFmax { get; init; }
+    public string ConfigurationName { get; init; } = "";
 }
 
 public sealed record AppliedConfiguration
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
     public DateTimeOffset SavedAtUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -40,6 +45,11 @@ public sealed record AppliedConfiguration
     public IReadOnlyDictionary<int, int> Offsets { get; init; } =
         new ReadOnlyDictionary<int, int>(new Dictionary<int, int>());
     public int? FmaxMhz { get; init; }
+    public bool ApplyFmax { get; init; }
+    public Guid? CloudConfigurationId { get; init; }
+    public long? CloudRevision { get; init; }
+    public string AlgorithmVersion { get; init; } = "";
+    public string CloudConfigurationName { get; init; } = "";
     public string SourceKind { get; init; } = "";
     public string SourceReportPath { get; init; } = "";
     public DateTimeOffset? SourceCompletedAtUtc { get; init; }
