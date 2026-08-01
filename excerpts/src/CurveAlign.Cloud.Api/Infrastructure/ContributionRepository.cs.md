@@ -19,7 +19,8 @@
             reader.GetInt32(8),
             reader.GetInt32(9),
             TryReadCoreCcdMap(reader.GetString(10), ccdCount, coreCount),
-            reader.GetString(11));
+            reader.GetFieldValue<DateTimeOffset>(11),
+            reader.GetString(12));
     }
 
     private Dictionary<int, int>? TryReadCoreCcdMap(

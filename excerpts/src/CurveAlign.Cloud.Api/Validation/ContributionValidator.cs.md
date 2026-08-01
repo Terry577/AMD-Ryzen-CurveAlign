@@ -3,22 +3,6 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
-    private static bool RepresentativeMatches(
-        ContributionMeasurement measurement)
-    {
-        var ordered = measurement.SamplesMicrovolts.Order().ToArray();
-        if (ordered.Length == 0 ||
-            measurement.RepresentativeMicrovolts < ordered[0] ||
-            measurement.RepresentativeMicrovolts > ordered[^1])
-        {
-            return false;
-        }
-        var trim = (int)Math.Floor(ordered.Length * 0.10);
-        var count = ordered.Length - trim * 2;
-        var mean = ordered.Skip(trim).Take(count).Average();
-        return Math.Abs(measurement.RepresentativeMicrovolts - mean) <= 1.0;
-    }
-
     private static void ValidateHardware(
         ContributionStartRequest request,
         Dictionary<string, string[]> errors)
