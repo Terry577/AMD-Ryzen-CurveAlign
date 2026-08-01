@@ -89,3 +89,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-01 |  | fix: tolerate duplicate SMU Vcore timestamps |
 | 2026-08-01 | `arca/v0.6.2` | release: finalize v0.6.2 timestamp hotfix |
 | 2026-08-01 |  | release: publish cloud-authoritative v0.7.0 |
+| 2026-08-01 |  | test: make UI assertions locale independent |
