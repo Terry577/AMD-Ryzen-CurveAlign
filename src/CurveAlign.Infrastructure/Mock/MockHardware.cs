@@ -108,6 +108,8 @@ public sealed class MockWorkloadController : IWorkloadController
     }
 
     public bool IsRunning { get; private set; }
+    public int StartCalls { get; private set; }
+    public int StopCalls { get; private set; }
     public int? CurrentPhysicalCoreId { get; private set; }
     public int? CurrentLogicalCpuId { get; private set; }
 
@@ -119,6 +121,7 @@ public sealed class MockWorkloadController : IWorkloadController
         CurrentLogicalCpuId = logicalCpuId;
         CurrentPhysicalCoreId = physical;
         IsRunning = true;
+        StartCalls++;
         return Task.CompletedTask;
     }
 
@@ -127,6 +130,7 @@ public sealed class MockWorkloadController : IWorkloadController
         CurrentLogicalCpuId = null;
         CurrentPhysicalCoreId = null;
         IsRunning = false;
+        StopCalls++;
         return Task.CompletedTask;
     }
 

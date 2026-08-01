@@ -165,106 +165,29 @@
         configuration = await ActivateAndCacheConfigurationAsync(
             configuration,
             cancellationToken);
+        var startupConfiguration = applyAtStartup
+            ? await RequireLastAppliedApplicationConfigAsync(cancellationToken)
+            : null;
         return await ConfigureApplicationStartupAsync(
             applyAtStartup,
             applyFmaxAtStartup,
-            configuration,
+            startupConfiguration,
             cancellationToken);
     }
 
     internal async Task<WindowsStartupTaskStatus> SetApplicationStartupEnabledAsync(
         bool enabled,
         bool applyFmaxAtStartup,
-        AppliedConfiguration? configuration,
         CancellationToken cancellationToken)
     {
-        if (enabled && configuration is not null)
-        {
-            configuration = await ActivateAndCacheConfigurationAsync(
-                configuration,
-                cancellationToken);
-        }
+        var configuration = enabled
+            ? await RequireLastAppliedApplicationConfigAsync(cancellationToken)
+            : null;
         return await ConfigureApplicationStartupAsync(
             enabled,
             applyFmaxAtStartup,
             configuration,
             cancellationToken);
-    }
-
-    internal async Task<bool> ApplyHardwareFmaxAsync(
-        AppliedConfiguration configuration,
-        CancellationToken cancellationToken)
-    {
-        ValidateApplicationConfigurationCompatibility(configuration);
-        var fmaxMhz = configuration.FmaxMhz ??
-                      throw new InvalidOperationException(
-                          L["application_fmax_unavailable"]);
-        EnsureHardwareApplicationReady();
-        IsInitializing = true;
-        try
-        {
-            if (!await EnsureClientVersionAllowedAsync(cancellationToken))
-                return false;
-            if (!ApplicationFmaxAvailable)
-                throw new InvalidOperationException(L["application_fmax_unavailable"]);
-            HardwareSafety.ValidateFmax(fmaxMhz);
-            var previewBackend = CreateApplicationBackend(hardwareWritesEnabled: false);
-            _ = await previewBackend.ValidateTopologyAsync(cancellationToken);
-            var current = await previewBackend.GetFmaxAsync(cancellationToken);
-            if ((RequiresPhraseConfirmation &&
-                 !await _interaction.RequirePhraseAsync(
-                     L["application_apply_phrase"],
-                     "I UNDERSTAND",
-                     L["application_fmax_title"])) ||
-                !await _interaction.ConfirmAsync(
-                    L.Format("application_fmax_warning", current, fmaxMhz),
-                    L["application_fmax_title"]))
-            {
-                return false;
-            }
-
-            try
-            {
-                var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
-                _ = await backend.ValidateTopologyAsync(cancellationToken);
-                var result = await HardwareConfigurationApplier.ApplyFmaxAsync(
-                    backend,
-                    fmaxMhz,
-                    cancellationToken);
-                await WriteApplicationAuditAsync(
-                    "apply_fmax",
-                    true,
-                    configuration,
-                    null,
-                    null,
-                    result.PreviousFmaxMhz,
-                    result.AppliedFmaxMhz,
-                    null);
-                SelectedFmaxMhz = result.AppliedFmaxMhz;
-                _detectedFmaxMhz = result.AppliedFmaxMhz;
-                await _interaction.ShowInformationAsync(
-                    L["application_fmax_complete"],
-                    L["application_fmax_title"]);
-                return true;
-            }
-            catch (Exception exception)
-            {
-                await WriteApplicationAuditAsync(
-                    "apply_fmax",
-                    false,
-                    configuration,
-                    null,
-                    null,
-                    current,
-                    fmaxMhz,
-                    exception);
-                throw;
-            }
-        }
-        finally
-        {
-            IsInitializing = false;
-        }
     }
 
     public void SetCustomSampling(

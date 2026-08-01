@@ -12,12 +12,19 @@ internal sealed record ReadyMessage(
     [property: JsonPropertyName("vectors_per_burst")] int VectorsPerBurst,
     [property: JsonPropertyName("pause_instructions_per_burst")] int PauseInstructionsPerBurst,
     [property: JsonPropertyName("cooperative_yield")] bool CooperativeYield,
-    [property: JsonPropertyName("scheduler_priority")] string SchedulerPriority);
+    [property: JsonPropertyName("scheduler_priority")] string SchedulerPriority,
+    [property: JsonPropertyName("load_active")] bool LoadActive);
 
 internal sealed record HeartbeatMessage(
     [property: JsonPropertyName("kind")] string Kind,
     [property: JsonPropertyName("active_workers")] int ActiveWorkers,
-    [property: JsonPropertyName("iterations")] long Iterations);
+    [property: JsonPropertyName("iterations")] long Iterations,
+    [property: JsonPropertyName("load_active")] bool LoadActive);
+
+internal sealed record StateMessage(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("load_active")] bool LoadActive,
+    [property: JsonPropertyName("request_id")] long RequestId);
 
 internal sealed record StoppedMessage(
     [property: JsonPropertyName("kind")] string Kind);

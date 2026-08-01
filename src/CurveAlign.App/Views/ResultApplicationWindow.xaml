@@ -261,7 +261,19 @@
                   Command="{Binding ReadHardwareCommand}" />
           <Button Margin="0,7,0,0"
                   Content="{Binding L[application_save_config]}"
-                  Command="{Binding SaveCommand}" />
+                  Command="{Binding SaveCommand}">
+            <Button.Style>
+              <Style TargetType="Button"
+                     BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Visibility" Value="Visible" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding CanSaveConfiguration}" Value="False">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Button.Style>
+          </Button>
           <Button Margin="0,7,0,0"
                   Content="{Binding L[application_load_config]}"
                   Command="{Binding LoadCommand}" />
@@ -301,9 +313,6 @@
                   <Setter Property="IsEnabled" Value="False" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding FmaxAvailable}" Value="False">
-                  <Setter Property="IsEnabled" Value="False" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding CanApplyFmax}" Value="False">
                   <Setter Property="IsEnabled" Value="False" />
                 </DataTrigger>
               </Style.Triggers>

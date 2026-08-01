@@ -21,7 +21,7 @@
             host.HandleResultApplicationError);
         SaveCommand = new AsyncCommand(
             SaveAsync,
-            () => CanEdit,
+            () => CanSaveConfiguration,
             host.HandleResultApplicationError);
         LoadCommand = new AsyncCommand(
             LoadAsync,
@@ -252,19 +252,14 @@
         IsWorking = true;
         try
         {
-            var capture = ApplyAtStartup
-                ? await CaptureObservedVoltageAsync(CurrentConfiguration())
-                : (Configuration: (AppliedConfiguration?)null, HardwareMismatch: false);
             var status = await _host.SetApplicationStartupEnabledAsync(
                 ApplyAtStartup,
                 ApplyFmaxAtStartup,
-                capture.Configuration,
                 CancellationToken.None);
             ApplyStartupTaskStatus(status);
-            if (capture.Configuration is not null)
-                SetSavedStatus();
-            else
-                StatusText = L["application_startup_task_removed"];
+            StatusText = ApplyAtStartup
+                ? L["application_startup_task_ready"]
+                : L["application_startup_task_removed"];
         }
         catch
         {
@@ -372,6 +367,11 @@
         {
             configuration = configuration with
             {
+                SourceKind = "manual",
+                CloudConfigurationId = null,
+                CloudRevision = null,
+                AlgorithmVersion = "",
+                CloudConfigurationName = "",
                 ObservedVoltageV = null,
                 ObservedVoltageAtUtc = null,
                 ObservedVoltageSensorId = "",
@@ -440,6 +440,24 @@
             ApplyAtStartup
                 ? "application_config_saved_boot"
                 : "application_config_saved"];
+    }
+
+    private void CoreRowPropertyChanged(
+        object? sender,
+        System.ComponentModel.PropertyChangedEventArgs eventArgs)
+    {
+        if (eventArgs.PropertyName == nameof(ApplicationCoreRow.Offset))
+            UpdateEditorState();
+    }
+
+    private void UpdateEditorState()
+    {
+        RaisePropertyChanged(nameof(IsConfigurationModified));
+        SourceSummary = IsConfigurationModified
+            ? L["application_user_modified"]
+            : _editorBaseSummary;
+        RaisePropertyChanged(nameof(CanApplyFmax));
+        ApplyFmaxCommand.RaiseCanExecuteChanged();
     }
 
     private void RaiseCommandStates()

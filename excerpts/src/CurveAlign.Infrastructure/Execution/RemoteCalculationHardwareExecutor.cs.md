@@ -9,16 +9,99 @@
         IFrequencyLimitBackend frequencyBackend,
         IVoltageProvider voltageProvider,
         IWorkloadController workload,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        ICombinedHardwareStateBackend? combinedHardwareStateBackend = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _curveBackend = curveBackend ?? throw new ArgumentNullException(nameof(curveBackend));
         _frequencyBackend = frequencyBackend ??
             throw new ArgumentNullException(nameof(frequencyBackend));
+        _combinedHardwareStateBackend = combinedHardwareStateBackend;
         _voltageProvider = voltageProvider ??
             throw new ArgumentNullException(nameof(voltageProvider));
         _workload = workload ?? throw new ArgumentNullException(nameof(workload));
         _delay = delay ?? Task.Delay;
+    }
+
+    private async Task WriteAndVerifyOffsetsAsync(
+        IReadOnlyDictionary<int, int> offsets,
+        VerifiedHardwareState verifiedHardwareState,
+        CancellationToken cancellationToken)
+    {
+        verifiedHardwareState.InvalidateOffsets();
+        Exception? lastError = null;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                await _curveBackend.SetOffsetsAsync(offsets, cancellationToken);
+                await _curveBackend.VerifyOffsetsAsync(offsets, cancellationToken);
+                verifiedHardwareState.ConfirmOffsets(offsets);
+                return;
+            }
+            catch (Exception exception) when (
+                exception is not OperationCanceledException ||
+                !cancellationToken.IsCancellationRequested)
+            {
+                verifiedHardwareState.InvalidateOffsets();
+                lastError = exception;
+            }
+        }
+        throw new InvalidOperationException(
+            "CO write/read-back verification failed after one retry.",
+            lastError);
+    }
+
+    private async Task<HardwareControlState> ApplyAndVerifyHardwareStateAsync(
+        IReadOnlyDictionary<int, int>? offsetsToApply,
+        int? fmaxToApply,
+        IReadOnlyDictionary<int, int> expectedOffsets,
+        int expectedFmax,
+        VerifiedHardwareState verifiedHardwareState,
+        CancellationToken cancellationToken)
+    {
+        var backend = _combinedHardwareStateBackend ??
+            throw new InvalidOperationException(
+                "A combined hardware state backend is not available.");
+        verifiedHardwareState.InvalidateAll();
+        Exception? lastError = null;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                var state = await backend.ApplyAndReadHardwareStateAsync(
+                    attempt == 0 ? offsetsToApply : expectedOffsets,
+                    attempt == 0 ? fmaxToApply : expectedFmax,
+                    cancellationToken);
+                EnsureOffsetsEqual(
+                    state.Offsets,
+                    expectedOffsets,
+                    "combined hardware write");
+                ValidateFmax(state.FmaxMhz);
+                if (state.FmaxMhz != expectedFmax)
+                {
+                    throw new InvalidOperationException(
+                        "Combined FMax write/read-back verification failed.");
+                }
+                verifiedHardwareState.ConfirmOffsets(state.Offsets);
+                verifiedHardwareState.ConfirmFmax(
+                    expectedFmax,
+                    state.FmaxMhz);
+                return new HardwareControlState(
+                    new Dictionary<int, int>(state.Offsets),
+                    state.FmaxMhz);
+            }
+            catch (Exception exception) when (
+                exception is not OperationCanceledException ||
+                !cancellationToken.IsCancellationRequested)
+            {
+                verifiedHardwareState.InvalidateAll();
+                lastError = exception;
+            }
+        }
+        throw new InvalidOperationException(
+            "Combined CO/FMax write/read-back verification failed after one retry.",
+            lastError);
     }
 
     private async Task RestoreExactStateAsync(
@@ -42,21 +125,41 @@
         {
             try
             {
-                await _curveBackend.SetOffsetsAsync(offsets, CancellationToken.None);
-                await _curveBackend.VerifyOffsetsAsync(offsets, CancellationToken.None);
-                var actualOffsets = await _curveBackend.GetOffsetsAsync(
-                    CancellationToken.None);
-                EnsureOffsetsEqual(actualOffsets, offsets, "restoration");
-                await _frequencyBackend.SetFmaxAsync(
-                    fmaxMhz,
-                    CancellationToken.None);
-                var actualFmax = await _frequencyBackend.GetFmaxAsync(
-                    CancellationToken.None);
-                if (actualFmax != fmaxMhz)
+                if (_combinedHardwareStateBackend is not null)
                 {
-                    throw new InvalidOperationException(
-                        $"FMax restoration expected {fmaxMhz} but read " +
-                        $"{actualFmax}.");
+                    var actual = await _combinedHardwareStateBackend
+                        .ApplyAndReadHardwareStateAsync(
+                            offsets,
+                            fmaxMhz,
+                            CancellationToken.None);
+                    EnsureOffsetsEqual(actual.Offsets, offsets, "restoration");
+                    ValidateFmax(actual.FmaxMhz);
+                    if (actual.FmaxMhz != fmaxMhz)
+                    {
+                        throw new InvalidOperationException(
+                            $"FMax restoration expected {fmaxMhz} but read " +
+                            $"{actual.FmaxMhz}.");
+                    }
+                }
+                else
+                {
+                    await _curveBackend.SetOffsetsAsync(
+                        offsets,
+                        CancellationToken.None);
+                    await _curveBackend.VerifyOffsetsAsync(
+                        offsets,
+                        CancellationToken.None);
+                    await _frequencyBackend.SetFmaxAsync(
+                        fmaxMhz,
+                        CancellationToken.None);
+                    var actualFmax = await _frequencyBackend.GetFmaxAsync(
+                        CancellationToken.None);
+                    if (actualFmax != fmaxMhz)
+                    {
+                        throw new InvalidOperationException(
+                            $"FMax restoration expected {fmaxMhz} but read " +
+                            $"{actualFmax}.");
+                    }
                 }
                 if (stopError is not null)
                 {

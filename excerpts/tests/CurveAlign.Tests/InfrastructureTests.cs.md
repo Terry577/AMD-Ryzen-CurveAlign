@@ -59,6 +59,47 @@
         Assert.Equal(5250, SmuOutputParser.ParseFmax("Current FMax: 5250 MHz.\r\n"));
     }
 
+    public void ParsesExactCombinedHardwareStateContracts()
+    {
+        var read = SmuOutputParser.ParseHardwareState(
+            "0,-8\r\nCurrent FMax: 5225 MHz.\r\n",
+            expectedOffsetCount: 2);
+        Assert.Equal(new Dictionary<int, int> { [0] = 0, [1] = -8 }, read.Offsets);
+        Assert.Equal(5225, read.FmaxMhz);
+
+        var appliedOffsets = new Dictionary<int, int> { [0] = -5, [1] = -8 };
+        var applied = SmuOutputParser.ParseHardwareState(
+            """
+            Set enabled core 0, physical core 0 offset to -5.
+            Set enabled core 1, physical core 2 offset to -8.
+            -5,-8
+            Set FMax to 5250 MHz.
+            Current FMax: 5250 MHz.
+            """,
+            expectedOffsetCount: 2,
+            appliedOffsets,
+            appliedFmaxMhz: 5250);
+        Assert.Equal(appliedOffsets, applied.Offsets);
+        Assert.Equal(5250, applied.FmaxMhz);
+    }
+
+    public void CombinedHardwareStateParserRejectsWrongWriteAcknowledgement()
+    {
+        var expected = new Dictionary<int, int> { [0] = -5, [1] = -8 };
+        Assert.Throws<BackendException>(() =>
+            SmuOutputParser.ParseHardwareState(
+                """
+                Set enabled core 0, physical core 0 offset to -5.
+                Set enabled core 1, physical core 2 offset to -7.
+                -5,-8
+                Set FMax to 5250 MHz.
+                Current FMax: 5250 MHz.
+                """,
+                expectedOffsetCount: 2,
+                expected,
+                appliedFmaxMhz: 5250));
+    }
+
     public void ParsesArcaHardwareInformationContract()
     {
         var parsed = ArcaHardwareInfoParser.Parse("""
@@ -660,12 +701,16 @@
         var plaintext = Encoding.UTF8.GetBytes(
             "server-signed active configuration test payload");
         var protector = new WindowsDpapiMachineDataProtector();
+        var lastAppliedProtector = new WindowsDpapiMachineDataProtector(
+            "CurveAlign/local-last-applied-configuration-cache/v1"u8);
 
         var ciphertext = protector.Protect(plaintext);
         var roundTrip = protector.Unprotect(ciphertext);
 
         Assert.NotEqual(plaintext, ciphertext);
         Assert.Equal(plaintext, roundTrip);
+        Assert.Throws<CryptographicException>(() =>
+            lastAppliedProtector.Unprotect(ciphertext));
         ciphertext[^1] ^= 0x40;
         Assert.Throws<CryptographicException>(() =>
             protector.Unprotect(ciphertext));

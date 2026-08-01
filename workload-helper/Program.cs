@@ -86,9 +86,13 @@ internal static class Program
         var memory = Allocate(allocatedBytes);
 
         using var startGate = new ManualResetEventSlim(false);
+        using var loadGate = new ManualResetEventSlim(true);
         using var initialized = new CountdownEvent(targets.Count);
         var failures = new ConcurrentQueue<Exception>();
         var iterations = new long[targets.Count];
+        var activeBursts = new int[targets.Count];
+        var loadGeneration = new long[] { 1 };
+        var observedLoadGeneration = new long[targets.Count];
         var workers = new List<Thread>(targets.Count);
         try
         {
@@ -106,6 +110,10 @@ internal static class Program
                         iterations,
                         initialized,
                         startGate,
+                        loadGate,
+                        activeBursts,
+                        loadGeneration,
+                        observedLoadGeneration,
                         failures,
                         cancellation.Token))
                 {
@@ -129,6 +137,10 @@ internal static class Program
             }
 
             startGate.Set();
+            await WaitForGenerationAsync(
+                observedLoadGeneration,
+                expectedGeneration: 1,
+                cancellation.Token);
             WriteJson(
                 new ReadyMessage(
                     "ready",
@@ -140,8 +152,10 @@ internal static class Program
                     VectorsPerBurst,
                     PauseInstructionsPerBurst,
                     true,
-                    "below_normal"));
+                    "below_normal",
+                    true));
 
+            var loadActive = true;
             var command = Task.Run(Console.ReadLine);
             while (!cancellation.IsCancellationRequested)
             {
@@ -162,7 +176,8 @@ internal static class Program
                     new HeartbeatMessage(
                         "heartbeat",
                         activeWorkers,
-                        iterations.Sum()));
+                        iterations.Sum(),
+                        loadActive));
                 var completed = await Task.WhenAny(command, Task.Delay(1000, cancellation.Token));
                 if (completed != command)
                 {
@@ -174,6 +189,54 @@ internal static class Program
                 {
                     break;
                 }
+                var commandParts = line.Trim().Split(
+                    ' ',
+                    2,
+                    StringSplitOptions.RemoveEmptyEntries);
+                var commandName = commandParts[0];
+                if (commandName.Equals("pause", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (commandParts.Length != 2 ||
+                        !long.TryParse(commandParts[1], out var requestId) ||
+                        requestId <= 0)
+                    {
+                        WriteJson(new ErrorMessage(
+                            "error",
+                            "INVALID_COMMAND",
+                            "pause requires a positive request id."));
+                        command = Task.Run(Console.ReadLine);
+                        continue;
+                    }
+                    loadGate.Reset();
+                    while (AnyActiveBurst(activeBursts))
+                    {
+                        await Task.Delay(1, cancellation.Token);
+                    }
+                    loadActive = false;
+                    WriteJson(new StateMessage("state", false, requestId));
+                }
+                else if (commandName.Equals("resume", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (commandParts.Length != 2 ||
+                        !long.TryParse(commandParts[1], out var requestId) ||
+                        requestId <= 0)
+                    {
+                        WriteJson(new ErrorMessage(
+                            "error",
+                            "INVALID_COMMAND",
+                            "resume requires a positive request id."));
+                        command = Task.Run(Console.ReadLine);
+                        continue;
+                    }
+                    var generation = Interlocked.Increment(ref loadGeneration[0]);
+                    loadGate.Set();
+                    await WaitForGenerationAsync(
+                        observedLoadGeneration,
+                        generation,
+                        cancellation.Token);
+                    loadActive = true;
+                    WriteJson(new StateMessage("state", true, requestId));
+                }
                 command = Task.Run(Console.ReadLine);
             }
 
@@ -183,6 +246,7 @@ internal static class Program
         {
             cancellation.Cancel();
             startGate.Set();
+            loadGate.Set();
             foreach (var worker in workers)
             {
                 worker.Join(TimeSpan.FromSeconds(5));
@@ -201,6 +265,10 @@ internal static class Program
         long[] iterations,
         CountdownEvent initialized,
         ManualResetEventSlim startGate,
+        ManualResetEventSlim loadGate,
+        int[] activeBursts,
+        long[] loadGeneration,
+        long[] observedLoadGeneration,
         ConcurrentQueue<Exception> failures,
         CancellationToken cancellation)
     {
@@ -229,20 +297,36 @@ internal static class Program
             var end = start + length;
             while (!cancellation.IsCancellationRequested)
             {
-                for (var vector = 0; vector < VectorsPerBurst; vector++)
+                loadGate.Wait(cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                var generation = Volatile.Read(ref loadGeneration[0]);
+                Volatile.Write(
+                    ref observedLoadGeneration[workerIndex],
+                    generation);
+                Volatile.Write(ref activeBursts[workerIndex], 1);
+                try
                 {
-                    if (cursor + VectorBytes > end)
+                    if (!loadGate.IsSet)
+                        continue;
+                    for (var vector = 0; vector < VectorsPerBurst; vector++)
                     {
-                        cursor = start;
+                        if (cursor + VectorBytes > end)
+                        {
+                            cursor = start;
+                        }
+                        var pointer = memory + (nint)cursor;
+                        var value = Avx.LoadVector256(pointer);
+                        Avx.Store(pointer, Avx2.Xor(value, pattern));
+                        cursor += VectorBytes;
                     }
-                    var pointer = memory + (nint)cursor;
-                    var value = Avx.LoadVector256(pointer);
-                    Avx.Store(pointer, Avx2.Xor(value, pattern));
-                    cursor += VectorBytes;
+                    Interlocked.Increment(ref iterations[workerIndex]);
+                    PauseMany(PauseInstructionsPerBurst);
+                    Thread.Yield();
                 }
-                Interlocked.Increment(ref iterations[workerIndex]);
-                PauseMany(PauseInstructionsPerBurst);
-                Thread.Yield();
+                finally
+                {
+                    Volatile.Write(ref activeBursts[workerIndex], 0);
+                }
             }
         }
         catch (OperationCanceledException)
@@ -268,6 +352,39 @@ internal static class Program
         for (var iteration = 0; iteration < count; iteration++)
         {
             X86Base.Pause();
+        }
+    }
+
+    private static bool AnyActiveBurst(int[] activeBursts)
+    {
+        for (var index = 0; index < activeBursts.Length; index++)
+        {
+            if (Volatile.Read(ref activeBursts[index]) != 0)
+                return true;
+        }
+        return false;
+    }
+
+    private static async Task WaitForGenerationAsync(
+        long[] observedLoadGeneration,
+        long expectedGeneration,
+        CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var allObserved = true;
+            for (var index = 0; index < observedLoadGeneration.Length; index++)
+            {
+                if (Volatile.Read(ref observedLoadGeneration[index]) <
+                    expectedGeneration)
+                {
+                    allObserved = false;
+                    break;
+                }
+            }
+            if (allObserved)
+                return;
+            await Task.Delay(1, cancellationToken);
         }
     }
 

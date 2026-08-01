@@ -15,14 +15,27 @@ internal sealed class WindowsDpapiMachineDataProtector : IMachineDataProtector
 {
     private const int CryptProtectUiForbidden = 0x1;
     private const int CryptProtectLocalMachine = 0x4;
-    private static readonly byte[] OptionalEntropy = SHA256.HashData(
-        "CurveAlign/server-signed-active-configuration-cache/v1"u8);
+    private readonly byte[] _optionalEntropy;
+
+    public WindowsDpapiMachineDataProtector()
+        : this("CurveAlign/server-signed-active-configuration-cache/v1"u8)
+    {
+    }
+
+    internal WindowsDpapiMachineDataProtector(ReadOnlySpan<byte> protectionPurpose)
+    {
+        if (protectionPurpose.IsEmpty)
+            throw new ArgumentException(
+                "The DPAPI protection purpose cannot be empty.",
+                nameof(protectionPurpose));
+        _optionalEntropy = SHA256.HashData(protectionPurpose);
+    }
 
     public byte[] Protect(ReadOnlySpan<byte> plaintext)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException(
-                "The active-configuration cache requires Windows DPAPI.");
+                "The machine-protected cache requires Windows DPAPI.");
         if (plaintext.IsEmpty)
             throw new ArgumentException("The protected payload cannot be empty.", nameof(plaintext));
         return Transform(plaintext, protect: true);
@@ -32,13 +45,13 @@ internal sealed class WindowsDpapiMachineDataProtector : IMachineDataProtector
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException(
-                "The active-configuration cache requires Windows DPAPI.");
+                "The machine-protected cache requires Windows DPAPI.");
         if (ciphertext.IsEmpty)
             throw new CryptographicException("The protected payload is empty.");
         return Transform(ciphertext, protect: false);
     }
 
-    private static byte[] Transform(ReadOnlySpan<byte> input, bool protect)
+    private byte[] Transform(ReadOnlySpan<byte> input, bool protect)
     {
         var inputBytes = input.ToArray();
         var inputPointer = IntPtr.Zero;
@@ -48,10 +61,10 @@ internal sealed class WindowsDpapiMachineDataProtector : IMachineDataProtector
         {
             inputPointer = Marshal.AllocHGlobal(inputBytes.Length);
             Marshal.Copy(inputBytes, 0, inputPointer, inputBytes.Length);
-            entropyPointer = Marshal.AllocHGlobal(OptionalEntropy.Length);
-            Marshal.Copy(OptionalEntropy, 0, entropyPointer, OptionalEntropy.Length);
+            entropyPointer = Marshal.AllocHGlobal(_optionalEntropy.Length);
+            Marshal.Copy(_optionalEntropy, 0, entropyPointer, _optionalEntropy.Length);
             var inputBlob = new DataBlob(inputBytes.Length, inputPointer);
-            var entropyBlob = new DataBlob(OptionalEntropy.Length, entropyPointer);
+            var entropyBlob = new DataBlob(_optionalEntropy.Length, entropyPointer);
             var succeeded = protect
                 ? CryptProtectData(
                     ref inputBlob,
@@ -72,8 +85,8 @@ internal sealed class WindowsDpapiMachineDataProtector : IMachineDataProtector
             if (!succeeded)
                 throw new CryptographicException(
                     protect
-                        ? "Windows DPAPI could not protect the active configuration."
-                        : "Windows DPAPI could not decrypt the active configuration.",
+                        ? "Windows DPAPI could not protect the machine-protected cache."
+                        : "Windows DPAPI could not decrypt the machine-protected cache.",
                     new Win32Exception(Marshal.GetLastWin32Error()));
             if (output.Length <= 0 || output.Data == IntPtr.Zero)
                 throw new CryptographicException("Windows DPAPI returned an empty payload.");
@@ -91,7 +104,7 @@ internal sealed class WindowsDpapiMachineDataProtector : IMachineDataProtector
             }
             if (entropyPointer != IntPtr.Zero)
             {
-                ZeroUnmanaged(entropyPointer, OptionalEntropy.Length);
+                ZeroUnmanaged(entropyPointer, _optionalEntropy.Length);
                 Marshal.FreeHGlobal(entropyPointer);
             }
             if (output.Data != IntPtr.Zero)

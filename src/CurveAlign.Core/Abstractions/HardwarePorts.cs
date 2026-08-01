@@ -20,6 +20,26 @@ public interface IFrequencyLimitBackend
     Task SetFmaxAsync(int megahertz, CancellationToken cancellationToken);
 }
 
+public sealed record HardwareControlState(
+    IReadOnlyDictionary<int, int> Offsets,
+    int FmaxMhz);
+
+/// <summary>
+/// Optional acceleration port for hardware adapters that can update and
+/// read Curve Optimizer and FMax state in one helper-process invocation.
+/// Callers must still validate the returned live state against their request.
+/// </summary>
+public interface ICombinedHardwareStateBackend
+{
+    Task<HardwareControlState> ReadHardwareStateAsync(
+        CancellationToken cancellationToken);
+
+    Task<HardwareControlState> ApplyAndReadHardwareStateAsync(
+        IReadOnlyDictionary<int, int>? offsets,
+        int? fmaxMhz,
+        CancellationToken cancellationToken);
+}
+
 public interface IVoltageProvider : IAsyncDisposable
 {
     Task InitializeAsync(CancellationToken cancellationToken);

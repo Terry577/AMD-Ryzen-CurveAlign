@@ -12,9 +12,17 @@ public sealed record SmuTopologyValidation(
     int PhysicalCoreSlotCount,
     IReadOnlyDictionary<int, int> EnabledCoreToPhysicalCore);
 
+internal delegate Task<CommandResult> SmuCommandInvoker(
+    string executable,
+    IReadOnlyList<string> arguments,
+    TimeSpan timeout,
+    CancellationToken cancellationToken,
+    string? dotnetRoot);
+
 public sealed class RyzenSmuCliBackend :
     ICurveOptimizerBackend,
-    IFrequencyLimitBackend
+    IFrequencyLimitBackend,
+    ICombinedHardwareStateBackend
 {
     private static readonly HashSet<string> ReadOptions =
         ["--version", "--get-offsets-terse", "--get-enabled-cores", "--get-physical-cores", "--get-fmax"];
@@ -25,6 +33,9 @@ public sealed class RyzenSmuCliBackend :
     private readonly TimeSpan _timeout;
     private readonly Action<CommandResult>? _commandLogger;
     private readonly string? _dotnetRoot;
+
+    internal SmuCommandInvoker CommandInvoker { get; set; } =
+        ProcessRunner.RunAsync;
 
     public RyzenSmuCliBackend(
         string executable,
@@ -231,13 +242,84 @@ public sealed class RyzenSmuCliBackend :
             cancellationToken);
     }
 
+    public Task<HardwareControlState> ReadHardwareStateAsync(
+        CancellationToken cancellationToken) =>
+        RunHardwareStateAsync(
+            offsets: null,
+            fmaxMhz: null,
+            cancellationToken);
+
+    public Task<HardwareControlState> ApplyAndReadHardwareStateAsync(
+        IReadOnlyDictionary<int, int>? offsets,
+        int? fmaxMhz,
+        CancellationToken cancellationToken)
+    {
+        if (offsets is null && fmaxMhz is null)
+        {
+            throw new ArgumentException(
+                "At least one hardware state component must be supplied.");
+        }
+        RequireWrites();
+        return RunHardwareStateAsync(offsets, fmaxMhz, cancellationToken);
+    }
+
+    private async Task<HardwareControlState> RunHardwareStateAsync(
+        IReadOnlyDictionary<int, int>? offsets,
+        int? fmaxMhz,
+        CancellationToken cancellationToken)
+    {
+        if (_legacyOutput)
+        {
+            throw new BackendException(
+                "Combined hardware state operations require the Arca backend.");
+        }
+        var arguments = new List<string>();
+        if (offsets is not null)
+        {
+            HardwareSafety.ValidateHardwareOffsets(offsets);
+            if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
+            {
+                throw new BackendException(
+                    "Hardware writes require a complete physical-core layout.");
+            }
+            var specification = string.Join(
+                ",",
+                _topology.PhysicalCoreIds.Select(id => $"{id}:{offsets[id]}"));
+            arguments.Add("--offset");
+            arguments.Add(specification);
+        }
+        arguments.Add("--get-offsets-terse");
+        if (fmaxMhz is int targetFmax)
+        {
+            arguments.Add("--set-fmax");
+            arguments.Add(HardwareSafety.ValidateFmax(targetFmax).ToString(
+                System.Globalization.CultureInfo.InvariantCulture));
+        }
+        arguments.Add("--get-fmax");
+
+        var result = await CommandInvoker(
+            _executable,
+            arguments,
+            _timeout >= TimeSpan.FromSeconds(30)
+                ? _timeout
+                : TimeSpan.FromSeconds(30),
+            cancellationToken,
+            _dotnetRoot);
+        _commandLogger?.Invoke(result);
+        return SmuOutputParser.ParseHardwareState(
+            result.StandardOutput,
+            _topology.PhysicalCoreIds.Count,
+            offsets,
+            fmaxMhz);
+    }
+
     private async Task<CommandResult> RunReadAsync(
         string option,
         CancellationToken cancellationToken)
     {
         if (!ReadOptions.Contains(option))
             throw new BackendException($"Read-only SMU adapter forbids option {option}.");
-        var result = await ProcessRunner.RunAsync(
+        var result = await CommandInvoker(
             _executable,
             [option],
             _timeout,
@@ -254,7 +336,7 @@ public sealed class RyzenSmuCliBackend :
     {
         if (option is not ("--offset" or "--set-fmax"))
             throw new BackendException($"Unsupported SMU write option {option}.");
-        var result = await ProcessRunner.RunAsync(
+        var result = await CommandInvoker(
             _executable,
             [option, value],
             _timeout,

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using CurveAlign.Core.Abstractions;
 using CurveAlign.Core.Application;
+using CurveAlign.Core.Configuration;
 using CurveAlign.Core.Domain;
 
 namespace CurveAlign.Infrastructure.Smu;
@@ -55,6 +57,119 @@ public static partial class SmuOutputParser
             throw new BackendException($"Invalid FMax response: {exception.Message}", exception);
         }
     }
+
+    public static HardwareControlState ParseHardwareState(
+        string standardOutput,
+        int expectedOffsetCount,
+        IReadOnlyDictionary<int, int>? appliedOffsets = null,
+        int? appliedFmaxMhz = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(
+            expectedOffsetCount,
+            1,
+            nameof(expectedOffsetCount));
+        if (appliedOffsets is not null &&
+            (!appliedOffsets.Keys.Order().SequenceEqual(
+                Enumerable.Range(0, expectedOffsetCount)) ||
+             appliedOffsets.Values.Any(value =>
+                 value is < ProductLimits.MinimumHardwareCoOffset or
+                     > ProductLimits.MaximumHardwareCoOffset)))
+        {
+            throw new BackendException(
+                "Combined SMU state parser received an invalid applied CO layout.");
+        }
+        if (appliedFmaxMhz is int targetFmax)
+        {
+            try
+            {
+                HardwareSafety.ValidateFmax(targetFmax);
+            }
+            catch (ArgumentOutOfRangeException exception)
+            {
+                throw new BackendException(
+                    "Combined SMU state parser received an invalid applied FMax.",
+                    exception);
+            }
+        }
+
+        var lines = NonEmptyLines(standardOutput);
+        var lineIndex = 0;
+        if (appliedOffsets is not null)
+        {
+            var acknowledgedPhysicalCores = new HashSet<int>();
+            foreach (var pair in appliedOffsets.OrderBy(pair => pair.Key))
+            {
+                if (lineIndex >= lines.Length)
+                    throw MalformedHardwareStateResponse();
+                var acknowledgement =
+                    OffsetSetAcknowledgementRegex().Match(lines[lineIndex++]);
+                if (!acknowledgement.Success ||
+                    !int.TryParse(
+                        acknowledgement.Groups["core"].Value,
+                        CultureInfo.InvariantCulture,
+                        out var core) ||
+                    !int.TryParse(
+                        acknowledgement.Groups["offset"].Value,
+                        CultureInfo.InvariantCulture,
+                        out var offset) ||
+                    !int.TryParse(
+                        acknowledgement.Groups["physical"].Value,
+                        CultureInfo.InvariantCulture,
+                        out var physicalCore) ||
+                    !acknowledgedPhysicalCores.Add(physicalCore) ||
+                    core != pair.Key ||
+                    offset != pair.Value)
+                {
+                    throw MalformedHardwareStateResponse();
+                }
+            }
+        }
+        if (lineIndex >= lines.Length ||
+            !OffsetCsvRegex().IsMatch(lines[lineIndex]))
+        {
+            throw MalformedHardwareStateResponse();
+        }
+        var offsets = ParseOffsetCsv(
+            lines[lineIndex++],
+            "Malformed combined SMU offset list.");
+        if (offsets.Length != expectedOffsetCount)
+        {
+            throw new BackendException(
+                $"Combined SMU state returned {offsets.Length} offsets; " +
+                $"expected {expectedOffsetCount}.");
+        }
+        if (appliedFmaxMhz is int expectedFmax)
+        {
+            if (lineIndex >= lines.Length)
+                throw MalformedHardwareStateResponse();
+            var acknowledgement =
+                FmaxSetAcknowledgementRegex().Match(lines[lineIndex++]);
+            if (!acknowledgement.Success ||
+                !int.TryParse(
+                    acknowledgement.Groups["mhz"].Value,
+                    CultureInfo.InvariantCulture,
+                    out var acknowledgedFmax) ||
+                acknowledgedFmax != expectedFmax)
+            {
+                throw MalformedHardwareStateResponse();
+            }
+        }
+        if (lineIndex != lines.Length - 1 ||
+            !FmaxRegex().IsMatch(lines[lineIndex]))
+        {
+            throw MalformedHardwareStateResponse();
+        }
+        return new HardwareControlState(
+            offsets
+                .Select((value, index) => (index, value))
+                .ToDictionary(pair => pair.index, pair => pair.value),
+            ParseFmax(lines[lineIndex]));
+    }
+
+    private static BackendException MalformedHardwareStateResponse() =>
+        new(
+            "Combined SMU state response does not match the exact requested " +
+            "operation sequence.");
 
     public static IReadOnlyDictionary<int, bool> ParseCoreStatuses(
         string standardOutput
@@ -121,7 +236,8 @@ public static partial class SmuOutputParser
                 int.Parse(value.Trim(), CultureInfo.InvariantCulture))).ToArray();
         }
         catch (Exception exception) when (
-            exception is FormatException or ArgumentOutOfRangeException)
+            exception is FormatException or OverflowException or
+                ArgumentOutOfRangeException)
         {
             throw new BackendException(malformedMessage, exception);
         }
@@ -147,4 +263,19 @@ public static partial class SmuOutputParser
         @"^\s*Current\s+FMax:\s*(?<mhz>\d+)\s+MHz\.\s*$",
         RegexOptions.CultureInvariant)]
     private static partial Regex FmaxRegex();
+
+    [GeneratedRegex(
+        @"^[+-]?\d+(?:\s*,\s*[+-]?\d+)*$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex OffsetCsvRegex();
+
+    [GeneratedRegex(
+        @"^Set enabled core (?<core>\d+), physical core (?<physical>\d+) offset to (?<offset>[+-]?\d+)\.$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex OffsetSetAcknowledgementRegex();
+
+    [GeneratedRegex(
+        @"^Set FMax to (?<mhz>\d+) MHz\.$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex FmaxSetAcknowledgementRegex();
 }

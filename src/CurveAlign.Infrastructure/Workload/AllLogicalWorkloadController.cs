@@ -20,13 +20,17 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
     private readonly IReadOnlyList<LogicalProcessorLocation> _targets;
     private readonly TimeSpan _startupTimeout;
     private readonly TimeSpan _heartbeatTimeout;
+    private readonly TimeSpan _stateTransitionTimeout = TimeSpan.FromSeconds(5);
     private readonly string? _dotnetRoot;
     private readonly Channel<WorkloadMessage> _messages = Channel.CreateUnbounded<WorkloadMessage>();
     private Process? _process;
     private Task? _readerTask;
     private string? _failure;
     private int _activeWorkers;
+    private bool _loadActive;
     private long _lastHeartbeatTimestamp;
+    private long _commandId;
+    private bool _disposed;
 
     public AllLogicalWorkloadController(
         string executable,
@@ -76,7 +80,8 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
             if (_process is null || _process.HasExited)
                 return false;
             DrainMessages();
-            if (_failure is not null || _activeWorkers != WorkerCount || _lastHeartbeatTimestamp == 0)
+            if (_failure is not null || !_loadActive ||
+                _activeWorkers != WorkerCount || _lastHeartbeatTimestamp == 0)
                 return false;
             return Stopwatch.GetElapsedTime(_lastHeartbeatTimestamp) <= _heartbeatTimeout;
         }
@@ -84,11 +89,35 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
 
     public async Task StartAsync(int logicalCpuId, CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         if (_process is not null)
         {
-            if (!IsRunning)
-                throw new BackendException(_failure ?? "Workload Helper stopped responding.");
-            return;
+            if (_process.HasExited)
+            {
+                await DisposeProcessAsync(_process);
+                _process = null;
+            }
+            else
+            {
+                DrainMessages();
+                if (_failure is not null || _activeWorkers != WorkerCount ||
+                    _lastHeartbeatTimestamp == 0 ||
+                    Stopwatch.GetElapsedTime(_lastHeartbeatTimestamp) > _heartbeatTimeout)
+                {
+                    throw new BackendException(
+                        _failure ?? "Workload Helper stopped responding.");
+                }
+                if (_loadActive)
+                    return;
+                await SendCommandAndAwaitStateAsync(
+                    _process,
+                    "resume",
+                    expectedActive: true,
+                    cancellationToken);
+                if (!IsRunning)
+                    throw new BackendException("Workload Helper did not resume.");
+                return;
+            }
         }
         var targetSpecification = string.Join(
             ",",
@@ -106,6 +135,10 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
             ],
             _dotnetRoot);
         info.RedirectStandardInput = true;
+        _failure = null;
+        _loadActive = false;
+        _activeWorkers = 0;
+        _lastHeartbeatTimestamp = 0;
         _process = new Process { StartInfo = info };
         try
         {
@@ -132,21 +165,74 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
                     throw new BackendException(_failure);
                 if (message.Kind == "ready")
                 {
-                    if (_activeWorkers != WorkerCount)
-                        throw new BackendException("Workload Helper started an incomplete worker set.");
+                    if (_activeWorkers != WorkerCount || !_loadActive)
+                    {
+                        throw new BackendException(
+                            "Workload Helper started in an incomplete state.");
+                    }
                     return;
                 }
             }
         }
         catch
         {
-            await StopAsync(CancellationToken.None);
+            var process = _process;
+            _process = null;
+            if (process is not null)
+            {
+                ProcessRunner.TryKill(process);
+                await DisposeProcessAsync(process);
+            }
             throw;
         }
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        var process = _process;
+        if (process is null)
+            return;
+        if (process.HasExited)
+        {
+            await DisposeProcessAsync(process);
+            _process = null;
+            return;
+        }
+        DrainMessages();
+        if (_failure is not null)
+        {
+            ProcessRunner.TryKill(process);
+            await DisposeProcessAsync(process);
+            _process = null;
+            return;
+        }
+        if (!_loadActive)
+            return;
+        try
+        {
+            await SendCommandAndAwaitStateAsync(
+                process,
+                "pause",
+                expectedActive: false,
+                cancellationToken);
+        }
+        catch (Exception exception) when (
+            exception is IOException or OperationCanceledException or
+            InvalidOperationException or BackendException)
+        {
+            ProcessRunner.TryKill(process);
+            await DisposeProcessAsync(process);
+            _process = null;
+            if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                throw;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
         var process = _process;
         _process = null;
         if (process is null)
@@ -156,16 +242,61 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
             try
             {
                 await process.StandardInput.WriteLineAsync("stop");
-                await process.StandardInput.FlushAsync(cancellationToken);
+                await process.StandardInput.FlushAsync(CancellationToken.None);
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
                 await process.WaitForExitAsync(timeout.Token);
             }
             catch (Exception exception) when (
-                exception is IOException or OperationCanceledException or InvalidOperationException)
+                exception is IOException or OperationCanceledException or
+                InvalidOperationException)
             {
                 ProcessRunner.TryKill(process);
             }
         }
+        await DisposeProcessAsync(process);
+    }
+
+    private async Task SendCommandAndAwaitStateAsync(
+        Process process,
+        string command,
+        bool expectedActive,
+        CancellationToken cancellationToken)
+    {
+        var requestId = Interlocked.Increment(ref _commandId);
+        await process.StandardInput.WriteLineAsync($"{command} {requestId}");
+        await process.StandardInput.FlushAsync(cancellationToken);
+        using var timeout = new CancellationTokenSource(_stateTransitionTimeout);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+            cancellationToken,
+            timeout.Token);
+        while (true)
+        {
+            if (process.HasExited)
+                throw new BackendException(
+                    _failure ?? $"Workload Helper exited with code {process.ExitCode}.");
+            WorkloadMessage message;
+            try
+            {
+                message = await _messages.Reader.ReadAsync(linked.Token);
+            }
+            catch (OperationCanceledException) when (
+                timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new BackendException(
+                    $"Workload Helper did not acknowledge '{command}'.");
+            }
+            HandleMessage(message);
+            if (_failure is not null)
+                throw new BackendException(_failure);
+            if (message.Kind == "state" &&
+                message.RequestId == requestId &&
+                _loadActive == expectedActive)
+                return;
+        }
+    }
+
+    private async Task DisposeProcessAsync(Process process)
+    {
         if (_readerTask is not null)
         {
             await _readerTask;
@@ -173,10 +304,9 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
         }
         process.Dispose();
         _activeWorkers = 0;
+        _loadActive = false;
         _lastHeartbeatTimestamp = 0;
     }
-
-    public async ValueTask DisposeAsync() => await StopAsync(CancellationToken.None);
 
     private void DrainMessages()
     {
@@ -190,6 +320,7 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
         {
             case "ready":
                 _activeWorkers = message.WorkerCount;
+                _loadActive = message.LoadActive;
                 AllocatedBytes = message.AllocatedBytes;
                 InstructionSet = message.InstructionSet;
                 LoadProfile = message.LoadProfile;
@@ -201,6 +332,11 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
                 break;
             case "heartbeat":
                 _activeWorkers = message.ActiveWorkers;
+                _loadActive = message.LoadActive;
+                _lastHeartbeatTimestamp = Stopwatch.GetTimestamp();
+                break;
+            case "state":
+                _loadActive = message.LoadActive;
                 _lastHeartbeatTimestamp = Stopwatch.GetTimestamp();
                 break;
             case "error":
@@ -230,6 +366,8 @@ public sealed class AllLogicalWorkloadController : IWorkloadController
         public long AllocatedBytes { get; init; }
         public string InstructionSet { get; init; } = "";
         public string LoadProfile { get; init; } = "";
+        public bool LoadActive { get; init; }
+        public long RequestId { get; init; }
         public string? Message { get; init; }
     }
 }
