@@ -25,3 +25,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-01 |  | fix: raise upload rate limit for contribution sweeps |
 | 2026-08-01 |  | feat: add cloud-authoritative calculation protocol v2 |
 | 2026-08-02 |  | feat: refocus admin console on protocol v2 |
+| 2026-08-02 |  | feat: separate and analyze protocol v2 contributions |
