@@ -14,6 +14,68 @@ public sealed record SmuVcoreStreamReading(
     DateTimeOffset WallTimeUtc,
     double VoltageV);
 
+internal sealed class SmuVcoreStreamTracker
+{
+    private readonly int _maximumConsecutiveDuplicateTimestamps;
+    private long? _lastSequence;
+    private long? _lastElapsedMilliseconds;
+    private int _consecutiveDuplicateTimestamps;
+
+    public SmuVcoreStreamTracker(int maximumConsecutiveDuplicateTimestamps)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(
+            maximumConsecutiveDuplicateTimestamps,
+            1);
+        _maximumConsecutiveDuplicateTimestamps =
+            maximumConsecutiveDuplicateTimestamps;
+    }
+
+    public bool TryAdvance(SmuVcoreStreamReading reading)
+    {
+        if (_lastSequence is not null &&
+            reading.Sequence != checked(_lastSequence.Value + 1))
+        {
+            throw new SensorException(
+                $"Arca SMU Vcore sequence jumped from {_lastSequence} " +
+                $"to {reading.Sequence}.");
+        }
+        if (_lastElapsedMilliseconds is not null &&
+            reading.ElapsedMilliseconds < _lastElapsedMilliseconds)
+        {
+            throw new SensorException(
+                "Arca SMU Vcore timestamps went backwards.");
+        }
+
+        // A duplicate elapsed timestamp still represents a consumed stream item.
+        // Advance the sequence so the following sample remains contiguous, but do
+        // not expose the duplicate to the measurement pipeline.
+        _lastSequence = reading.Sequence;
+        if (_lastElapsedMilliseconds == reading.ElapsedMilliseconds)
+        {
+            _consecutiveDuplicateTimestamps++;
+            if (_consecutiveDuplicateTimestamps >=
+                _maximumConsecutiveDuplicateTimestamps)
+            {
+                throw new SensorException(
+                    "Arca SMU Vcore timestamps did not advance for " +
+                    $"{_consecutiveDuplicateTimestamps} consecutive samples.");
+            }
+            return false;
+        }
+
+        _lastElapsedMilliseconds = reading.ElapsedMilliseconds;
+        _consecutiveDuplicateTimestamps = 0;
+        return true;
+    }
+
+    public void Reset()
+    {
+        _lastSequence = null;
+        _lastElapsedMilliseconds = null;
+        _consecutiveDuplicateTimestamps = 0;
+    }
+}
+
 public static partial class SmuVcoreProtocol
 {
     public static double ParseCurrentVoltage(string output)
@@ -179,14 +241,13 @@ public sealed class SmuVcoreVoltageProvider : IVoltageProvider
     private readonly int _maximumConsecutiveFailures;
     private readonly string? _dotnetRoot;
     private readonly SmuVcoreClient _client;
+    private readonly SmuVcoreStreamTracker _streamTracker;
     private Channel<string?> _lines = CreateChannel();
     private Process? _process;
     private Task? _readerTask;
     private Task<string>? _stderrTask;
     private bool _initialized;
     private int _consecutiveFailures;
-    private long? _lastSequence;
-    private long? _lastElapsedMilliseconds;
     private double? _lastVoltage;
 
     public SmuVcoreVoltageProvider(
@@ -209,6 +270,7 @@ public sealed class SmuVcoreVoltageProvider : IVoltageProvider
         _maximumConsecutiveFailures = maximumConsecutiveFailures;
         _dotnetRoot = dotnetRoot;
         _client = new SmuVcoreClient(_executable, dotnetRoot: dotnetRoot);
+        _streamTracker = new SmuVcoreStreamTracker(maximumConsecutiveFailures);
     }
 
     public Task InitializeAsync(CancellationToken cancellationToken)
@@ -238,8 +300,7 @@ public sealed class SmuVcoreVoltageProvider : IVoltageProvider
 
         await CloseStreamAsync();
         _consecutiveFailures = 0;
-        _lastSequence = null;
-        _lastElapsedMilliseconds = null;
+        _streamTracker.Reset();
         _lastVoltage = null;
         _lines = CreateChannel();
         var startInfo = ProcessRunner.CreateStartInfo(
@@ -318,30 +379,35 @@ public sealed class SmuVcoreVoltageProvider : IVoltageProvider
 
             if (line is null)
                 throw await CreateUnexpectedExitExceptionAsync(cancellationToken);
+            SmuVcoreStreamReading reading;
             try
             {
-                var reading = SmuVcoreProtocol.ParseStreamReading(line);
-                ValidateSequence(reading);
-                _consecutiveFailures = 0;
-                var valueChanged =
-                    _lastVoltage is null || reading.VoltageV != _lastVoltage;
-                _lastVoltage = reading.VoltageV;
-                return new VoltageSample(
-                    checked(reading.ElapsedMilliseconds * 1_000_000),
-                    reading.WallTimeUtc,
-                    reading.VoltageV,
-                    SmuVcoreClient.SensorId,
-                    "arca_smu")
-                {
-                    Sequence = checked(reading.Sequence + 1),
-                    UpdateSequence = checked(reading.Sequence + 1),
-                    ValueChanged = valueChanged,
-                };
+                reading = SmuVcoreProtocol.ParseStreamReading(line);
             }
             catch (SensorException) when (
                 ++_consecutiveFailures < _maximumConsecutiveFailures)
             {
+                continue;
             }
+
+            if (!_streamTracker.TryAdvance(reading))
+                continue;
+
+            _consecutiveFailures = 0;
+            var valueChanged =
+                _lastVoltage is null || reading.VoltageV != _lastVoltage;
+            _lastVoltage = reading.VoltageV;
+            return new VoltageSample(
+                checked(reading.ElapsedMilliseconds * 1_000_000),
+                reading.WallTimeUtc,
+                reading.VoltageV,
+                SmuVcoreClient.SensorId,
+                "arca_smu")
+            {
+                Sequence = checked(reading.Sequence + 1),
+                UpdateSequence = checked(reading.Sequence + 1),
+                ValueChanged = valueChanged,
+            };
         }
         throw new SensorException("Arca SMU Vcore streaming failed repeatedly.");
     }
@@ -359,33 +425,15 @@ public sealed class SmuVcoreVoltageProvider : IVoltageProvider
                 break;
             }
             var reading = SmuVcoreProtocol.ParseStreamReading(line);
-            ValidateSequence(reading);
-            _lastVoltage = reading.VoltageV;
             discarded++;
+            if (!_streamTracker.TryAdvance(reading))
+                continue;
+            _lastVoltage = reading.VoltageV;
         }
         return Task.FromResult(discarded);
     }
 
     public async ValueTask DisposeAsync() => await CloseStreamAsync();
-
-    private void ValidateSequence(SmuVcoreStreamReading reading)
-    {
-        if (_lastSequence is not null &&
-            reading.Sequence != _lastSequence + 1)
-        {
-            throw new SensorException(
-                $"Arca SMU Vcore sequence jumped from {_lastSequence} " +
-                $"to {reading.Sequence}.");
-        }
-        if (_lastElapsedMilliseconds is not null &&
-            reading.ElapsedMilliseconds <= _lastElapsedMilliseconds)
-        {
-            throw new SensorException(
-                "Arca SMU Vcore timestamps did not increase.");
-        }
-        _lastSequence = reading.Sequence;
-        _lastElapsedMilliseconds = reading.ElapsedMilliseconds;
-    }
 
     private async Task<SensorException> CreateUnexpectedExitExceptionAsync(
         CancellationToken cancellationToken)

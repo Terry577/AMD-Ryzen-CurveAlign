@@ -466,6 +466,44 @@
         Assert.Equal(TimeSpan.Zero, reading.WallTimeUtc.Offset);
     }
 
+    public void SmuVcoreStreamTrackerRejectsSequenceJump()
+    {
+        var tracker = new SmuVcoreStreamTracker(3);
+        Assert.True(tracker.TryAdvance(SmuVcoreReading(0, 100)));
+
+        var exception = Assert.Throws<SensorException>(
+            () => tracker.TryAdvance(SmuVcoreReading(2, 200)));
+
+        Assert.Contains("sequence jumped", exception.Message, StringComparison.Ordinal);
+    }
+
+    public void SmuVcoreStreamTrackerRejectsTimestampThatMovesBackwards()
+    {
+        var tracker = new SmuVcoreStreamTracker(3);
+        Assert.True(tracker.TryAdvance(SmuVcoreReading(0, 100)));
+
+        var exception = Assert.Throws<SensorException>(
+            () => tracker.TryAdvance(SmuVcoreReading(1, 99)));
+
+        Assert.Contains("went backwards", exception.Message, StringComparison.Ordinal);
+    }
+
+    public void SmuVcoreStreamTrackerRejectsLongTermTimestampStall()
+    {
+        var tracker = new SmuVcoreStreamTracker(3);
+        Assert.True(tracker.TryAdvance(SmuVcoreReading(0, 100)));
+        Assert.False(tracker.TryAdvance(SmuVcoreReading(1, 100)));
+        Assert.False(tracker.TryAdvance(SmuVcoreReading(2, 100)));
+
+        var exception = Assert.Throws<SensorException>(
+            () => tracker.TryAdvance(SmuVcoreReading(3, 100)));
+
+        Assert.Contains(
+            "did not advance for 3 consecutive samples",
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
     public void SensorDiagnosticsSeparatePollingFromValueRefresh()
     {
         var samples = Enumerable.Range(1, 8)
