@@ -8,9 +8,19 @@ namespace CurveAlign.Calculation.Engine;
 public static class StandardFmaxLookup
 {
     public static StandardFmaxMatch Resolve(string? cpuModel) =>
-        StandardFmaxPolicy.TryResolve(cpuModel, out var fmaxMhz)
-            ? new StandardFmaxMatch(true, fmaxMhz)
-            : new StandardFmaxMatch(false, null);
+        CpuProfilePolicy.TryResolve(cpuModel, out var profile)
+            ? new StandardFmaxMatch(
+                true,
+                profile.Model,
+                profile.StandardFmaxMhz,
+                profile.NominalCcdCount,
+                profile.NominalCoreCount)
+            : new StandardFmaxMatch(false, null, null, null, null);
 }
 
-public sealed record StandardFmaxMatch(bool Matched, int? FmaxMhz);
+public sealed record StandardFmaxMatch(
+    bool Matched,
+    string? ProfileModel,
+    int? FmaxMhz,
+    int? CcdCount,
+    int? NominalCoreCount);
