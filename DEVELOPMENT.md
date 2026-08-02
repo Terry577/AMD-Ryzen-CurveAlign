@@ -27,3 +27,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-02 |  | feat: refocus admin console on protocol v2 |
 | 2026-08-02 |  | feat: separate and analyze protocol v2 contributions |
 | 2026-08-02 |  | refine admin dashboard navigation and version scope |
+| 2026-08-02 |  | fix: stabilize cloud configuration display and FMax |
