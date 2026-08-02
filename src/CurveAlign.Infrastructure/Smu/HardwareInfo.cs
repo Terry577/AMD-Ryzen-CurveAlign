@@ -43,7 +43,7 @@ public sealed record HardwareInfoSnapshot
 {
     public const int CurrentSchemaVersion = 3;
     public const string CurrentBackend = "arca";
-    public const string CurrentBackendVersion = "0.3.4";
+    public const string CurrentBackendVersion = "0.3.5";
     public const string CurrentCommand = "--info";
 
     public required int SchemaVersion { get; init; }
@@ -90,33 +90,11 @@ public sealed record HardwareInfoSnapshot
         Require(Hardware.Bios, "BIOS");
         Require(Hardware.Firmware, "firmware");
         Require(Hardware.Smu, "SMU");
-        var topologyUnavailable =
-            Topology.CcdCount == 0 &&
-            Topology.CcxCount == 0 &&
-            Topology.PhysicalCoreCount == 0 &&
-            Topology.LogicalProcessorCount == 0 &&
-            Topology.ThreadsPerCore == 0;
-        if (topologyUnavailable)
-            return;
-        if (Topology.CcdCount is < 1 or > 2)
-            throw new InvalidDataException("Hardware information contains an unsupported CCD count.");
-        if (Topology.CcxCount < Topology.CcdCount || Topology.CcxCount > 32)
-            throw new InvalidDataException("Hardware information contains an invalid CCX count.");
-        if (Topology.PhysicalCoreCount < Topology.CcdCount ||
-            Topology.PhysicalCoreCount > 128)
-            throw new InvalidDataException("Hardware information contains an invalid core count.");
-        if (Topology.LogicalProcessorCount < Topology.PhysicalCoreCount ||
-            Topology.LogicalProcessorCount > 256)
-            throw new InvalidDataException(
-                "Hardware information contains an invalid logical-processor count.");
-        if (Topology.ThreadsPerCore is < 1 or > 2 ||
-            Topology.SmtEnabled != (Topology.ThreadsPerCore > 1) ||
-            Topology.LogicalProcessorCount !=
-            checked(Topology.PhysicalCoreCount * Topology.ThreadsPerCore))
-        {
-            throw new InvalidDataException(
-                "Hardware information contains an inconsistent SMT topology.");
-        }
+        // The numeric topology reported by --info is descriptive only. It is
+        // deliberately not a usability or CO-write gate: compact operational
+        // indexes come from --get-offsets-terse, while signed CPU profiles
+        // provide nominal CCD/core layout. This also keeps an unusual firmware
+        // topology string from blocking otherwise valid manual CO access.
     }
 
     public CpuInfo ToCpuInfo() => new(

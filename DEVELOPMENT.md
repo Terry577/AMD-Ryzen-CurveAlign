@@ -97,3 +97,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-02 |  | test: keep screenshot previews offline |
 | 2026-08-02 |  | test: make deletion confirmation locale independent |
 | 2026-08-02 | `arca/v0.7.0` | fix: restore user control over result application |
+| 2026-08-03 |  | release: prepare CurveAlign 0.7.1 |

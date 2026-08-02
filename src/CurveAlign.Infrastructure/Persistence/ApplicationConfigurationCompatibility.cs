@@ -5,6 +5,33 @@ namespace CurveAlign.Infrastructure.Persistence;
 
 public static class ApplicationConfigurationCompatibility
 {
+    public static void ValidateForBoot(
+        AppliedConfiguration configuration,
+        CpuInfo cpu,
+        IEnumerable<int> liveOperationalCoreIds)
+    {
+        ApplicationConfigStore.Validate(configuration);
+        ArgumentNullException.ThrowIfNull(cpu);
+        ArgumentNullException.ThrowIfNull(liveOperationalCoreIds);
+        var liveIds = liveOperationalCoreIds.Order().ToArray();
+        if (!liveIds.SequenceEqual(Enumerable.Range(0, liveIds.Length)) ||
+            !string.Equals(
+                configuration.CpuManufacturer.Trim(),
+                cpu.Manufacturer.Trim(),
+                StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(
+                configuration.CpuModel.Trim(),
+                cpu.Model.Trim(),
+                StringComparison.OrdinalIgnoreCase) ||
+            configuration.PhysicalCoreCount != liveIds.Length ||
+            !configuration.Offsets.Keys.Order().SequenceEqual(liveIds))
+        {
+            throw new InvalidDataException(
+                "The local startup configuration does not match this CPU or its " +
+                "current compact operational CO layout.");
+        }
+    }
+
     public static void Validate(
         AppliedConfiguration configuration,
         SystemSnapshot system,
@@ -33,7 +60,6 @@ public static class ApplicationConfigurationCompatibility
                 cpu.Model.Trim(),
                 StringComparison.OrdinalIgnoreCase) ||
             configuration.PhysicalCoreCount != cpu.PhysicalCoreCount ||
-            configuration.LogicalProcessorCount != cpu.LogicalProcessorCount ||
             configuration.CcdCount != ccdTopology.CcdCount ||
             !configuration.CoreToCcd.OrderBy(pair => pair.Key).SequenceEqual(
                 ccdTopology.PhysicalCoreToCcd.OrderBy(pair => pair.Key)))

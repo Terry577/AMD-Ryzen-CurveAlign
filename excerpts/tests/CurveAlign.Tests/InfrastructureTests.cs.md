@@ -100,6 +100,48 @@
                 appliedFmaxMhz: 5250));
     }
 
+    public async Task ArcaDirectWriteRejectsPartialCompactLayout()
+    {
+        var backend = await CreateThreeCoreWriteBackendAsync();
+
+        var exception = await Assert.ThrowsAsync<BackendException>(() =>
+            backend.SetOffsetsAsync(
+                new Dictionary<int, int> { [0] = -5, [1] = -8 },
+                CancellationToken.None));
+
+        Assert.Contains("every compact operational CO index", exception.Message);
+    }
+
+    public async Task ArcaCombinedWriteRejectsPartialCompactLayout()
+    {
+        var backend = await CreateThreeCoreWriteBackendAsync();
+
+        var exception = await Assert.ThrowsAsync<BackendException>(() =>
+            backend.ApplyAndReadHardwareStateAsync(
+                new Dictionary<int, int> { [0] = -5, [1] = -8 },
+                fmaxMhz: null,
+                CancellationToken.None));
+
+        Assert.Contains("every compact operational CO index", exception.Message);
+    }
+
+    public async Task ArcaReadBackRejectsPartialExpectedCompactLayout()
+    {
+        var backend = await CreateThreeCoreWriteBackendAsync();
+
+        var partial = await Assert.ThrowsAsync<BackendException>(() =>
+            backend.VerifyOffsetsAsync(
+                new Dictionary<int, int> { [0] = -5, [1] = -8 },
+                CancellationToken.None));
+        var wrongKeys = await Assert.ThrowsAsync<BackendException>(() =>
+            backend.VerifyOffsetsAsync(
+                new Dictionary<int, int> { [0] = -5, [1] = -8, [3] = -9 },
+                CancellationToken.None));
+
+        Assert.Contains("every compact operational CO index", partial.Message);
+        Assert.Contains("every compact operational CO index", wrongKeys.Message);
+    }
+
     public void ParsesArcaHardwareInformationContract()
     {
         var parsed = ArcaHardwareInfoParser.Parse("""
@@ -199,34 +241,34 @@
         Assert.Equal(32, parsed.Topology.LogicalProcessorCount);
     }
 
-    public void BuildsDualCcdMapFromReportedCountAndSmuPhysicalSlots()
+    public void InformationalHardwareTopologyDoesNotGateCompactCoAccess()
+    {
+        var snapshot = SampleHardwareInfo() with
+        {
+            Topology = new HardwareTopologyDetails
+            {
+                CcdCount = 2,
+                CcxCount = 1,
+                PhysicalCoreCount = 3,
+                LogicalProcessorCount = 1,
+                ThreadsPerCore = 2,
+                SmtEnabled = false,
+            },
+        };
+
+        snapshot.Validate();
+    }
+
+    public void BuildsDualCcdMapFromSignedProfileAndCompactOffsets()
     {
         var topology = CoreTopology.Create(
             Enumerable.Range(0, 12).ToDictionary(
                 core => core,
                 core => (IEnumerable<int>)[core, core + 12]));
-        var enabledToPhysical = Enumerable.Range(0, 12).ToDictionary(
-            core => core,
-            core => core < 6 ? core : core + 2);
-        var validation = new SmuTopologyValidation(
-            12,
-            12,
-            12,
-            16,
-            enabledToPhysical);
-
         var ccdTopology = HardwareCcdTopologyBuilder.Create(
             topology,
-            new HardwareTopologyDetails
-            {
-                CcdCount = 2,
-                CcxCount = 2,
-                PhysicalCoreCount = 12,
-                LogicalProcessorCount = 24,
-                ThreadsPerCore = 2,
-                SmtEnabled = true,
-            },
-            validation);
+            nominalCcdCount: 2,
+            nominalCoreCount: 12);
 
         Assert.Equal([0, 1, 2, 3, 4, 5], ccdTopology.CoreIdsFor(0));
         Assert.Equal([6, 7, 8, 9, 10, 11], ccdTopology.CoreIdsFor(1));
@@ -256,15 +298,7 @@
             ]);
 
         var topology = SmuSchedulerTopologyBuilder.Create(
-            new HardwareTopologyDetails
-            {
-                CcdCount = 1,
-                CcxCount = 1,
-                PhysicalCoreCount = 2,
-                LogicalProcessorCount = 4,
-                ThreadsPerCore = 2,
-                SmtEnabled = true,
-            },
+            operationalCoreCount: 2,
             windows);
 
         Assert.Equal([0, 1], topology.PhysicalCoreIds);
@@ -272,7 +306,7 @@
         Assert.Equal([2, 3], topology.LogicalIdsFor(1));
     }
 
-    public void SchedulerTopologyFailsClosedWhenPhysicalCoresDiffer()
+    public void SchedulerPhysicalCoreMismatchBlocksAutomaticWorkloadMapping()
     {
         var windows = new WindowsTopologySnapshot(
             [2],
@@ -289,18 +323,41 @@
 
         var exception = Assert.Throws<BackendException>(() =>
             SmuSchedulerTopologyBuilder.Create(
-                new HardwareTopologyDetails
-                {
-                    CcdCount = 1,
-                    CcxCount = 1,
-                    PhysicalCoreCount = 2,
-                    LogicalProcessorCount = 4,
-                    ThreadsPerCore = 2,
-                    SmtEnabled = true,
-                },
+                operationalCoreCount: 2,
                 windows));
 
-        Assert.Contains("OS scheduler mismatch", exception.Message);
+        Assert.Contains("cannot safely infer SMT", exception.Message);
+    }
+
+    public void SchedulerTopologyRejectsInconsistentLogicalAffinityTotals()
+    {
+        var windows = new WindowsTopologySnapshot(
+            [3],
+            [
+                new PhysicalCoreInfo(
+                    0,
+                    [
+                        new LogicalProcessorLocation(0, 0, 0),
+                        new LogicalProcessorLocation(1, 0, 1),
+                    ],
+                    0,
+                    true),
+                new PhysicalCoreInfo(
+                    1,
+                    [
+                        new LogicalProcessorLocation(2, 0, 2),
+                        new LogicalProcessorLocation(3, 0, 3),
+                    ],
+                    0,
+                    true),
+            ]);
+
+        var exception = Assert.Throws<BackendException>(() =>
+            SmuSchedulerTopologyBuilder.Create(
+                operationalCoreCount: 2,
+                windows));
+
+        Assert.Contains("reports 3 active logical processors", exception.Message);
     }
 
     public void ReportedSingleCcdRemainsAuthoritativeForSixteenCores()
@@ -312,52 +369,64 @@
 
         var ccdTopology = HardwareCcdTopologyBuilder.Create(
             topology,
-            new HardwareTopologyDetails
-            {
-                CcdCount = 1,
-                CcxCount = 1,
-                PhysicalCoreCount = 16,
-                LogicalProcessorCount = 32,
-                ThreadsPerCore = 2,
-                SmtEnabled = true,
-            },
-            validation: null);
+            nominalCcdCount: 1,
+            nominalCoreCount: 16);
 
         Assert.Equal(1, ccdTopology.CcdCount);
         Assert.Equal(16, ccdTopology.CoreIdsFor(0).Count);
     }
 
-    public void DualCcdMapRejectsAnEmptyPhysicalSlotLayout()
+    public void SingleCcdProfileAllowsDisabledCoresButRejectsExtraOffsets()
+    {
+        var sixOperational = CoreTopology.Create(
+            Enumerable.Range(0, 6).ToDictionary(
+                core => core,
+                core => (IEnumerable<int>)[core]));
+        var tenOperational = CoreTopology.Create(
+            Enumerable.Range(0, 10).ToDictionary(
+                core => core,
+                core => (IEnumerable<int>)[core]));
+
+        var reduced = HardwareCcdTopologyBuilder.Create(
+            sixOperational,
+            nominalCcdCount: 1,
+            nominalCoreCount: 8);
+
+        Assert.Equal(1, reduced.CcdCount);
+        Assert.Equal(6, reduced.CoreIdsFor(0).Count);
+        Assert.Throws<BackendException>(() => HardwareCcdTopologyBuilder.Create(
+            tenOperational,
+            nominalCcdCount: 1,
+            nominalCoreCount: 8));
+    }
+
+    public void DisabledCompleteCcdIsRenumberedAsOperationalCcdZero()
     {
         var topology = CoreTopology.Create(
-            new Dictionary<int, IEnumerable<int>>
-            {
-                [0] = [0, 2],
-                [1] = [1, 3],
-            });
-        var validation = new SmuTopologyValidation(
-            2,
-            2,
-            2,
-            0,
-            new Dictionary<int, int>
-            {
-                [0] = 0,
-                [1] = 1,
-            });
+            Enumerable.Range(0, 8).ToDictionary(
+                core => core,
+                core => (IEnumerable<int>)[core]));
+
+        var ccdTopology = HardwareCcdTopologyBuilder.Create(
+            topology,
+            nominalCcdCount: 2,
+            nominalCoreCount: 16);
+
+        Assert.Equal(1, ccdTopology.CcdCount);
+        Assert.Equal(Enumerable.Range(0, 8), ccdTopology.CoreIdsFor(0));
+    }
+
+    public void DualCcdProfileRejectsAsymmetricOperationalLayout()
+    {
+        var topology = CoreTopology.Create(
+            Enumerable.Range(0, 10).ToDictionary(
+                core => core,
+                core => (IEnumerable<int>)[core]));
 
         Assert.Throws<BackendException>(() => HardwareCcdTopologyBuilder.Create(
             topology,
-            new HardwareTopologyDetails
-            {
-                CcdCount = 2,
-                CcxCount = 2,
-                PhysicalCoreCount = 2,
-                LogicalProcessorCount = 4,
-                ThreadsPerCore = 2,
-                SmtEnabled = true,
-            },
-            validation));
+            nominalCcdCount: 2,
+            nominalCoreCount: 16));
     }
 
     public async Task HardwareInformationRefreshesWhenThePinnedSourceVersionChanges()
@@ -396,58 +465,6 @@
         Assert.True(statuses[0]);
         Assert.False(statuses[1]);
         Assert.True(statuses[2]);
-    }
-
-    public void ValidatesDisabledPhysicalSlotWithCompactEnabledCoreMapping()
-    {
-        var topology = CoreTopology.Create(new Dictionary<int, IEnumerable<int>>
-        {
-            [0] = [0, 2],
-            [1] = [1, 3],
-        });
-        var enabled = ParseArcaCoreLayout("""
-            Physical core 0: Enabled (enabled core 0)
-            Physical core 1: Disabled
-            Physical core 2: Enabled (enabled core 1)
-            """);
-        var physical = ParseArcaCoreLayout("""
-            Physical core 0: Enabled
-            Physical core 1: Enabled
-            Physical core 2: Enabled
-            """);
-
-        var validation = ValidateArcaTopology(
-            topology,
-            2,
-            enabled,
-            physical);
-
-        Assert.Equal(2, validation.EnabledCoreCount);
-        Assert.Equal(2, validation.EnabledCoreToPhysicalCore[1]);
-    }
-
-    public void RejectsMissingOrMismatchedEnabledCoreMapping()
-    {
-        var topology = CoreTopology.Create(new Dictionary<int, IEnumerable<int>>
-        {
-            [0] = [0, 2],
-            [1] = [1, 3],
-        });
-        var missingMapping = ParseArcaCoreLayout(
-            "Physical core 0: Enabled\nPhysical core 1: Enabled\n");
-        var physical = ParseArcaCoreLayout(
-            "Physical core 0: Enabled\nPhysical core 1: Enabled\n");
-
-        Assert.Throws<BackendException>(() => ValidateArcaTopology(
-            topology,
-            2,
-            missingMapping,
-            physical));
-        Assert.Throws<BackendException>(() => ValidateArcaTopology(
-            topology,
-            1,
-            missingMapping,
-            physical));
     }
 
     public void ParsesLegacyCoreStatuses()
@@ -617,7 +634,7 @@
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(2, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.7.0", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.7.1", root.GetProperty("application").GetProperty("version").GetString());
         Assert.Equal(1, root.GetProperty("cpu").GetProperty("ccd_count").GetInt32());
         Assert.Single(root.GetProperty("session").GetProperty("ccd_rankings").EnumerateArray());
         Assert.Single(root.GetProperty("ccd_references").EnumerateArray());

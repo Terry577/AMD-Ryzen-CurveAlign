@@ -20,4 +20,18 @@
         Assert.Contains("FmaxAvailable", section, StringComparison.Ordinal);
         Assert.DoesNotContain("CanApplyFmax", section, StringComparison.Ordinal);
     }
+
+    public void SchedulerMismatchFallsBackToManualOnlyCompactTopology()
+    {
+        var source = MainViewModelSource();
+        var method = Section(
+            source,
+            "private void ApplyOperationalCoreInformation(",
+            "private async Task EnsureSavedRankingCompatibilityAsync()");
+
+        Assert.Contains("SmuSchedulerTopologyBuilder.Create(", method, StringComparison.Ordinal);
+        Assert.Contains("catch (BackendException exception)", method, StringComparison.Ordinal);
+        Assert.Contains("CoreTopology.Create(", method, StringComparison.Ordinal);
+        Assert.Contains("_automaticCalculationTopologyError", method, StringComparison.Ordinal);
+    }
 ```

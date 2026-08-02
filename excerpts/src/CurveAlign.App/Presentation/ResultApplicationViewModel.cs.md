@@ -271,9 +271,16 @@
         IsWorking = true;
         try
         {
+            var configuration = ApplyAtStartup
+                ? CurrentConfiguration(includeFmax: ApplyFmaxAtStartup) with
+                {
+                    ApplyFmax = ApplyFmaxAtStartup,
+                }
+                : null;
             var status = await _host.SetApplicationStartupEnabledAsync(
                 ApplyAtStartup,
                 ApplyFmaxAtStartup,
+                configuration,
                 CancellationToken.None);
             ApplyStartupTaskStatus(status);
             StatusText = ApplyAtStartup

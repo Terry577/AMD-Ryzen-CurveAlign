@@ -5,13 +5,6 @@ using CurveAlign.Infrastructure.Processes;
 
 namespace CurveAlign.Infrastructure.Smu;
 
-public sealed record SmuTopologyValidation(
-    int WindowsPhysicalCoreCount,
-    int OffsetCount,
-    int EnabledCoreCount,
-    int PhysicalCoreSlotCount,
-    IReadOnlyDictionary<int, int> EnabledCoreToPhysicalCore);
-
 internal delegate Task<CommandResult> SmuCommandInvoker(
     string executable,
     IReadOnlyList<string> arguments,
@@ -25,9 +18,9 @@ public sealed class RyzenSmuCliBackend :
     ICombinedHardwareStateBackend
 {
     private static readonly HashSet<string> ReadOptions =
-        ["--version", "--get-offsets-terse", "--get-enabled-cores", "--get-physical-cores", "--get-fmax"];
+        ["--version", "--get-offsets-terse", "--get-fmax"];
     private readonly string _executable;
-    private readonly CoreTopology _topology;
+    private readonly CoreTopology? _topology;
     private readonly bool _writesEnabled;
     private readonly bool _legacyOutput;
     private readonly TimeSpan _timeout;
@@ -51,6 +44,35 @@ public sealed class RyzenSmuCliBackend :
             !string.Equals(Path.GetExtension(_executable), ".exe", StringComparison.OrdinalIgnoreCase))
             throw new BackendException($"SMU CLI executable not found: {_executable}");
         _topology = topology;
+        _writesEnabled = hardwareWritesEnabled;
+        _legacyOutput = legacyOutput;
+        _timeout = timeout ?? TimeSpan.FromSeconds(10);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(
+            _timeout,
+            TimeSpan.Zero,
+            nameof(timeout));
+        _commandLogger = commandLogger;
+        _dotnetRoot = dotnetRoot;
+    }
+
+    /// <summary>
+    /// Creates a read-only probe before the operational core count is known.
+    /// Only compact state reads are available until a CoreTopology-backed
+    /// instance is created.
+    /// </summary>
+    public RyzenSmuCliBackend(
+        string executable,
+        bool hardwareWritesEnabled,
+        bool legacyOutput = false,
+        TimeSpan? timeout = null,
+        Action<CommandResult>? commandLogger = null,
+        string? dotnetRoot = null)
+    {
+        _executable = Path.GetFullPath(executable);
+        if (!File.Exists(_executable) ||
+            !string.Equals(Path.GetExtension(_executable), ".exe", StringComparison.OrdinalIgnoreCase))
+            throw new BackendException($"SMU CLI executable not found: {_executable}");
+        _topology = null;
         _writesEnabled = hardwareWritesEnabled;
         _legacyOutput = legacyOutput;
         _timeout = timeout ?? TimeSpan.FromSeconds(10);
@@ -96,86 +118,20 @@ public sealed class RyzenSmuCliBackend :
         return token;
     }
 
-    public async Task<IReadOnlyDictionary<int, bool>> GetEnabledCoreStatusesAsync(
-        CancellationToken cancellationToken) =>
-        SmuOutputParser.ParseCoreLayout(
-            (await RunReadAsync("--get-enabled-cores", cancellationToken)).StandardOutput
-            ,
-            _legacyOutput).CoreStatuses;
-
-    public async Task<IReadOnlyDictionary<int, bool>> GetPhysicalCoreStatusesAsync(
-        CancellationToken cancellationToken) =>
-        SmuOutputParser.ParseCoreLayout(
-            (await RunReadAsync("--get-physical-cores", cancellationToken)).StandardOutput
-            ,
-            _legacyOutput).CoreStatuses;
-
-    public async Task<SmuTopologyValidation> ValidateTopologyAsync(
+    public async Task ValidateTopologyAsync(
         CancellationToken cancellationToken)
     {
+        if (_topology is null)
+            throw new BackendException(
+                "Operational core topology is unavailable for validation.");
         var offsets = await GetOffsetsAsync(cancellationToken);
-        var enabledLayout = SmuOutputParser.ParseCoreLayout(
-            (await RunReadAsync("--get-enabled-cores", cancellationToken)).StandardOutput
-            ,
-            _legacyOutput);
-        var physicalLayout = SmuOutputParser.ParseCoreLayout(
-            (await RunReadAsync("--get-physical-cores", cancellationToken)).StandardOutput
-            ,
-            _legacyOutput);
-        return ValidateTopology(
-            _topology,
-            offsets.Count,
-            enabledLayout,
-            physicalLayout
-            ,
-            _legacyOutput);
-    }
-
-    public static SmuTopologyValidation ValidateTopology(
-        CoreTopology topology,
-        int offsetCount,
-        SmuCoreLayout enabledLayout,
-        SmuCoreLayout physicalLayout
-        ,
-        bool legacyOutput)
-    {
-        var expectedCoreIds = Enumerable.Range(0, topology.PhysicalCoreIds.Count).ToArray();
-        if (!topology.PhysicalCoreIds.SequenceEqual(expectedCoreIds))
-            throw new BackendException(
-                "Windows physical core IDs are not compact enabled-core indices.");
-        if (offsetCount != expectedCoreIds.Length)
-            throw new BackendException(
-                $"SMU returned {offsetCount} offsets while Windows reports " +
-                $"{expectedCoreIds.Length} physical cores.");
-        if (enabledLayout.EnabledCoreCount != expectedCoreIds.Length)
-            throw new BackendException(
-                $"SMU reports {enabledLayout.EnabledCoreCount} enabled cores while Windows " +
-                $"reports {expectedCoreIds.Length} physical cores.");
-        if (physicalLayout.CoreStatuses.Count(pair => pair.Value) <
-            enabledLayout.EnabledCoreCount)
-            throw new BackendException(
-                "SMU physical-core state contains fewer usable slots than the enabled-core map.");
-
-        if (!legacyOutput)
+        if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
         {
-            if (!enabledLayout.EnabledCoreToPhysicalCore.Keys.Order().SequenceEqual(expectedCoreIds))
-                throw new BackendException(
-                    "SMU enabled-core mapping is missing or not compact from zero.");
-            foreach (var physicalCore in enabledLayout.EnabledCoreToPhysicalCore.Values)
-            {
-                if (!enabledLayout.CoreStatuses.GetValueOrDefault(physicalCore) ||
-                    !physicalLayout.CoreStatuses.GetValueOrDefault(physicalCore))
-                    throw new BackendException(
-                        $"SMU enabled core maps to unavailable physical slot {physicalCore}.");
-            }
+            throw new BackendException(
+                $"The operational CO layout changed: CurveAlign initialized " +
+                $"{_topology.PhysicalCoreIds.Count} compact offsets, but the SMU now " +
+                $"returns {offsets.Count}. Detect the environment again.");
         }
-
-        return new SmuTopologyValidation(
-            expectedCoreIds.Length,
-            offsetCount,
-            enabledLayout.EnabledCoreCount,
-            physicalLayout.CoreStatuses.Count,
-            enabledLayout.EnabledCoreToPhysicalCore);
     }
 
     public async Task<IReadOnlyDictionary<int, int>> GetOffsetsAsync(
@@ -185,13 +141,11 @@ public sealed class RyzenSmuCliBackend :
         var values = _legacyOutput
             ? SmuOutputParser.ParseLegacyOffsets(result.StandardOutput)
             : SmuOutputParser.ParseOffsets(result.StandardOutput);
-        if (values.Count != _topology.PhysicalCoreIds.Count)
-            throw new BackendException(
-                $"SMU CLI returned {values.Count} offsets for " +
-                $"{_topology.PhysicalCoreIds.Count} cores.");
-        return _topology.PhysicalCoreIds
-            .Zip(values)
-            .ToDictionary(pair => pair.First, pair => pair.Second);
+        if (values.Count == 0)
+            throw new BackendException("SMU CLI returned no operational CO offsets.");
+        return values
+            .Select((value, index) => (index, value))
+            .ToDictionary(pair => pair.index, pair => pair.value);
     }
 
     public async Task SetOffsetsAsync(
@@ -200,11 +154,10 @@ public sealed class RyzenSmuCliBackend :
     {
         RequireWrites();
         HardwareSafety.ValidateHardwareOffsets(offsets);
-        if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
-            throw new BackendException("Hardware writes require a complete physical-core layout.");
+        RequireCompactOffsets(offsets);
         var specification = string.Join(
             ",",
-            _topology.PhysicalCoreIds.Select(id => $"{id}:{offsets[id]}"));
+            offsets.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}"));
         await RunWriteAsync("--offset", specification, cancellationToken);
     }
 
@@ -213,7 +166,14 @@ public sealed class RyzenSmuCliBackend :
         CancellationToken cancellationToken)
     {
         HardwareSafety.ValidateHardwareOffsets(expected);
+        RequireCompactOffsets(expected);
         var actual = await GetOffsetsAsync(cancellationToken);
+        if (!actual.Keys.Order().SequenceEqual(expected.Keys.Order()))
+        {
+            throw new BackendException(
+                "CO read-back verification failed because the compact operational " +
+                "layout changed during the write.");
+        }
         var mismatches = expected.Where(pair =>
             !actual.TryGetValue(pair.Key, out var value) || value != pair.Value).ToArray();
         if (mismatches.Length != 0)
@@ -226,7 +186,9 @@ public sealed class RyzenSmuCliBackend :
     public Task<CoreTopology> GetEnabledCoreMappingAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(_topology);
+        return Task.FromResult(
+            _topology ??
+            throw new BackendException("Operational core topology is unavailable."));
     }
 
     public async Task<int> GetFmaxAsync(CancellationToken cancellationToken) =>
@@ -277,14 +239,10 @@ public sealed class RyzenSmuCliBackend :
         if (offsets is not null)
         {
             HardwareSafety.ValidateHardwareOffsets(offsets);
-            if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
-            {
-                throw new BackendException(
-                    "Hardware writes require a complete physical-core layout.");
-            }
+            RequireCompactOffsets(offsets);
             var specification = string.Join(
                 ",",
-                _topology.PhysicalCoreIds.Select(id => $"{id}:{offsets[id]}"));
+                offsets.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key}:{pair.Value}"));
             arguments.Add("--offset");
             arguments.Add(specification);
         }
@@ -308,7 +266,10 @@ public sealed class RyzenSmuCliBackend :
         _commandLogger?.Invoke(result);
         return SmuOutputParser.ParseHardwareState(
             result.StandardOutput,
-            _topology.PhysicalCoreIds.Count,
+            offsets?.Count ??
+            _topology?.PhysicalCoreIds.Count ??
+            throw new BackendException(
+                "Operational core count is required for a combined hardware-state read."),
             offsets,
             fmaxMhz);
     }
@@ -349,5 +310,17 @@ public sealed class RyzenSmuCliBackend :
     {
         if (!_writesEnabled)
             throw new BackendException("Hardware writes are disabled.");
+    }
+
+    private void RequireCompactOffsets(
+        IReadOnlyDictionary<int, int> offsets)
+    {
+        if (_topology is null ||
+            !offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
+        {
+            throw new BackendException(
+                "Hardware writes require every compact operational CO index " +
+                "from the initialized topology.");
+        }
     }
 }

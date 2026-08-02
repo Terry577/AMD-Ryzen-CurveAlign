@@ -179,11 +179,9 @@
     internal async Task<WindowsStartupTaskStatus> SetApplicationStartupEnabledAsync(
         bool enabled,
         bool applyFmaxAtStartup,
+        AppliedConfiguration? configuration,
         CancellationToken cancellationToken)
     {
-        var configuration = enabled
-            ? await RequireLastAppliedApplicationConfigAsync(cancellationToken)
-            : null;
         return await ConfigureApplicationStartupAsync(
             enabled,
             applyFmaxAtStartup,
@@ -278,26 +276,8 @@
     {
         snapshot.Validate();
         _runtimeHardwareInfo = snapshot;
-        _hardwareCpu = snapshot.ToCpuInfo();
-        if (_system is not null)
-        {
-            _system = _system with
-            {
-                CpuVendor = _hardwareCpu.Manufacturer,
-                CpuModel = _hardwareCpu.Model,
-                IsAmd = true,
-                IsRyzen = _hardwareCpu.Model.Contains(
-                    "Ryzen",
-                    StringComparison.OrdinalIgnoreCase),
-            };
-        }
-        if (HardwareMode)
-            ApplyHardwareProcessorSummary();
-        _smuCoreTopology = _topology is null
-            ? null
-            : SmuSchedulerTopologyBuilder.Create(
-                snapshot.Topology,
-                _topology);
+        _hardwareCpu = null;
+        _smuCoreTopology = null;
     }
 
     private async Task EnsureSavedRankingCompatibilityAsync()
@@ -422,7 +402,8 @@
         }
     }
 
-    private void ConfigureHardwareCcdTopology(HardwareInfoSnapshot snapshot)
+    private void ConfigureHardwareCcdTopology(
+        StandardFmaxResolution? profile)
     {
         if (_smuCoreTopology is null)
         {
@@ -430,20 +411,45 @@
             return;
         }
 
+        if (profile is not
+            {
+                Matched: true,
+                CcdCount: { } nominalCcdCount,
+                NominalCoreCount: { } nominalCoreCount,
+            })
+        {
+            _hardwareCcdTopology = CoreCcdTopology.ForSingleCcd(
+                _smuCoreTopology);
+            _automaticCalculationTopologyError =
+                L.Language == UiLanguage.ZhCn
+                    ? "服务器没有返回当前 CPU 的有效签名档案。仍可读取并手动应用紧凑 CO，但自动计算和主动送测不可用。"
+                    : "The server did not return a valid signed profile for this CPU. " +
+                      "Compact CO values can still be read and applied manually, but " +
+                      "automatic calculation and contribution testing are unavailable.";
+            if (HardwareMode)
+                ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
+            return;
+        }
+
         try
         {
             _hardwareCcdTopology = HardwareCcdTopologyBuilder.Create(
                 _smuCoreTopology,
-                snapshot.Topology,
-                _arcaTopologyValidation);
+                nominalCcdCount,
+                nominalCoreCount);
             if (HardwareMode)
                 ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
         }
         catch (BackendException exception)
         {
-            _hardwareCcdTopology = null;
-            _hardwareInfoError = exception.Message;
-            throw;
+            // Compact indexes are still safe for manual read/write. Only
+            // automatic per-CCD calculation is unavailable for this rare
+            // asymmetric layout.
+            _hardwareCcdTopology = CoreCcdTopology.ForSingleCcd(
+                _smuCoreTopology);
+            _automaticCalculationTopologyError = exception.Message;
+            if (HardwareMode)
+                ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
         }
     }
 
@@ -1105,7 +1111,7 @@
             dotnetRoot: _dotnetRoot);
         try
         {
-            _ = await backend.ValidateTopologyAsync(CancellationToken.None);
+            await backend.ValidateTopologyAsync(CancellationToken.None);
         }
         catch (Exception exception)
         {

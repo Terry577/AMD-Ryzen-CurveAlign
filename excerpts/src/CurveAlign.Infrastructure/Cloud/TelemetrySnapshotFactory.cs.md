@@ -5,18 +5,17 @@
 ```csharp
     public static TelemetryHardwareSnapshot CreateHardware(
         WindowsTopologySnapshot topology,
+        CoreTopology smuTopology,
         CoreCcdTopology ccdTopology,
         HardwareInfoSnapshot hardwareInfo,
         bool fmaxSupported)
     {
         ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(smuTopology);
         ArgumentNullException.ThrowIfNull(ccdTopology);
         ArgumentNullException.ThrowIfNull(hardwareInfo);
         hardwareInfo.Validate();
 
-        var smuTopology = SmuSchedulerTopologyBuilder.Create(
-            hardwareInfo.Topology,
-            topology);
         if (!ccdTopology.PhysicalCoreToCcd.Keys.Order().SequenceEqual(
                 smuTopology.PhysicalCoreIds))
         {
@@ -58,9 +57,10 @@
             Model = Optional(hardwareInfo.Hardware.Model),
             Package = Optional(hardwareInfo.Hardware.Package),
             CcdCount = ccdTopology.CcdCount,
-            PhysicalCoreCount = hardwareInfo.Topology.PhysicalCoreCount,
-            LogicalProcessorCount = hardwareInfo.Topology.LogicalProcessorCount,
-            SmtEnabled = hardwareInfo.Topology.SmtEnabled,
+            PhysicalCoreCount = smuTopology.PhysicalCoreIds.Count,
+            LogicalProcessorCount = topology.LogicalProcessorCount,
+            SmtEnabled = topology.LogicalProcessorCount >
+                         smuTopology.PhysicalCoreIds.Count,
             PhysicalCores = physicalCores,
             ProcessorGroups = topology.ActiveProcessorsPerGroup
                 .Select((count, group) => new TelemetryProcessorGroup

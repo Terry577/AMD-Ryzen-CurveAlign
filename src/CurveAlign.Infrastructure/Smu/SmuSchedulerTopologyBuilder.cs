@@ -4,100 +4,82 @@ using CurveAlign.Infrastructure.Topology;
 namespace CurveAlign.Infrastructure.Smu;
 
 /// <summary>
-/// Combines the SMU-authoritative physical-core topology with the logical
-/// processor affinities currently exposed by the Windows scheduler.
+/// Assigns Windows scheduler affinities to the compact operational CO indexes
+/// returned by Arca. The SMU offset list is the sole authority for the number
+/// of controllable cores; Windows is used only to retain logical-processor
+/// group/affinity information for workload scheduling and telemetry.
 /// </summary>
 public static class SmuSchedulerTopologyBuilder
 {
     public static CoreTopology Create(
-        HardwareTopologyDetails hardware,
+        int operationalCoreCount,
         WindowsTopologySnapshot windowsTopology)
     {
-        ArgumentNullException.ThrowIfNull(hardware);
+        ArgumentOutOfRangeException.ThrowIfLessThan(
+            operationalCoreCount,
+            1,
+            nameof(operationalCoreCount));
         ArgumentNullException.ThrowIfNull(windowsTopology);
-
-        if (hardware.PhysicalCoreCount <= 0)
-            throw new BackendException(
-                "SMU hardware information does not contain an enabled physical-core count.");
 
         var schedulerCores = windowsTopology.PhysicalCores
             .OrderBy(core => core.PhysicalCoreId)
             .ToArray();
-        if (schedulerCores.Length != hardware.PhysicalCoreCount)
-            throw SchedulerMismatch(
-                $"SMU reports {hardware.PhysicalCoreCount} enabled physical cores, " +
-                $"but the OS scheduler exposes {schedulerCores.Length} physical cores");
-
-        if (schedulerCores.Select(core => core.PhysicalCoreId).Distinct().Count() !=
-            schedulerCores.Length)
-        {
-            throw SchedulerMismatch(
-                "the OS scheduler returned duplicate physical-core records");
-        }
-
         if (schedulerCores.Any(core =>
                 core.LogicalProcessors is null || core.LogicalProcessors.Count == 0))
         {
             throw SchedulerMismatch(
-                "one or more OS scheduler physical cores have no logical affinity");
+                "one or more scheduler cores have no logical affinity");
         }
-        if (hardware.ThreadsPerCore is < 1 or > 2 ||
-            schedulerCores.Any(core =>
-                core.LogicalProcessors.Count > hardware.ThreadsPerCore))
+        if (schedulerCores.Length != operationalCoreCount)
         {
             throw SchedulerMismatch(
-                "one or more OS scheduler cores expose more logical affinities " +
-                "than the SMU-reported threads-per-core capacity");
+                $"Arca returned {operationalCoreCount} operational CO offsets, but " +
+                $"Windows exposes {schedulerCores.Length} scheduler physical-core records. " +
+                "Automatic per-core workloads cannot safely infer SMT sibling mapping");
         }
 
-        var schedulerLogicalProcessors = schedulerCores
-            .SelectMany(core => core.LogicalProcessors)
+        var logicalProcessors = windowsTopology.LogicalProcessors
+            .OrderBy(processor => processor.GlobalId)
             .ToArray();
-        if (schedulerLogicalProcessors.Length > hardware.LogicalProcessorCount)
+        if (logicalProcessors.Length != windowsTopology.LogicalProcessorCount)
         {
             throw SchedulerMismatch(
-                $"the OS scheduler exposes {schedulerLogicalProcessors.Length} logical " +
-                $"processors, above the SMU-reported capacity of " +
-                $"{hardware.LogicalProcessorCount}");
+                $"Windows reports {windowsTopology.LogicalProcessorCount} active logical " +
+                $"processors, but its scheduler core records contain " +
+                $"{logicalProcessors.Length} affinities");
         }
-        if (schedulerLogicalProcessors
+        if (logicalProcessors
                 .Select(processor => processor.GlobalId)
                 .Distinct()
-                .Count() != schedulerLogicalProcessors.Length)
+                .Count() != logicalProcessors.Length)
         {
             throw SchedulerMismatch(
-                "the OS scheduler returned duplicate logical processor affinities");
+                "the scheduler returned duplicate logical processor affinities");
         }
-        if (schedulerLogicalProcessors.Length !=
-            windowsTopology.LogicalProcessorCount)
-        {
-            throw SchedulerMismatch(
-                "the OS processor-group totals do not match the per-core affinities");
-        }
+
+        // Preserve Windows' SMT sibling grouping while deliberately discarding
+        // its physical-core identifiers. Sorting scheduler records and assigning
+        // compact indexes is safe only after the counts match exactly.
+        var mapping = schedulerCores
+            .Select((core, compactIndex) => (core, compactIndex))
+            .ToDictionary(
+                pair => pair.compactIndex,
+                pair => pair.core.LogicalProcessors
+                    .Select(processor => processor.GlobalId));
 
         try
         {
-            // The dictionary keys are deliberately generated from the SMU's enabled-core
-            // sequence. Windows contributes affinity locations only; its CPU identity and
-            // physical-core IDs are not treated as hardware authority.
-            return CoreTopology.Create(
-                schedulerCores.Select((core, smuCoreId) => (core, smuCoreId))
-                    .ToDictionary(
-                        pair => pair.smuCoreId,
-                        pair => pair.core.LogicalProcessors.Select(
-                            processor => processor.GlobalId)));
+            return CoreTopology.Create(mapping);
         }
         catch (ArgumentException exception)
         {
             throw new BackendException(
-                "OS scheduler mismatch: logical processor affinities cannot be mapped " +
-                "one-to-one onto the SMU enabled physical cores.",
+                "OS scheduler affinities could not be assigned to the compact " +
+                "operational CO indexes.",
                 exception);
         }
     }
 
     private static BackendException SchedulerMismatch(string detail) =>
-        new(
-            "OS scheduler mismatch: " + detail +
-            ". CurveAlign cannot safely schedule per-core workloads.");
+        new("OS scheduler affinity mismatch: " + detail + ".");
 }
