@@ -72,13 +72,32 @@
         }
     }
 
+    private async Task ApplyAsync()
+    {
+        IsWorking = true;
+        try
+        {
+            var configuration = CurrentConfiguration(includeFmax: false);
+            if (await _host.ApplyHardwareOffsetsAsync(
+                    configuration,
+                    CancellationToken.None))
+            {
+                StatusText = L["application_apply_complete"];
+            }
+        }
+        finally
+        {
+            IsWorking = false;
+        }
+    }
+
     private async Task ApplyFmaxAsync()
     {
         IsWorking = true;
         try
         {
             if (await _host.ApplyHardwareFmaxAsync(
-                    CurrentConfiguration(),
+                    FmaxMhz,
                     CancellationToken.None))
             {
                 StatusText = L["application_fmax_complete"];
@@ -389,7 +408,7 @@
         RaiseCommandStates();
     }
 
-    private AppliedConfiguration CurrentConfiguration()
+    private AppliedConfiguration CurrentConfiguration(bool includeFmax = true)
     {
         var offsets = Ccd0Rows
             .Concat(Ccd1Rows)
@@ -399,11 +418,12 @@
         var source = SelectedCandidate?.Candidate;
         var configuration = _host.CreateApplicationConfiguration(
             offsets,
-            FmaxAvailable ? FmaxMhz : null,
-            source);
+            includeFmax && FmaxAvailable ? FmaxMhz : null,
+            source,
+            includeFmax);
         if (source is not null &&
             (!OffsetsMatch(source.Offsets, offsets) ||
-             source.FmaxMhz != configuration.FmaxMhz))
+             (includeFmax && source.FmaxMhz != configuration.FmaxMhz)))
         {
             configuration = configuration with
             {
@@ -431,7 +451,7 @@
                 CloudConfigurationId = _loadedConfiguration.CloudConfigurationId,
                 CloudRevision = _loadedConfiguration.CloudRevision,
                 AlgorithmVersion = _loadedConfiguration.AlgorithmVersion,
-                ApplyFmax = _loadedConfiguration.ApplyFmax,
+                ApplyFmax = includeFmax && _loadedConfiguration.ApplyFmax,
                 CloudConfigurationName = _loadedConfiguration.CloudConfigurationName,
             };
         }

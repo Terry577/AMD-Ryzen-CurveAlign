@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.7.0 - 2026-08-02
+
+- Separated calculation decisions from hardware execution. Preserve confirmed voltage windows in session order and check actions and readback.
+- Added profile naming, selection, editing and removal with independent CO and FMax controls. Startup uses its own verified local snapshot.
+- Distinguished completion from cancellation and failure during FMax recovery. Fixed scheduled tasks, reference drift and voltage display.
+
 ## v0.6.2 - 2026-08-01
 
 - Updated to Arca SMU 0.3.4 and extended platform mappings. Skip missed sampling cycles and duplicate timestamps while still checking backwards time and gaps.

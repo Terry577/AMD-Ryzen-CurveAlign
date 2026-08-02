@@ -92,6 +92,8 @@
             "CPU Core Voltage (SVI3 TFN)",
             viewModel.LiveSensorText);
         Assert.True(viewModel.CanEdit);
+        Assert.True(viewModel.CanEditFmax);
+        Assert.True(viewModel.CanApplyFmax);
         viewModel.AdjustFmax(-1);
         Assert.Equal(5225, viewModel.FmaxMhz);
         viewModel.AdjustFmax(1);
@@ -141,6 +143,8 @@
         Assert.Empty(viewModel.Ccd0Rows);
         Assert.Empty(viewModel.Ccd1Rows);
         Assert.False(viewModel.CanDeleteCloudConfiguration);
+        Assert.True(viewModel.CanEditFmax);
+        Assert.True(viewModel.CanApplyFmax);
         Assert.Equal(viewModel.L["application_no_results"], viewModel.SourceSummary);
     }
 

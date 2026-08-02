@@ -109,7 +109,8 @@
     internal AppliedConfiguration CreateApplicationConfiguration(
         IReadOnlyDictionary<int, int> offsets,
         int? fmaxMhz,
-        ResultApplicationCandidate? source)
+        ResultApplicationCandidate? source,
+        bool includeFmax = true)
     {
         if (_system is null ||
             _hardwareCpu is null ||
@@ -134,7 +135,7 @@
             CoreToCcd = new Dictionary<int, int>(
                 _hardwareCcdTopology.PhysicalCoreToCcd),
             Offsets = new Dictionary<int, int>(offsets),
-            FmaxMhz = fmaxMhz,
+            FmaxMhz = includeFmax ? fmaxMhz : null,
             SourceKind = source?.SourceKind ?? "manual",
             SourceReportPath = source?.SourceReportPath ?? "",
             SourceCompletedAtUtc = source?.CompletedAtUtc,
@@ -145,7 +146,7 @@
             ObservedVoltageAtUtc = source?.ObservedVoltageAtUtc,
             ObservedVoltageSensorId = source?.ObservedVoltageSensorId ?? "",
             ObservedVoltageSensorName = source?.ObservedVoltageSensorName ?? "",
-            ApplyFmax = source?.ApplyFmax ?? false,
+            ApplyFmax = includeFmax && source?.ApplyFmax == true,
             CloudConfigurationId = source?.CloudConfigurationId,
             CloudRevision = source?.CloudRevision,
             AlgorithmVersion = source?.AlgorithmVersion ?? "",
