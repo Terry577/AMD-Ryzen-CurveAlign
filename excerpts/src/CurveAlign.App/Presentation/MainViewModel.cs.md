@@ -331,6 +331,14 @@
         await _settingsStore.SaveAsync(_settings, CancellationToken.None);
     }
 
+    private void SetDetectedFmax(int fmaxMhz)
+    {
+        _detectedFmaxMhz = fmaxMhz;
+        SelectedFmaxMhz = fmaxMhz;
+        _fmaxWasManuallySelected = false;
+        FmaxAvailable = true;
+    }
+
     private void ApplyHardwareProcessorSummary()
     {
         if (_hardwareCpu is null)

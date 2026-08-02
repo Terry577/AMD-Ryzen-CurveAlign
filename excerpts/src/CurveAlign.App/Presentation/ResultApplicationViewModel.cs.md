@@ -27,6 +27,10 @@
             LoadAsync,
             () => !IsWorking,
             host.HandleResultApplicationError);
+        DeleteCloudCommand = new AsyncCommand(
+            DeleteSelectedCloudConfigurationAsync,
+            () => CanDeleteCloudConfiguration,
+            host.HandleResultApplicationError);
         ApplyFmaxCommand = new AsyncCommand(
             ApplyFmaxAsync,
             () => CanApplyFmax,
@@ -49,13 +53,9 @@
             await RefreshStartupTaskStatusAsync();
             var candidates = await _host.LoadCompatibleResultCandidatesAsync(
                 CancellationToken.None);
-            foreach (var candidate in candidates)
-                Candidates.Add(new ResultCandidateOption(
-                    candidate,
-                    CandidateDisplayName(candidate)));
+            ReplaceCloudCandidates(candidates);
             if (Candidates.Count != 0)
             {
-                SelectedCandidate = Candidates[0];
                 StatusText = L.Format("application_results_found", Candidates.Count);
             }
             else
@@ -349,6 +349,46 @@
         }
     }
 
+    internal void ReplaceCloudCandidates(
+        IReadOnlyList<ResultApplicationCandidate> candidates)
+    {
+        SelectedCandidate = null;
+        Candidates.Clear();
+        foreach (var candidate in candidates)
+        {
+            Candidates.Add(new ResultCandidateOption(
+                candidate,
+                CandidateDisplayName(candidate)));
+        }
+        if (Candidates.Count != 0)
+        {
+            SelectedCandidate = Candidates[0];
+            return;
+        }
+        ClearEditor();
+    }
+
+    private void ClearEditor()
+    {
+        foreach (var row in Ccd0Rows.Concat(Ccd1Rows))
+            row.PropertyChanged -= CoreRowPropertyChanged;
+        Ccd0Rows.Clear();
+        Ccd1Rows.Clear();
+        _loadedConfiguration = null;
+        _editorBaseOffsets.Clear();
+        _editorBaseFmaxMhz = null;
+        _editorBaseSummary = L["application_no_results"];
+        SourceSummary = L["application_no_results"];
+        RaisePropertyChanged(nameof(HasCcd1));
+        RaisePropertyChanged(nameof(CanEdit));
+        RaisePropertyChanged(nameof(CanModifyConfiguration));
+        RaisePropertyChanged(nameof(CanDeleteCloudConfiguration));
+        RaisePropertyChanged(nameof(CanSaveConfiguration));
+        RaisePropertyChanged(nameof(CanEditFmax));
+        RaisePropertyChanged(nameof(CanApplyFmax));
+        RaiseCommandStates();
+    }
+
     private AppliedConfiguration CurrentConfiguration()
     {
         var offsets = Ccd0Rows
@@ -460,12 +500,55 @@
         ApplyFmaxCommand.RaiseCanExecuteChanged();
     }
 
+    internal static string NormalizeLegacyCloudConfigurationName(string name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return name;
+        var match = LegacyVoltageLimitName.Match(name);
+        if (!match.Success)
+            return name;
+        var targets = new[]
+            {
+                (Ccd: match.Groups["ccd0"],
+                    Millivolts: match.Groups["millivolts0"]),
+                (Ccd: match.Groups["ccd1"],
+                    Millivolts: match.Groups["millivolts1"]),
+            }
+            .Where(target => target.Ccd.Success)
+            .ToArray();
+        var normalizedTargets = new string[targets.Length];
+        var previousCcd = -1;
+        for (var index = 0; index < targets.Length; index++)
+        {
+            if (!int.TryParse(
+                    targets[index].Ccd.Value,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var ccd) ||
+                ccd <= previousCcd ||
+                !decimal.TryParse(
+                    targets[index].Millivolts.Value,
+                    NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture,
+                    out var millivolts) ||
+                millivolts is < 500m or > 2000m)
+            {
+                return name;
+            }
+            previousCcd = ccd;
+            normalizedTargets[index] =
+                $"CCD{ccd} {(millivolts / 1000m).ToString("F3", CultureInfo.InvariantCulture)} V";
+        }
+        return $"Voltage limit · {string.Join("/", normalizedTargets)}";
+    }
+
     private void RaiseCommandStates()
     {
         ApplyCommand.RaiseCanExecuteChanged();
         ReadHardwareCommand.RaiseCanExecuteChanged();
         SaveCommand.RaiseCanExecuteChanged();
         LoadCommand.RaiseCanExecuteChanged();
+        DeleteCloudCommand.RaiseCanExecuteChanged();
         ApplyFmaxCommand.RaiseCanExecuteChanged();
         ToggleLoadCommand.RaiseCanExecuteChanged();
         ToggleStartupCommand.RaiseCanExecuteChanged();

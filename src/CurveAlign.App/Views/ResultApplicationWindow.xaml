@@ -277,6 +277,10 @@
           <Button Margin="0,7,0,0"
                   Content="{Binding L[application_load_config]}"
                   Command="{Binding LoadCommand}" />
+          <Button Margin="0,7,0,0"
+                  Content="{Binding L[application_delete_cloud_config]}"
+                  Style="{StaticResource DangerButton}"
+                  Command="{Binding DeleteCloudCommand}" />
           <TextBlock Margin="0,14,0,0"
                      Text="{Binding L[application_offset_range]}"
                      Foreground="{StaticResource MutedBrush}"

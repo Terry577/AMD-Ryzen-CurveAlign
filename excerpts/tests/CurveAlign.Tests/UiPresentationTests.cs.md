@@ -106,6 +106,62 @@
             new Localizer(UiLanguage.ZhCn)["application_load_warning"]);
     }
 
+    public async Task CloudResultRefreshSelectsAReplacementAndClearsAnEmptyEditor()
+    {
+        await using var host = CreateViewModel(isScreenshotMode: true);
+        host.PrepareResultApplicationForScreenshot();
+        await using var viewModel = new ResultApplicationViewModel(host);
+        viewModel.PrepareForScreenshot();
+        var template = Assert.Single(viewModel.Candidates).Candidate;
+        var first = template with
+        {
+            Id = "cloud:first",
+            CloudConfigurationId = Guid.NewGuid(),
+            ConfigurationName = "First",
+        };
+        var replacement = template with
+        {
+            Id = "cloud:replacement",
+            CloudConfigurationId = Guid.NewGuid(),
+            ConfigurationName = "Replacement",
+        };
+
+        viewModel.ReplaceCloudCandidates([first, replacement]);
+        Assert.Equal(first.CloudConfigurationId,
+            viewModel.SelectedCandidate?.Candidate.CloudConfigurationId);
+
+        viewModel.ReplaceCloudCandidates([replacement]);
+        Assert.Equal(replacement.CloudConfigurationId,
+            viewModel.SelectedCandidate?.Candidate.CloudConfigurationId);
+        Assert.True(viewModel.CanDeleteCloudConfiguration);
+
+        viewModel.ReplaceCloudCandidates([]);
+        Assert.Null(viewModel.SelectedCandidate);
+        Assert.Empty(viewModel.Candidates);
+        Assert.Empty(viewModel.Ccd0Rows);
+        Assert.Empty(viewModel.Ccd1Rows);
+        Assert.False(viewModel.CanDeleteCloudConfiguration);
+        Assert.Equal(viewModel.L["application_no_results"], viewModel.SourceSummary);
+    }
+
+    public void LegacyAutomaticVoltageLimitNamesNormalizeOnlyForDisplay(
+        string legacyName,
+        string expected)
+    {
+        Assert.Equal(
+            expected,
+            ResultApplicationViewModel.NormalizeLegacyCloudConfigurationName(
+                legacyName));
+    }
+
+    public void CustomOrCurrentCloudNamesAreNeverRewritten(string name)
+    {
+        Assert.Equal(
+            name,
+            ResultApplicationViewModel.NormalizeLegacyCloudConfigurationName(
+                name));
+    }
+
     public async Task CompletedResultsHideStatusAndKeepProfileValues()
     {
         await using var viewModel = CreateViewModel();
@@ -185,5 +241,31 @@
         };
         row.SetBaseType("pending");
         return row;
+    }
+
+    private sealed class RecordingInteraction(bool confirm) : IUserInteraction
+    {
+        public int ConfirmationCount { get; private set; }
+        public string LastConfirmationMessage { get; private set; } = "";
+
+        public Task<bool> ConfirmAsync(string message, string title)
+        {
+            ConfirmationCount++;
+            LastConfirmationMessage = message;
+            return Task.FromResult(confirm);
+        }
+
+        public Task<bool> RequirePhraseAsync(string prompt, string phrase, string title) =>
+            Task.FromResult(false);
+
+        public Task ShowInformationAsync(string message, string title) =>
+            Task.CompletedTask;
+
+        public Task ShowErrorAsync(string message, string title) =>
+            Task.CompletedTask;
+
+        public void OpenFolder(string path)
+        {
+        }
     }
 ```

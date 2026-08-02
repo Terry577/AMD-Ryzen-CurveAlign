@@ -160,6 +160,49 @@ public sealed class ApplicationPersistenceBoundaryTests
     }
 
     [Fact]
+    public void DeletingACloudConfigurationCannotDeleteOrApplyLocalHardwareState()
+    {
+        var source = MainViewModelSource();
+        var method = Section(
+            source,
+            "internal async Task DeleteCloudApplicationConfigAsync(",
+            "private async Task<AppliedConfiguration> " +
+            "ActivateAndCacheConfigurationAsync(");
+
+        Assert.Contains(
+            "_deviceConfigurationClient.DeleteAsync(",
+            method,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "_lastAppliedConfigurationStore",
+            method,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "SaveLastApplied",
+            method,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "HardwareConfigurationApplier",
+            method,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "ApplyHardware",
+            method,
+            StringComparison.Ordinal);
+
+        var xaml = File.ReadAllText(Path.Combine(
+            RepositoryRoot(),
+            "src",
+            "CurveAlign.App",
+            "Views",
+            "ResultApplicationWindow.xaml"));
+        Assert.Contains("DeleteCloudCommand", xaml, StringComparison.Ordinal);
+        Assert.Matches(
+            @"L\[application_delete_cloud_config\][\s\S]{0,180}DangerButton",
+            xaml);
+    }
+
+    [Fact]
     public void StartupFmaxChoiceIsIndependentFromTheCurrentCloudEditor()
     {
         var xaml = File.ReadAllText(Path.Combine(

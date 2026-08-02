@@ -93,3 +93,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-02 |  | release: finalize verified v0.7.0 desktop update |
 | 2026-08-02 |  | test: make source summary checks locale independent |
 | 2026-08-02 |  | style: satisfy CI formatting checks |
+| 2026-08-02 |  | fix: refine 0.7.0 result management and defaults |
