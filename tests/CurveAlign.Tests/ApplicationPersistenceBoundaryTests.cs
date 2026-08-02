@@ -221,6 +221,28 @@ public sealed class ApplicationPersistenceBoundaryTests
         Assert.DoesNotContain("CanApplyFmax", section, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ScreenshotModeCannotQueryTheProductionFmaxService()
+    {
+        var source = MainViewModelSource();
+        var method = Section(
+            source,
+            "private async Task ResolveStartupFmaxAsync(",
+            "private void SetDetectedFmax(");
+
+        Assert.Contains(
+            "AllowsProductionNetworkSideEffects(IsScreenshotMode)",
+            method,
+            StringComparison.Ordinal);
+        Assert.True(
+            method.IndexOf(
+                "AllowsProductionNetworkSideEffects(IsScreenshotMode)",
+                StringComparison.Ordinal) <
+            method.IndexOf(
+                "_standardFmaxClient.ResolveAsync(",
+                StringComparison.Ordinal));
+    }
+
     private static string MainViewModelSource() => File.ReadAllText(Path.Combine(
         RepositoryRoot(),
         "src",
