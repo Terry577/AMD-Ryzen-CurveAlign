@@ -270,7 +270,7 @@ public static partial class SmuOutputParser
     private static partial Regex OffsetCsvRegex();
 
     [GeneratedRegex(
-        @"^Set enabled core (?<core>\d+), physical core (?<physical>\d+) offset to (?<offset>[+-]?\d+)\.$",
+        @"^Set enabled core (?<core>\d+), physical core (?<physical>\d+) offset to (?<offset>[+-]?\d+) \(verified\)\.$",
         RegexOptions.CultureInvariant)]
     private static partial Regex OffsetSetAcknowledgementRegex();
 

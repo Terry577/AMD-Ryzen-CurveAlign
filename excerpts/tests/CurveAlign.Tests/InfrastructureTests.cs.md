@@ -70,8 +70,8 @@
         var appliedOffsets = new Dictionary<int, int> { [0] = -5, [1] = -8 };
         var applied = SmuOutputParser.ParseHardwareState(
             """
-            Set enabled core 0, physical core 0 offset to -5.
-            Set enabled core 1, physical core 2 offset to -8.
+            Set enabled core 0, physical core 0 offset to -5 (verified).
+            Set enabled core 1, physical core 2 offset to -8 (verified).
             -5,-8
             Set FMax to 5250 MHz.
             Current FMax: 5250 MHz.
@@ -89,8 +89,8 @@
         Assert.Throws<BackendException>(() =>
             SmuOutputParser.ParseHardwareState(
                 """
-                Set enabled core 0, physical core 0 offset to -5.
-                Set enabled core 1, physical core 2 offset to -7.
+                Set enabled core 0, physical core 0 offset to -5 (verified).
+                Set enabled core 1, physical core 2 offset to -7 (verified).
                 -5,-8
                 Set FMax to 5250 MHz.
                 Current FMax: 5250 MHz.
