@@ -67,6 +67,20 @@ public sealed class WindowsTopologyTests
                 [4]));
     }
 
+    [Theory]
+    [InlineData(87, true)]   // ERROR_INVALID_PARAMETER: pre-Windows 11
+    [InlineData(50, true)]   // ERROR_NOT_SUPPORTED
+    [InlineData(31, true)]   // ERROR_GEN_FAILURE: Windows 10 22H2 (build 19045)
+    [InlineData(122, false)] // ERROR_INSUFFICIENT_BUFFER is normal sizing flow
+    [InlineData(0, false)]
+    [InlineData(5, false)]   // ERROR_ACCESS_DENIED must stay blocking
+    public void NumaNodeExFallbackMatchesUnsupportedRequestErrors(
+        int nativeErrorCode,
+        bool expected) =>
+        Assert.Equal(
+            expected,
+            WindowsSystemProbe.IsUnsupportedNumaNodeExRequest(nativeErrorCode));
+
     private static byte[] NumaNodeRecord(
         uint relationship,
         uint nodeId,

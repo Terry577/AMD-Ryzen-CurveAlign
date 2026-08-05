@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.7.1 - 2026-08-05
+
+- Used compact indices from Arca SMU 0.3.5 for writable cores and Windows topology for scheduling. Handled disabled dies, missing cores and asymmetric layouts.
+- Corrected processor data and write acknowledgements. Added a Windows 10 NUMA fallback and refined results and startup profiles.
+
 ## v0.7.0 - 2026-08-02
 
 - Separated calculation decisions from hardware execution. Preserve confirmed voltage windows in session order and check actions and readback.

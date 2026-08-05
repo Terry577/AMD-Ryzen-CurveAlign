@@ -101,3 +101,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-05 |  | fix: parse Arca 0.3.5 verified CO write acknowledgements |
 | 2026-08-05 |  | docs: record v0.7.1 hotfix re-release |
 | 2026-08-05 |  | docs: note public download site hotfix replacement |
+| 2026-08-05 | `arca/v0.7.1` | fix: fall back to classic NUMA query on Windows 10 |
