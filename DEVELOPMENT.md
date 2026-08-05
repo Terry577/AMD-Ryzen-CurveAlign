@@ -29,3 +29,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-02 |  | refine admin dashboard navigation and version scope |
 | 2026-08-02 |  | fix: stabilize cloud configuration display and FMax |
 | 2026-08-03 |  | release: prepare cloud services for CurveAlign 0.7.1 |
+| 2026-08-06 |  | refactor: extract admin SPA infrastructure modules (phase 1) |
