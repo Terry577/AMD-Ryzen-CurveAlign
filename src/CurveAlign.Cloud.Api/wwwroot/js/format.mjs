@@ -59,18 +59,3 @@ export function abbreviatedDeviceId(deviceId) {
     ? `${value.slice(0, 12)}…${value.slice(-8)}`
     : value || "—";
 }
-
-export function milliseconds(value) {
-  return Number.isFinite(value) ? `${value} ms` : "—";
-}
-
-export function microvolts(value) {
-  return Number.isFinite(value) ? `±${value / 1000} mV` : "—";
-}
-
-export function duration(start, end) {
-  const millisecondsValue = Math.max(0, new Date(end) - new Date(start));
-  const minutes = Math.floor(millisecondsValue / 60_000);
-  const seconds = Math.floor((millisecondsValue % 60_000) / 1000);
-  return `${minutes} 分 ${seconds} 秒`;
-}

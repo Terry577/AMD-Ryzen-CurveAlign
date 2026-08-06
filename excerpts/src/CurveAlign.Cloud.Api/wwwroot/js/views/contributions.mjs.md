@@ -44,17 +44,4 @@ function contributionProgressCell(session) {
   tableCell.append(wrapper);
   return tableCell;
 }
-
-export function contributionPhaseCount(clientVersion) {
-  const parts = String(clientVersion ?? "")
-    .split(".")
-    .slice(0, 3)
-    .map(value => Number.parseInt(value, 10) || 0);
-  while (parts.length < 3)
-    parts.push(0);
-  const [major, minor, patch] = parts;
-  return major > 0 || minor > 6 || (minor === 6 && patch >= 2)
-    ? 4
-    : 2;
-}
 ```

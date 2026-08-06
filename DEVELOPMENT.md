@@ -44,3 +44,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-06 |  | refactor: relocate admin route registrations (phase 3) |
 | 2026-08-06 |  | docs: record admin SPA refactor and module map (phase 4) |
 | 2026-08-06 |  | merge: modularize the dashboard and view registry |
+| 2026-08-06 |  | refactor: remove legacy (≤0.6.x) data UI from admin console |
