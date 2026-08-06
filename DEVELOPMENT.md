@@ -29,3 +29,18 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-02 |  | refine admin dashboard navigation and version scope |
 | 2026-08-02 |  | fix: stabilize cloud configuration display and FMax |
 | 2026-08-03 |  | release: prepare cloud services for CurveAlign 0.7.1 |
+| 2026-08-06 |  | refactor: extract admin SPA infrastructure modules (phase 1) |
+| 2026-08-06 |  | refactor: registry-driven admin shell (phase 2a) |
+| 2026-08-06 |  | refactor: extract tables and detail shared modules (phase 2b) |
+| 2026-08-06 |  | refactor: extract calculations view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract contributions view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract legacy sessions view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract research view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract devices view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract versions view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract version scope view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract dashboard view module and finalize app.js entrypoint (phase 2b) |
+| 2026-08-06 |  | test: cover view registry integrity (phase 2c) |
+| 2026-08-06 |  | refactor: relocate admin route registrations (phase 3) |
+| 2026-08-06 |  | docs: record admin SPA refactor and module map (phase 4) |
+| 2026-08-06 |  | merge: modularize the dashboard and view registry |
