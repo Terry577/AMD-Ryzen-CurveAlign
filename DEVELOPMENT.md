@@ -42,3 +42,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-06 |  | refactor: extract dashboard view module and finalize app.js entrypoint (phase 2b) |
 | 2026-08-06 |  | test: cover view registry integrity (phase 2c) |
 | 2026-08-06 |  | refactor: relocate admin route registrations (phase 3) |
+| 2026-08-06 |  | docs: record admin SPA refactor and module map (phase 4) |
