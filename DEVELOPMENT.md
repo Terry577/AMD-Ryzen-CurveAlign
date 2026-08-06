@@ -40,3 +40,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-06 |  | refactor: extract versions view module (phase 2b) |
 | 2026-08-06 |  | refactor: extract version scope view module (phase 2b) |
 | 2026-08-06 |  | refactor: extract dashboard view module and finalize app.js entrypoint (phase 2b) |
+| 2026-08-06 |  | test: cover view registry integrity (phase 2c) |
