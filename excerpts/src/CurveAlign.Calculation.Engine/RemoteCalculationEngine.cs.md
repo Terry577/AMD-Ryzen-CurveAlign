@@ -7,9 +7,11 @@
     {
         ArgumentNullException.ThrowIfNull(request);
         var normalized = ValidateAndNormalize(request);
-        var restoreFmax = StandardFmaxPolicy.Resolve(
-            normalized.Cpu.Model,
-            normalized.InitialHardware.FmaxMhz);
+        var restoreFmax = normalized.CatalogStandardFmaxMhz is int catalogFmax
+            ? StandardFmaxPolicy.ValidateFmax(catalogFmax)
+            : StandardFmaxPolicy.Resolve(
+                normalized.Cpu.Model,
+                normalized.InitialHardware.FmaxMhz);
         var effectiveFmax = normalized.RequestedFmaxMhz is int requested
             ? StandardFmaxPolicy.ValidateFmax(requested)
             : restoreFmax;
@@ -69,6 +71,21 @@
         catch (OverflowException)
         {
             return Abort(current, "numeric_overflow");
+        }
+    }
+
+    private static void ValidateSettings(CalculationSettings settings)
+    {
+        if (settings.MinimumOffset is < MinimumHardwareOffset or >= 0 ||
+            settings.VoltageToleranceMicrovolts is <= 0 or > 100_000 ||
+            settings.SettleMilliseconds is < 0 or > 60_000 ||
+            settings.SampleIntervalMilliseconds is < 10 or > 5_000 ||
+            settings.SampleWindowMilliseconds is <= 0 or > 120_000 ||
+            settings.MinimumValidSamples < 2 ||
+            settings.MaximumStandardDeviationMicrovolts <= 0 ||
+            SampleCount(settings) > MaximumSamplesPerVoltageWindow)
+        {
+            throw new ArgumentException("Invalid calculation settings.", nameof(settings));
         }
     }
 
