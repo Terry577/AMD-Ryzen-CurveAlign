@@ -46,3 +46,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-06 |  | merge: modularize the dashboard and view registry |
 | 2026-08-06 |  | refactor: remove legacy (≤0.6.x) data UI from admin console |
 | 2026-08-06 |  | merge: retire legacy data views |
+| 2026-08-07 |  | feat: auto-refresh live admin views |
