@@ -1,5 +1,5 @@
 import { isModernClientVersion } from "./admin-contribution.mjs";
-import { emptyCurrentVersionScope } from "./state.mjs";
+import { emptyCurrentVersionScope, state } from "./state.mjs";
 
 export function partitionVersions(versions) {
   const availableVersions = [...new Set((versions ?? [])
@@ -35,4 +35,15 @@ export function legacyVersionsParameter(availableLegacy, base = {}) {
       ? availableLegacy
       : ["0.0.0-legacy-empty"]).sort().join(","));
   return result;
+}
+
+export function dashboardVersionParameters(parameters = {}) {
+  return currentVersionsParameter(
+    state.dashboardVersionFilter,
+    state.availableDashboardVersions,
+    parameters);
+}
+
+export function legacyVersionParameters(parameters = {}) {
+  return legacyVersionsParameter(state.availableLegacyVersions, parameters);
 }

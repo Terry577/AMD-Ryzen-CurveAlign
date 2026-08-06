@@ -32,3 +32,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-06 |  | refactor: extract admin SPA infrastructure modules (phase 1) |
 | 2026-08-06 |  | refactor: registry-driven admin shell (phase 2a) |
 | 2026-08-06 |  | refactor: extract tables and detail shared modules (phase 2b) |
+| 2026-08-06 |  | refactor: extract calculations view module (phase 2b) |

@@ -1,3 +1,8 @@
+# `src/CurveAlign.Cloud.Api/wwwroot/js/dom.mjs`
+
+技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
+
+```javascript
 export function cell(text) {
   const value = document.createElement("td");
   value.textContent = text;
@@ -101,3 +106,15 @@ export function rawJsonDetails(label, value) {
   details.append(summary, pre);
   return details;
 }
+
+export function actionCell(label, action) {
+  const value = document.createElement("td");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "link-button";
+  button.textContent = label;
+  button.addEventListener("click", action);
+  value.append(button);
+  return value;
+}
+```
