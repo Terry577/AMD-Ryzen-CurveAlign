@@ -117,4 +117,13 @@ export function actionCell(label, action) {
   value.append(button);
   return value;
 }
+
+export function diagnosticCodeCell(value) {
+  const container = document.createElement("td");
+  const code = document.createElement("code");
+  code.className = "diagnostic-code";
+  code.textContent = value;
+  container.append(code);
+  return container;
+}
 ```
