@@ -34,3 +34,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-06 |  | refactor: extract tables and detail shared modules (phase 2b) |
 | 2026-08-06 |  | refactor: extract calculations view module (phase 2b) |
 | 2026-08-06 |  | refactor: extract contributions view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract legacy sessions view module (phase 2b) |
