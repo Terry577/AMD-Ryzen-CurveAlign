@@ -38,3 +38,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-06 |  | refactor: extract research view module (phase 2b) |
 | 2026-08-06 |  | refactor: extract devices view module (phase 2b) |
 | 2026-08-06 |  | refactor: extract versions view module (phase 2b) |
+| 2026-08-06 |  | refactor: extract version scope view module (phase 2b) |
