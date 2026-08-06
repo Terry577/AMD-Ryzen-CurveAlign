@@ -5,11 +5,12 @@
 ```csharp
     private static void ValidateOperationalHardwareMetadata(
         CalculationSessionStartRequest request,
-        Dictionary<string, string[]> errors)
+        Dictionary<string, string[]> errors,
+        Func<string?, StandardFmaxMatch> resolveProfile)
     {
         var hardware = request.Hardware;
-        var calculationProfile = StandardFmaxLookup.Resolve(request.Cpu.Model);
-        var hardwareProfile = StandardFmaxLookup.Resolve(hardware.CpuName);
+        var calculationProfile = resolveProfile(request.Cpu.Model);
+        var hardwareProfile = resolveProfile(hardware.CpuName);
         if (!calculationProfile.Matched ||
             !hardwareProfile.Matched ||
             !string.Equals(

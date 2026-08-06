@@ -16,7 +16,30 @@ public static class StandardFmaxLookup
                 profile.NominalCcdCount,
                 profile.NominalCoreCount)
             : new StandardFmaxMatch(false, null, null, null, null);
+
+    // Shared normalization so database overrides key on exactly the same
+    // model identity as the embedded catalog.
+    public static string NormalizeModel(string? cpuModel) =>
+        CpuProfilePolicy.NormalizeCpuModel(cpuModel);
+
+    // Read-only catalog enumeration for server-side administration tooling.
+    public static IReadOnlyList<StandardFmaxCatalogEntry> ListCatalog() =>
+        CpuProfilePolicy.ListCatalog()
+            .Select(profile => new StandardFmaxCatalogEntry(
+                NormalizeModel(profile.Model),
+                profile.Model,
+                profile.StandardFmaxMhz,
+                profile.NominalCcdCount,
+                profile.NominalCoreCount))
+            .ToArray();
 }
+
+public sealed record StandardFmaxCatalogEntry(
+    string CpuModelKey,
+    string Model,
+    int StandardFmaxMhz,
+    int CcdCount,
+    int CoreCount);
 
 public sealed record StandardFmaxMatch(
     bool Matched,
