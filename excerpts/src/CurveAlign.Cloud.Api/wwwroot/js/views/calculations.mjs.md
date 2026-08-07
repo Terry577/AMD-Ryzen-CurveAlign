@@ -3,6 +3,12 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```javascript
+function updateCalculationListFooter() {
+  calculationListCount.textContent =
+    `已加载 ${formatNumber(state.calculationSessions.length)} 条`;
+  calculationLoadMore.hidden = !calculationHasMore;
+}
+
 export function calculationStatusCell(status, errorCode = null) {
   const normalized = String(status ?? "").toLowerCase();
   const names = {
@@ -56,7 +62,7 @@ function calculationContributionSection(detail) {
     : "会话尚未完成。下图只重建服务器已经确认的成对稳定采样窗口，未确认的数据不会进入曲线。";
 
   return [
-    sectionHeading("0.7+ 主动送测进度与电压曲线"),
+    sectionHeading("主动送测进度与电压曲线"),
     summary,
     note,
     createContributionQualityPanel(view),

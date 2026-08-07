@@ -24,33 +24,8 @@ function renderProfile(profile) {
 }
 
 function renderCatalog(entries) {
-  catalogEntries = entries;
-  fmaxCatalogRows.replaceChildren();
-  if (!entries.length) {
-    fmaxCatalogRows.append(emptyRow(7, "内嵌目录为空", true));
-    return;
-  }
-  for (const entry of entries) {
-    const row = document.createElement("tr");
-    const status = entry.embeddedModel === null
-      ? ["自定义", "warning"]
-      : entry.overridden
-        ? ["已覆盖", "warning"]
-        : ["内嵌", "neutral"];
-    row.append(
-      modelCell(entry.displayModel, entry.cpuModelKey),
-      cell(formatFmaxCell(entry.embeddedStandardFmaxMhz)),
-      cell(formatTopologyCell(
-        entry.embeddedCcdCount,
-        entry.embeddedCoreCount)),
-      cell(entry.overridden ? `${entry.standardFmaxMhz} MHz` : "—"),
-      cell(entry.overridden
-        ? `${entry.ccdCount} CCD · ${entry.coreCount} 核`
-        : "—"),
-      statusCellFor(...status),
-      catalogActionsCell(entry));
-    fmaxCatalogRows.append(row);
-  }
+  catalogEntries = Array.isArray(entries) ? entries : [];
+  applyCatalogView();
 }
 
 function formatFmaxCell(value) {
@@ -97,21 +72,8 @@ function catalogActionsCell(entry) {
 }
 
 function renderQueries(queries) {
-  fmaxQueryRows.replaceChildren();
-  if (!queries.length) {
-    fmaxQueryRows.append(
-      emptyRow(4, "暂无未匹配型号，目录已覆盖所有客户端查询", true));
-    return;
-  }
-  for (const query of queries) {
-    const row = document.createElement("tr");
-    row.append(
-      modelCell(query.displayModel, query.cpuModelKey),
-      cell(formatNumber(query.queryCount)),
-      cell(formatDate(query.lastSeenAt)),
-      queryActionsCell(query));
-    fmaxQueryRows.append(row);
-  }
+  queryEntries = Array.isArray(queries) ? queries : [];
+  applyQueryView();
 }
 
 function queryActionsCell(query) {

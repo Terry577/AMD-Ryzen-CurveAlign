@@ -3,6 +3,22 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```javascript
+function contributionProgressValue(session) {
+  let percent = Number(
+    session.progressPercent ?? session.currentProgressPercent);
+  if (!Number.isFinite(percent) &&
+      String(session.status).toLowerCase() === "completed") {
+    percent = 100;
+  }
+  return Number.isFinite(percent) ? percent : -1;
+}
+
+function updateContributionListFooter() {
+  contributionListCount.textContent =
+    `已加载 ${formatNumber(state.contributionSessions.length)} 条`;
+  contributionLoadMore.hidden = !contributionHasMore;
+}
+
 function renderContributionStatusSummary(sessions) {
   const counts = sessions.reduce((result, session) => {
     const status = String(session.status ?? "").toLowerCase();
