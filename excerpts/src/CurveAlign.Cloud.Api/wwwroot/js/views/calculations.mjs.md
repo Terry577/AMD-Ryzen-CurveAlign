@@ -9,28 +9,6 @@ function updateCalculationListFooter() {
   calculationLoadMore.hidden = !calculationHasMore;
 }
 
-export function calculationStatusCell(status, errorCode = null) {
-  const normalized = String(status ?? "").toLowerCase();
-  const names = {
-    running: "运行中",
-    completed: "已完成",
-    aborted: "已中止",
-    cancelled: "已取消"
-  };
-  const classes = {
-    running: "warning",
-    completed: "allowed",
-    aborted: "blocked",
-    cancelled: "neutral"
-  };
-  const value = namedStatusCell(
-    names[normalized] || status || "未知",
-    classes[normalized] || "neutral");
-  if (errorCode)
-    value.title = errorCode;
-  return value;
-}
-
 function calculationContributionSection(detail) {
   const view = buildCalculationContributionView(detail);
   const analysis = view.analysis;

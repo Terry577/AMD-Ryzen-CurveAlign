@@ -13,12 +13,14 @@ function renderProfile(profile) {
       (profile.updatedBy ? ` · 操作人 ${profile.updatedBy}` : "")
     : "当前使用服务端内置默认值，保存档案后转为自定义配置。";
   profileMinimumOffset.value = profile.minimumOffset;
-  profileVoltageTolerance.value = profile.voltageToleranceMicrovolts;
+  profileVoltageTolerance.value =
+    microvoltsToMillivolts(profile.voltageToleranceMicrovolts);
   profileSettle.value = profile.settleMilliseconds;
   profileSampleInterval.value = profile.sampleIntervalMilliseconds;
   profileSampleWindow.value = profile.sampleWindowMilliseconds;
   profileMinimumValidSamples.value = profile.minimumValidSamples;
-  profileMaximumStddev.value = profile.maximumStandardDeviationMicrovolts;
+  profileMaximumStddev.value =
+    microvoltsToMillivolts(profile.maximumStandardDeviationMicrovolts);
   profileUseLightWorkload.checked = profile.useLightWorkload;
   protocolProfileError.textContent = "";
 }

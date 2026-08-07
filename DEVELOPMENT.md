@@ -56,3 +56,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-07 |  | merge: admin system status card (db, memory, disk, uptime) |
 | 2026-08-07 |  | feat: redesign the dashboard and navigation |
 | 2026-08-07 |  | merge: update the dashboard layout and charts |
+| 2026-08-08 |  | feat: operations center (backups, retention cleanup, alerts) |
+| 2026-08-08 |  | merge: operations center, alerts, retention cleanup |
