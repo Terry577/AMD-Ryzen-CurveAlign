@@ -52,3 +52,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-07 |  | merge: calculation protocol management (profiles, FMax catalog, admin view) |
 | 2026-08-07 |  | Fix parallel database initialization deadlocks |
 | 2026-08-07 |  | merge: serialize database initialization under the advisory lock |
+| 2026-08-07 |  | feat: admin system status card |
