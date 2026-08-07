@@ -21,6 +21,35 @@ export function formatFmax(value) {
   return Number.isFinite(value) ? `${value} MHz` : "未知";
 }
 
+export function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0)
+    return "—";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const rounded = unit === 0 || value >= 100
+    ? String(Math.round(value))
+    : value.toFixed(1);
+  return `${rounded} ${units[unit]}`;
+}
+
+export function formatUptime(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0)
+    return "—";
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3_600);
+  const minutes = Math.floor((seconds % 3_600) / 60);
+  if (days > 0)
+    return `${days} 天 ${hours} 小时`;
+  if (hours > 0)
+    return `${hours} 小时 ${minutes} 分`;
+  return `${minutes} 分 ${Math.floor(seconds % 60)} 秒`;
+}
+
 export function numberOrNaN(value) {
   return value === null || value === undefined || value === ""
     ? Number.NaN
