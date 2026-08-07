@@ -59,3 +59,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-08 |  | feat: operations center (backups, retention cleanup, alerts) |
 | 2026-08-08 |  | merge: operations center, alerts, retention cleanup |
 | 2026-08-08 |  | fix: make backup dumps readable by the unprivileged api container |
+| 2026-08-08 |  | fix: detect invalid results inside configurations array |
