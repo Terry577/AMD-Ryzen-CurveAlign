@@ -12,3 +12,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-08 |  | fix: preserve node isolation behind same-host ingress |
 | 2026-08-08 |  | test: diagnose runtime topology assertions |
 | 2026-08-08 |  | Merge same host ingress |
+| 2026-08-08 |  | fix: keep the earlier terminal message format compatible |
+| 2026-08-08 | `node/v0.1.0` | Merge terminal message compatibility |
