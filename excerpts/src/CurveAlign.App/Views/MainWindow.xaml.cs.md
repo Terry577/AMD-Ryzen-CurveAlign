@@ -5,9 +5,7 @@
 ```csharp
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        var workArea = SystemParameters.WorkArea;
-        Width = Math.Min(1340, Math.Max(960, workArea.Width - 24));
-        Height = Math.Min(830, Math.Max(640, workArea.Height - 24));
+        SetDetailedView(false);
         try
         {
             await _viewModel.InitializeAsync();
@@ -17,8 +15,30 @@
         catch (Exception exception)
         {
             _initializationCompleted.TrySetException(exception);
-            if (!Environment.GetCommandLineArgs().Contains("--screenshot", StringComparer.Ordinal))
+            if (!_viewModel.IsScreenshotMode)
                 await ShowErrorAsync(exception.Message, "CurveAlign");
+        }
+    }
+
+    internal void SetDetailedView(bool detailed)
+    {
+        _isDetailedView = detailed;
+        CompactView.Visibility = detailed ? Visibility.Collapsed : Visibility.Visible;
+        DetailedView.Visibility = detailed ? Visibility.Visible : Visibility.Collapsed;
+        var workArea = SystemParameters.WorkArea;
+        if (detailed)
+        {
+            MinWidth = 960;
+            MinHeight = 640;
+            Width = Math.Min(DetailedWidth, Math.Max(960, workArea.Width - 24));
+            Height = Math.Min(DetailedHeight, Math.Max(640, workArea.Height - 24));
+        }
+        else
+        {
+            MinWidth = 560;
+            MinHeight = 380;
+            Width = Math.Min(CompactWidth, Math.Max(560, workArea.Width - 24));
+            Height = Math.Min(CompactHeight, Math.Max(380, workArea.Height - 24));
         }
     }
 

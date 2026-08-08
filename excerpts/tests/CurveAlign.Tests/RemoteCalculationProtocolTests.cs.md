@@ -3,6 +3,29 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
+    public void InvalidSignedFmaxResultIsLocalizedAndUnknownCodesFailClosed()
+    {
+        var chinese = Assert.Throws<InvalidCalculationResultException>(() =>
+            MainViewModel.ValidateRemoteResultCode(
+                "fmax_unreachable_all_zero",
+                UiLanguage.ZhCn));
+        var english = Assert.Throws<InvalidCalculationResultException>(() =>
+            MainViewModel.ValidateRemoteResultCode(
+                "fmax_unreachable_all_zero",
+                UiLanguage.English));
+
+        Assert.Equal(
+            "该数据无效，CPU体质无法达到该频率，请调低Fmax后重试",
+            chinese.Message);
+        Assert.Equal("fmax_unreachable_all_zero", chinese.ResultCode);
+        Assert.Contains("Lower FMax", english.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() =>
+            MainViewModel.ValidateRemoteResultCode(
+                "unsupported_result",
+                UiLanguage.English));
+        MainViewModel.ValidateRemoteResultCode(null, UiLanguage.English);
+    }
+
     public async Task MaliciousMeasurementActionIsRejectedBeforeAnyHardwareWrite()
     {
         var hardware = await HardwareFixture.CreateAsync();
@@ -97,6 +120,43 @@
         Assert.Equal(2, hardware.TrackedBackend.FmaxWriteCalls);
         Assert.Equal(5, hardware.TrackedBackend.FmaxReadCalls);
         Assert.Equal(2, transport.EvidenceCalls);
+    }
+
+    public async Task InvalidSignedCompletionIsReturnedOnlyAfterExactHardwareRestore()
+    {
+        var hardware = await HardwareFixture.CreateAsync();
+        var measurement = ActionFixture.Measure(
+            new Dictionary<int, int> { [0] = -5, [1] = -8 },
+            sequence: 1);
+        var complete = ActionFixture.Complete(
+            new Dictionary<int, int> { [0] = 0, [1] = 0 },
+            restoreFmaxMhz: 5225,
+            sequence: 2,
+            resultCode: "fmax_unreachable_all_zero");
+        var transport = new FakeTransport(ActionFixture.Verified(measurement))
+        {
+            EvidenceResult = ActionFixture.Verified(complete),
+        };
+
+        var execution = await hardware.CreateExecutor(transport).RunAsync(
+            hardware.StartRequest,
+            userDecision: null,
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Equal(
+            new Dictionary<int, int> { [0] = 0, [1] = 0 },
+            await hardware.Backend.GetOffsetsAsync(CancellationToken.None));
+        Assert.Equal(
+            5225,
+            await hardware.Backend.GetFmaxAsync(CancellationToken.None));
+        Assert.Equal(
+            "fmax_unreachable_all_zero",
+            execution.Result.ResultCode);
+        Assert.Throws<InvalidCalculationResultException>(() =>
+            MainViewModel.ValidateRemoteResultCode(
+                execution.Result.ResultCode,
+                UiLanguage.ZhCn));
     }
 
     public async Task RepeatedStateUsesFiveCombinedProcessInvocations()
@@ -568,6 +628,83 @@
         Assert.False(hardware.Workload.IsRunning);
     }
 
+    public async Task RestartedTerminalReplayRestoresProtectedInitialCoAndSignedFmax(
+        long sequence)
+    {
+        var hardware = await HardwareFixture.CreateAsync();
+        await hardware.Backend.SetOffsetsAsync(
+            new Dictionary<int, int> { [0] = -5, [1] = -8 },
+            CancellationToken.None);
+        await hardware.Backend.SetFmaxAsync(5275, CancellationToken.None);
+        var replay = ActionFixture.Complete(
+            new Dictionary<int, int> { [0] = 0, [1] = 0 },
+            restoreFmaxMhz: 5275,
+            sequence);
+        var transport = new FakeTransport(ActionFixture.Verified(replay));
+        var request = hardware.StartRequest with
+        {
+            IsPendingResume = true,
+            TerminalReplayOnly = true,
+            ExactPayloadUtf8 = RemoteCalculationCanonicalizer.SerializeStartRequest(
+                hardware.StartRequest),
+        };
+
+        var result = await hardware.CreateExecutor(transport).RunAsync(
+            request,
+            userDecision: null,
+            progress: null,
+            CancellationToken.None);
+
+        Assert.Equal(sequence, replay.Sequence);
+        Assert.Equal(5275, result.RestoredFmaxMhz);
+        Assert.Empty(result.CapturedWindows);
+        Assert.Equal(0, transport.CancelCalls);
+        Assert.Equal(
+            5275,
+            await hardware.Backend.GetFmaxAsync(CancellationToken.None));
+        Assert.Equal(
+            new Dictionary<int, int> { [0] = 0, [1] = 0 },
+            await hardware.Backend.GetOffsetsAsync(CancellationToken.None));
+    }
+
+    public async Task ExpiredSequenceOneResumeIsCancelledBeforeHardwareExecution()
+    {
+        var hardware = await HardwareFixture.CreateAsync();
+        var measurement = ActionFixture.Measure(
+            new Dictionary<int, int> { [0] = -5, [1] = -8 },
+            sequence: 1);
+        var transport = new FakeTransport(ActionFixture.Verified(
+            measurement,
+            issuedAt: DateTimeOffset.UnixEpoch,
+            expiresAt: DateTimeOffset.UnixEpoch + TimeSpan.FromMinutes(1)))
+        {
+            CancelResult = ActionFixture.Verified(ActionFixture.Abort(
+                new Dictionary<int, int> { [0] = 0, [1] = 0 },
+                restoreFmaxMhz: 5225,
+                reasonCode: "client_shutdown",
+                sequence: 2)),
+        };
+        var request = hardware.StartRequest with
+        {
+            IsPendingResume = true,
+            ExactPayloadUtf8 = RemoteCalculationCanonicalizer.SerializeStartRequest(
+                hardware.StartRequest),
+        };
+
+        await Assert.ThrowsAsync<RemoteCalculationAbortedException>(() =>
+            hardware.CreateExecutor(transport).RunAsync(
+                request,
+                userDecision: null,
+                progress: null,
+                CancellationToken.None));
+
+        Assert.Equal(1, transport.CancelCalls);
+        Assert.Equal(0, transport.EvidenceCalls);
+        Assert.DoesNotContain(
+            hardware.Backend.WriteHistory,
+            offsets => offsets[0] == -5 || offsets[1] == -8);
+    }
+
     private sealed class FakeTransport(
         VerifiedRemoteCalculationAction startAction)
         : IRemoteCalculationTransport
@@ -579,6 +716,7 @@
             init;
         }
         public Exception? EvidenceError { get; init; }
+        public VerifiedRemoteCalculationAction? CancelResult { get; init; }
         public Func<int, RemoteCalculationEvidence, CancellationToken, Task>?
             EvidenceSubmittedAsync
         {
@@ -625,6 +763,8 @@
             CancellationToken cancellationToken)
         {
             CancelCalls++;
+            if (CancelResult is not null)
+                return Task.FromResult(CancelResult);
             return Task.FromException<VerifiedRemoteCalculationAction>(
                 new HttpRequestException("offline"));
         }

@@ -3,6 +3,28 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
+    internal static void ValidateRemoteResultCode(
+        string? resultCode,
+        UiLanguage language)
+    {
+        if (string.IsNullOrEmpty(resultCode))
+            return;
+        if (string.Equals(
+                resultCode,
+                "fmax_unreachable_all_zero",
+                StringComparison.Ordinal))
+        {
+            throw new InvalidCalculationResultException(
+                resultCode,
+                language == UiLanguage.ZhCn
+                    ? "该数据无效，CPU体质无法达到该频率，请调低Fmax后重试"
+                    : "This data is invalid because the CPU cannot reach the target frequency. Lower FMax and try again.");
+        }
+
+        throw new InvalidDataException(
+            $"The signed calculation result used an unsupported result code: {resultCode}.");
+    }
+
     private static RemoteCalculationCpu CreateRemoteCpu(
         CpuInfo cpu,
         TelemetryHardwareSnapshot hardware,
@@ -41,6 +63,61 @@
             cpu.PhysicalCoreCount,
             cpu.LogicalProcessorCount,
             cores);
+    }
+
+    private void ApplyRemoteCalculationProgress(RemoteDecisionProgress update)
+    {
+        Progress = checked((int)Math.Round(
+            Math.Clamp(update.ProgressPercent, 0, 100),
+            MidpointRounding.AwayFromZero));
+        SampleProgressText = $"{Progress}%";
+        PhaseText = update.StageCode switch
+        {
+            "zero_offset_baseline" => L["zero_offset_baseline"],
+            "ranking_baseline" => L.Language == UiLanguage.ZhCn
+                ? "测量核心体质"
+                : "Measuring core quality",
+            "alignment" => L.Language == UiLanguage.ZhCn
+                ? "云端电压对齐"
+                : "Cloud voltage alignment",
+            "voltage_limit_aligned_start" => L.Language == UiLanguage.ZhCn
+                ? "记录对齐档"
+                : "Recording aligned profile",
+            "voltage_limit" => L.Language == UiLanguage.ZhCn
+                ? "负压极限测试"
+                : "Voltage-limit test",
+            "voltage_limit_decision" => L["profile_confirm_title"],
+            "complete" => L["completed"],
+            "abort" => L["failed"],
+            _ => update.StageCode.Replace('_', ' '),
+        };
+        if (update.CcdIndex is int ccd &&
+            ccd >= 0 && ccd < (_ccdTopology?.CcdCount ?? 1))
+        {
+            SelectCcdCore(ccd);
+        }
+        if (update.PhysicalCoreId is int core)
+        {
+            CurrentCoreText = L.Language == UiLanguage.ZhCn
+                ? $"核心 {core}"
+                : $"Core {core}";
+            var row = CoreRows.FirstOrDefault(item => item.CoreId == core);
+            if (row is not null)
+            {
+                row.TestCo = update.CurrentOffset;
+                row.Status = update.ResultStatus is null
+                    ? L["testing"]
+                    : TranslateStatus(update.ResultStatus);
+            }
+        }
+        if (update.CurrentOffset is int offset)
+            CurrentCoText = offset.ToString(CultureInfo.InvariantCulture);
+        if (update.ReferenceMicrovolts is long reference && reference > 0)
+            ReferenceVoltageText = $"{reference / 1_000_000d:F4} V";
+        LightLoadText = update.StageCode is "complete" or "abort" or
+            "voltage_limit_decision"
+            ? L["stopped"]
+            : L["running"];
     }
 
     private static CandidateMeasurement ConvertMeasurement(
@@ -148,5 +225,11 @@
                 })).ToArray();
             return (LastCaptureTimeUtc, values);
         }
+    }
+
+    public InvalidCalculationResultException(string resultCode, string message)
+        : base(message)
+    {
+        ResultCode = resultCode;
     }
 ```
