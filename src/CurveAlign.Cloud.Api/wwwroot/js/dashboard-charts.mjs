@@ -31,12 +31,12 @@ function shortDateLabel(date) {
     : String(date ?? "");
 }
 
-// Grouped bars for the last N days: 会话 (blue) with 送测 (green) beside
+// Grouped bars for the last N days: 会话 (blue) with 上传 (green) beside
 // it. Points: [{ date, sessionCount, contributionCount }].
 export function renderDailySeriesChart(points) {
   const width = 640;
   const height = 220;
-  const label = "最近 14 天每日会话与送测";
+  const label = "最近 14 天每日会话与硬件数据上传";
   const days = (points ?? []).filter(point =>
     Number.isFinite(point?.sessionCount) &&
     Number.isFinite(point?.contributionCount));
@@ -89,7 +89,7 @@ export function renderDailySeriesChart(points) {
         `y="${barTop(day.contributionCount)}" width="${barWidth}" ` +
         `height="${contributionsHeight}" rx="2" ` +
         `fill="${SERIES_CONTRIBUTIONS}">` +
-        `<title>${escapeHtml(dateLabel)} 送测 ${day.contributionCount}</title>` +
+        `<title>${escapeHtml(dateLabel)} 上传 ${day.contributionCount}</title>` +
         `</rect>`);
     }
     if (index % labelEvery === 0) {

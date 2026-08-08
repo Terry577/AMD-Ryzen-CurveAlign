@@ -55,7 +55,7 @@ function contributionProgressCell(session) {
   const progress = document.createElement("progress");
   progress.max = 100;
   progress.value = percent;
-  progress.setAttribute("aria-label", `送测进度 ${percent}%`);
+  progress.setAttribute("aria-label", `上传进度 ${percent}%`);
   wrapper.append(label, progress);
   tableCell.append(wrapper);
   return tableCell;
