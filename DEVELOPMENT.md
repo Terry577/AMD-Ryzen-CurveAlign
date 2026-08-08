@@ -68,3 +68,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-08 |  | feat: release distributed compute nodes |
 | 2026-08-08 |  | fix: surface integrated hardware uploads |
 | 2026-08-08 |  | Merge terminal upload admin |
+| 2026-08-09 |  | Fix expired assignment resume |
