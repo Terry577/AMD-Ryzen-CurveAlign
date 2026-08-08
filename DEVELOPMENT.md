@@ -7,3 +7,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 日期 / Date | 版本 / Tag | 修改 / Change |
 |---|---|---|
 | 2026-08-08 |  | chore: establish repository baseline |
+| 2026-08-08 |  | feat: add bound distributed compute node |
+| 2026-08-08 |  | feat: add CurveAlign bound compute node v0.1.0 |
