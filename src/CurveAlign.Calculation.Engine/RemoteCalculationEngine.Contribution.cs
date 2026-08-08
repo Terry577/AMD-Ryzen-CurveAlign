@@ -81,7 +81,12 @@ public sealed partial class RemoteCalculationEngine
         var delta = ContributionDelta(phase);
         var offsets = phase == "zero_offset"
             ? aligned.Keys.ToDictionary(id => id, _ => 0)
-            : aligned.ToDictionary(pair => pair.Key, pair => checked(pair.Value + delta));
+            : aligned.ToDictionary(
+                pair => pair.Key,
+                pair => Math.Clamp(
+                    checked(pair.Value + delta),
+                    MinimumContributionOffset,
+                    0));
         if (offsets.Values.Any(offset => offset < MinimumContributionOffset || offset > 0))
             throw new InvalidOperationException("Contribution offset exceeds its dedicated range.");
         return offsets;
