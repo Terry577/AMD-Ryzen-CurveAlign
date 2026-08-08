@@ -66,3 +66,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-08 |  | fix: normalize PostgreSQL assignment timestamps |
 | 2026-08-08 |  | fix: canonicalize node callback context |
 | 2026-08-08 |  | feat: release distributed compute nodes |
+| 2026-08-08 |  | fix: surface integrated hardware uploads |
+| 2026-08-08 |  | Merge terminal upload admin |

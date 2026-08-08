@@ -37,15 +37,17 @@ function calculationContributionSection(detail) {
   note.className = "scope-notice contribution-chart-note";
   note.textContent = view.isFinal
     ? "曲线直接使用服务器最终结果：横轴为 SMU 实际回读 FMax，纵轴为两个稳定采样窗口聚合后的代表电压；不同 CCD 与阶段不会混合平均。"
-    : "会话尚未完成。下图只重建服务器已经确认的成对稳定采样窗口，未确认的数据不会进入曲线。";
+    : view.isComplete
+      ? "会话已完成。节点 compact 终态不重复携带上传检查点；下图由主节点已确认的成对稳定证据重建。"
+      : "会话尚未完成。下图只重建服务器已经确认的成对稳定采样窗口，未确认的数据不会进入曲线。";
 
   return [
-    sectionHeading("主动送测进度与电压曲线"),
+    sectionHeading("硬件数据上传进度与电压曲线"),
     summary,
     note,
     createContributionQualityPanel(view),
     createContributionChartExplorer(view, detail?.session?.id),
-    sectionHeading(`已确认送测点（${formatNumber(view.pointCount)}）`),
+    sectionHeading(`已确认上传点（${formatNumber(view.pointCount)}）`),
     createCalculationContributionTable(view.points)
   ];
 }
@@ -101,7 +103,7 @@ function createCalculationContributionTable(points) {
     body.append(row);
   }
   if (!body.childElementCount)
-    body.append(emptyRow(8, "尚未形成可绘制的稳定送测点", true));
+    body.append(emptyRow(8, "尚未形成可绘制的稳定上传点", true));
   table.append(head, body);
   wrapper.append(table);
   return wrapper;

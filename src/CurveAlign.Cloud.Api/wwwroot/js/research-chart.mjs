@@ -141,7 +141,7 @@ export function renderResearchCurveSvg(points, series) {
   svg.setAttribute("role", "img");
   svg.setAttribute(
     "aria-label",
-    "横轴为 FMax MHz、纵轴为实测电压 V 的四阶段送测曲线");
+    "横轴为 FMax MHz、纵轴为实测电压 V 的四阶段上传曲线");
 
   const xTicks = createLinearTicks(xMinimum, xMaximum, 8);
   const yTicks = createLinearTicks(yMinimum, yMaximum, 6);
@@ -255,4 +255,3 @@ export function researchPhaseName(phase) {
     aligned_minus_8: "对齐后 -8"
   }[phase] || phase || "未知阶段";
 }
-
