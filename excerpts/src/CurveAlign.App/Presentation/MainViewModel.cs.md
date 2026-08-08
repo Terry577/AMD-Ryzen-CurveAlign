@@ -422,10 +422,10 @@
                 _smuCoreTopology);
             _automaticCalculationTopologyError =
                 L.Language == UiLanguage.ZhCn
-                    ? "服务器没有返回当前 CPU 的有效签名档案。仍可读取并手动应用紧凑 CO，但自动计算和主动送测不可用。"
+                    ? "服务器没有返回当前 CPU 的有效签名档案。仍可读取并手动应用紧凑 CO，但自动计算不可用。"
                     : "The server did not return a valid signed profile for this CPU. " +
                       "Compact CO values can still be read and applied manually, but " +
-                      "automatic calculation and contribution testing are unavailable.";
+                      "automatic calculation is unavailable.";
             if (HardwareMode)
                 ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
             return;

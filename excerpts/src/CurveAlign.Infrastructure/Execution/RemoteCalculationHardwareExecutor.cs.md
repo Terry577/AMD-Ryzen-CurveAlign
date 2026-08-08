@@ -277,4 +277,16 @@
                 "FMax is outside the hardware transport limits.");
         }
     }
+
+    private static void EnsureOffsetsEqual(
+        IReadOnlyDictionary<int, int> actual,
+        IReadOnlyDictionary<int, int> expected,
+        string operation)
+    {
+        if (!OffsetsEqual(actual, expected))
+        {
+            throw new InvalidOperationException(
+                $"The {operation} CO read-back does not match the expected layout.");
+        }
+    }
 ```

@@ -160,18 +160,55 @@ internal sealed class WindowsDpapiMachineDataProtector : IMachineDataProtector
 internal static class MachineOnlyFileAcl
 {
     private const int SddlRevision1 = 1;
+    private const int OwnerSecurityInformation = 0x00000001;
+    private const int GroupSecurityInformation = 0x00000002;
     private const int DaclSecurityInformation = 0x00000004;
     private const int ProtectedDaclSecurityInformation = unchecked((int)0x80000000);
     private const string SystemAndAdministratorsOnly =
-        "D:P(A;;FA;;;SY)(A;;FA;;;BA)";
+        "O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)";
+
+    public static void RejectReparsePoints(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(fullPath) ??
+                   throw new InvalidDataException(
+                       "The machine-state path has no filesystem root.");
+        var current = root;
+        foreach (var segment in fullPath[root.Length..].Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, segment);
+            FileAttributes attributes;
+            try
+            {
+                attributes = File.GetAttributes(current);
+            }
+            catch (FileNotFoundException)
+            {
+                break;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                break;
+            }
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new InvalidDataException(
+                    "The machine-state path cannot contain a symbolic link, " +
+                    "junction, or other reparse point.");
+            }
+        }
+    }
 
     public static void Apply(string path)
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException(
-                "The active-configuration cache ACL requires Windows.");
+                "The machine-protected state ACL requires Windows.");
         if (!File.Exists(path) && !Directory.Exists(path))
             throw new FileNotFoundException("The ACL target does not exist.", path);
+        RejectReparsePoints(path);
 
         if (!ConvertStringSecurityDescriptorToSecurityDescriptor(
                 SystemAndAdministratorsOnly,
@@ -181,19 +218,22 @@ internal static class MachineOnlyFileAcl
         {
             throw new Win32Exception(
                 Marshal.GetLastWin32Error(),
-                "Could not build the active-configuration cache ACL.");
+                "Could not build the machine-protected state ACL.");
         }
 
         try
         {
             if (!SetFileSecurity(
                     path,
-                    DaclSecurityInformation | ProtectedDaclSecurityInformation,
+                    OwnerSecurityInformation |
+                    GroupSecurityInformation |
+                    DaclSecurityInformation |
+                    ProtectedDaclSecurityInformation,
                     descriptor))
             {
                 throw new Win32Exception(
                     Marshal.GetLastWin32Error(),
-                    "Could not restrict the active-configuration cache ACL.");
+                    "Could not restrict the machine-protected state ACL.");
             }
         }
         finally
