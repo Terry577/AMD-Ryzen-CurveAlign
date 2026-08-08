@@ -104,3 +104,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-05 | `arca/v0.7.1` | fix: fall back to classic NUMA query on Windows 10 |
 | 2026-08-08 |  | feat: add distributed calculation routing |
 | 2026-08-08 |  | Merge distributed nodes |
+| 2026-08-08 |  | fix: accept historical calculation terminal messages |
+| 2026-08-08 |  | Merge terminal message compatibility |
