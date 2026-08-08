@@ -60,3 +60,9 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-08 |  | merge: operations center, alerts, retention cleanup |
 | 2026-08-08 |  | fix: make backup dumps readable by the unprivileged api container |
 | 2026-08-08 |  | fix: detect invalid results inside configurations array |
+| 2026-08-08 |  | feat: add distributed compute nodes |
+| 2026-08-08 |  | ci: surface detailed test failures |
+| 2026-08-08 |  | fix: harden node callback timing and migration idempotency |
+| 2026-08-08 |  | fix: normalize PostgreSQL assignment timestamps |
+| 2026-08-08 |  | fix: canonicalize node callback context |
+| 2026-08-08 |  | feat: release distributed compute nodes |

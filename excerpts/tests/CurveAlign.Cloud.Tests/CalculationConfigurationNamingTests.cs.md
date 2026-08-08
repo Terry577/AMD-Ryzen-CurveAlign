@@ -1,11 +1,8 @@
-using CurveAlign.Calculation.Engine;
-using CurveAlign.Cloud.Api.Endpoints;
+# `tests/CurveAlign.Cloud.Tests/CalculationConfigurationNamingTests.cs`
 
-namespace CurveAlign.Cloud.Tests;
+技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
-public sealed class CalculationConfigurationNamingTests
-{
-    [Fact]
+```csharp
     public void VoltageLimitNameConvertsMicrovoltsToVolts()
     {
         var configuration = Configuration(
@@ -17,7 +14,6 @@ public sealed class CalculationConfigurationNamingTests
             CalculationEndpoints.ConfigurationName(configuration));
     }
 
-    [Fact]
     public void FinalAlignmentNameIncludesEveryCcdTargetInStableOrder()
     {
         var configuration = Configuration(
@@ -33,7 +29,6 @@ public sealed class CalculationConfigurationNamingTests
             CalculationEndpoints.ConfigurationName(configuration));
     }
 
-    [Fact]
     public void FinalAlignmentWithoutTargetsRetainsTheLegacyName()
     {
         var configuration = Configuration(
@@ -45,13 +40,20 @@ public sealed class CalculationConfigurationNamingTests
             CalculationEndpoints.ConfigurationName(configuration));
     }
 
-    private static CalculatedConfiguration Configuration(
-        string source,
-        IReadOnlyDictionary<int, long> targets) =>
-        new(
-            "test",
-            source,
-            new Dictionary<int, int> { [0] = -10 },
-            5_225,
-            targets);
-}
+    public void InvalidAllZeroResultIsNeverPersistedAsActiveConfiguration()
+    {
+        var valid = Result(resultCode: null);
+        var invalid = Result(
+            RemoteCalculationEngine.AllZeroAlignmentResultCode);
+
+        Assert.True(CalculationEndpoints.ShouldPersistCompletedConfigurations(
+            valid,
+            isRealHardware: true));
+        Assert.False(CalculationEndpoints.ShouldPersistCompletedConfigurations(
+            invalid,
+            isRealHardware: true));
+        Assert.False(CalculationEndpoints.ShouldPersistCompletedConfigurations(
+            valid,
+            isRealHardware: false));
+    }
+```

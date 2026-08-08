@@ -309,9 +309,12 @@ public sealed partial class RemoteCalculationEngine
         var exhausted = limit.CurrentRoundProfiles.Values
             .SelectMany(profile => profile.Results)
             .All(result => result.Offset == state.Request.Settings.MinimumOffset);
-        state.Stage = exhausted
-            ? EngineStage.Completed
-            : EngineStage.AwaitingVoltageLimitDecision;
+        if (exhausted && state.Request.UploadHardwareDataRequested)
+            StartContribution(state);
+        else
+            state.Stage = exhausted
+                ? EngineStage.Completed
+                : EngineStage.AwaitingVoltageLimitDecision;
     }
 
     private static VoltageProfileState CloneProfile(VoltageProfileState profile) => new()
