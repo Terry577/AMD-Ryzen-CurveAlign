@@ -57,7 +57,6 @@
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="*" />
       </Grid.ColumnDefinitions>
       <CheckBox Grid.Column="0"
                 Content="{Binding L[internal_load]}"
@@ -71,14 +70,6 @@
                 Content="{Binding L[voltage_limit]}"
                 IsChecked="{Binding EnableVoltageLimitTest}"
                 IsEnabled="{Binding IsIdle}" />
-      <CheckBox x:Name="HardwareWriteCheckBox"
-                Grid.Column="3"
-                Content="{Binding L[hardware_write]}"
-                IsChecked="{Binding HardwareMode, Mode=OneWay}"
-                Click="HardwareWrite_Click"
-                IsEnabled="{Binding IsIdle}"
-                Foreground="{StaticResource DangerBrush}"
-                FontWeight="SemiBold" />
     </Grid>
   </Grid>
 </UserControl>

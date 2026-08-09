@@ -3,7 +3,7 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
-    public void HardwareModeOnlySupportsWindowsClientX64(
+    public void HardwareExecutionOnlySupportsWindowsClientX64(
         Architecture architecture,
         int majorVersion,
         bool isServer,
@@ -634,7 +634,7 @@
         using var document = JsonDocument.Parse(await File.ReadAllTextAsync(paths.Json));
         var root = document.RootElement;
         Assert.Equal(2, root.GetProperty("schema_version").GetInt32());
-        Assert.Equal("0.7.2", root.GetProperty("application").GetProperty("version").GetString());
+        Assert.Equal("0.7.3", root.GetProperty("application").GetProperty("version").GetString());
         Assert.Equal(1, root.GetProperty("cpu").GetProperty("ccd_count").GetInt32());
         Assert.Single(root.GetProperty("session").GetProperty("ccd_rankings").EnumerateArray());
         Assert.Single(root.GetProperty("ccd_references").EnumerateArray());
