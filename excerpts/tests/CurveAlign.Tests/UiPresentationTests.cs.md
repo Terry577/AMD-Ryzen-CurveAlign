@@ -122,11 +122,13 @@
             "FMax 5250 MHz",
             Assert.Single(viewModel.Candidates).DisplayName,
             StringComparison.Ordinal);
-        Assert.True(viewModel.IsLoadRunning);
-        Assert.Equal("1.0960 V", viewModel.LiveVoltageText);
-        Assert.Equal(
-            "CPU Core Voltage (SVI3 TFN)",
-            viewModel.LiveSensorText);
+        Assert.False(viewModel.IsLoadRunning);
+        Assert.True(viewModel.IsHeavyLoadRunning);
+        Assert.True(viewModel.IsHeavyTelemetryVisible);
+        Assert.Equal("00:18:42", viewModel.HeavyElapsedText);
+        Assert.Equal("1.1840 V", viewModel.HeavyVcoreText);
+        Assert.Equal("74.6 °C", viewModel.HeavyTemperatureText);
+        Assert.Equal("Tctl/Tdie", viewModel.HeavyTemperatureSourceText);
         Assert.True(viewModel.CanEdit);
         Assert.True(viewModel.CanEditFmax);
         Assert.False(viewModel.CanApplyFmax);
@@ -142,6 +144,54 @@
         Assert.Equal(
             "本负载为轻负载，用于 CO 调试。本负载稳定不代表系统稳定，不稳定的参数可能导致系统蓝屏或死机。",
             new Localizer(UiLanguage.ZhCn)["application_load_warning"]);
+    }
+
+    public void ResultApplicationScreenshotCommandsMapToFiniteSafeFixtures()
+    {
+        var common = new Dictionary<string, ResultApplicationScreenshotFixture>
+        {
+            ["--screenshot-result-application-single-idle"] = new(
+                ResultApplicationScreenshotTopology.SingleCcd9800X3D,
+                ResultApplicationScreenshotState.Idle),
+            ["--screenshot-result-application-dual-idle"] = new(
+                ResultApplicationScreenshotTopology.DualCcd9950X,
+                ResultApplicationScreenshotState.Idle),
+            ["--screenshot-result-application-single-light"] = new(
+                ResultApplicationScreenshotTopology.SingleCcd9800X3D,
+                ResultApplicationScreenshotState.LightRunning),
+        };
+        common["--screenshot-result-application-single-heavy-warming"] = new(
+            ResultApplicationScreenshotTopology.SingleCcd9800X3D,
+            ResultApplicationScreenshotState.HeavyWarming);
+        common["--screenshot-result-application-dual-heavy-steady"] = new(
+            ResultApplicationScreenshotTopology.DualCcd9950X,
+            ResultApplicationScreenshotState.HeavySteady);
+        common["--screenshot-result-application-single-heavy-stopped"] = new(
+            ResultApplicationScreenshotTopology.SingleCcd9800X3D,
+            ResultApplicationScreenshotState.HeavyStopped);
+        common["--screenshot-result-application-single-heavy-error"] = new(
+            ResultApplicationScreenshotTopology.SingleCcd9800X3D,
+            ResultApplicationScreenshotState.HeavyError);
+        common["--screenshot-result-application-single-heavy-verified-reset"] = new(
+            ResultApplicationScreenshotTopology.SingleCcd9800X3D,
+            ResultApplicationScreenshotState.HeavyVerifiedReset);
+
+        foreach (var (option, expected) in common)
+        {
+            Assert.True(global::CurveAlign.App.App
+                .TryParseResultApplicationScreenshotFixture(option, out var actual));
+            Assert.Equal(expected, actual);
+            var request = global::CurveAlign.App.App.ParseScreenshotRequest(
+                [option, Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.png")]);
+            Assert.True(request.IsValid);
+        }
+
+        Assert.False(global::CurveAlign.App.App
+            .TryParseResultApplicationScreenshotFixture(
+                "--screenshot-result-application-arbitrary",
+                out _));
+        Assert.False(global::CurveAlign.App.App.ParseScreenshotRequest(
+            ["--screenshot-result-application-arbitrary", "capture.png"]).IsPresent);
     }
 
     public async Task CloudResultRefreshSelectsAReplacementAndClearsAnEmptyEditor()

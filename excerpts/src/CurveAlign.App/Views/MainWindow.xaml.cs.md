@@ -127,14 +127,15 @@
         return window;
     }
 
-    internal ResultApplicationWindow OpenResultApplicationForScreenshot()
+    internal ResultApplicationWindow OpenResultApplicationForScreenshot(
+        ResultApplicationScreenshotFixture fixture)
     {
-        _viewModel.PrepareResultApplicationForScreenshot();
+        _viewModel.PrepareResultApplicationForScreenshot(fixture);
         var window = new ResultApplicationWindow(_viewModel)
         {
             Owner = this,
         };
-        window.PrepareForScreenshot();
+        window.PrepareForScreenshot(fixture);
         window.Show();
         return window;
     }

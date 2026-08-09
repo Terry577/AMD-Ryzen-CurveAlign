@@ -8,8 +8,6 @@
 
 - `CurveAlign.Tools`：诊断工具；
 
-- `workload-helper`：独立轻负载进程；
-
 - `tests`：单元、协议、构建边界和文档测试。
 
 ## 架构规则
@@ -48,3 +46,11 @@
 - 恢复不假设全零，不允许远端覆盖本地安全快照；
 
 - Workload 与 Vcore stream 必须实现 `IAsyncDisposable`/`finally` 清理；
+
+- 重负载每逻辑处理器一个亲和 worker，BelowNormal，只使用 AVX2/FMA3 路径而不使用 AVX-512；
+  分配 `64 MiB + 2 MiB/逻辑线程`，限制 128–512 MiB 且不超过可用物理内存 5%；
+
+- 重负载 helper 必须以严格 ready/heartbeat/iterations 协议报告健康状态，并由父进程租约、
+  Windows Job Object 和最终进程树强杀共同保证无孤儿进程；
+
+- 十秒 25%/50%/75%/100% 分段预热是 `render_stability_v1` 合同；稳态前 UI 计时不得前进；

@@ -18,18 +18,23 @@
         SelectCcdCore(ccdId);
     }
 
-    internal void PrepareResultApplicationForScreenshot()
+    internal void PrepareResultApplicationForScreenshot(
+        ResultApplicationScreenshotFixture fixture)
     {
         EnsureScreenshotPreviewMode();
-        SetStandardFmax(5225);
-        const int coreCount = 16;
+        var coreCount = fixture.Topology ==
+            ResultApplicationScreenshotTopology.SingleCcd9800X3D
+                ? 8
+                : 16;
+        SetStandardFmax(coreCount == 8 ? 5225 : 5250);
         var topology = CoreTopology.Create(
             Enumerable.Range(0, coreCount).ToDictionary(
                 core => core,
                 core => (IEnumerable<int>)[core, core + coreCount]));
+        var ccdCount = coreCount == 8 ? 1 : 2;
         _hardwareCcdTopology = CoreCcdTopology.Create(
             topology,
-            2,
+            ccdCount,
             topology.PhysicalCoreIds.ToDictionary(
                 core => core,
                 core => core / 8));

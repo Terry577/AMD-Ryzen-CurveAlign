@@ -10,11 +10,11 @@
             "src",
             "CurveAlign.App",
             "Views",
-            "ResultApplicationWindow.xaml"));
-        var section = Section(
-            xaml,
-            "Content=\"{Binding L[application_startup_fmax]}\"",
-            "<TextBlock Grid.Row=\"2\"");
+            ResultApplicationWindowXamlName()));
+        var marker = RequiredIndex(xaml, "L[application_startup_fmax]");
+        var sectionStart = Math.Max(0, marker - 900);
+        var sectionEnd = Math.Min(xaml.Length, marker + 600);
+        var section = xaml[sectionStart..sectionEnd];
 
         Assert.Contains("ApplyAtStartup", section, StringComparison.Ordinal);
         Assert.Contains("FmaxAvailable", section, StringComparison.Ordinal);

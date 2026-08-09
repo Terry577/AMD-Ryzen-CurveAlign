@@ -31,6 +31,13 @@ internal static class Program
 
         try
         {
+            if (args.Length > 0 &&
+                args[0].Equals("run-heavy", StringComparison.OrdinalIgnoreCase))
+            {
+                return await HeavyWorkloadProgram.RunAsync(
+                    args,
+                    cancellation);
+            }
             if (args.Length == 0 || !args[0].Equals("run", StringComparison.OrdinalIgnoreCase))
             {
                 return WriteError(
