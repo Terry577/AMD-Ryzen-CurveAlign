@@ -2,7 +2,7 @@ using CurveAlign.Core.Abstractions;
 using CurveAlign.Core.Application;
 using CurveAlign.Core.Domain;
 
-namespace CurveAlign.Infrastructure.Mock;
+namespace CurveAlign.Tests.TestDoubles;
 
 public sealed class MockCurveOptimizerBackend :
     ICurveOptimizerBackend,

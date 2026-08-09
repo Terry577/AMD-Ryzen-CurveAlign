@@ -20,6 +20,7 @@
 
     internal void PrepareResultApplicationForScreenshot()
     {
+        EnsureScreenshotPreviewMode();
         const int coreCount = 16;
         var topology = CoreTopology.Create(
             Enumerable.Range(0, coreCount).ToDictionary(
@@ -60,49 +61,6 @@
         catch (InvalidDataException)
         {
             return false;
-        }
-    }
-
-    internal async Task<LightLoadMonitorSession?> StartApplicationLightLoadAsync(
-        CancellationToken cancellationToken)
-    {
-        EnsureHardwareApplicationReady();
-        if (_topology is null ||
-            SelectedSensor is null ||
-            !_voltageSourceReady ||
-            !VoltageSourceComponentExists(_settings) ||
-            !File.Exists(WorkloadHelperPath) ||
-            !Avx2.IsSupported)
-            throw new InvalidOperationException(L["hardware_requirements"]);
-        if (!await _interaction.ConfirmAsync(
-                L["application_load_warning"],
-                L["application_load_warning_title"]))
-            return null;
-
-        await ValidateCurrentHardwareEnvironmentAsync(requireSelectedSensor: true);
-        var session = new LightLoadMonitorSession(
-            new AllLogicalWorkloadController(
-                WorkloadHelperPath,
-                _topology.LogicalProcessors,
-                dotnetRoot: _dotnetRoot),
-            CreateVoltageProvider(
-                _settings,
-                _settings.ToSamplingSettings() with
-                {
-                    StaleAfter = TimeSpan.FromSeconds(3),
-                }));
-        try
-        {
-            await session.StartAsync(
-                SelectedSensor.SensorId,
-                _topology.LogicalProcessors[0].GlobalId,
-                cancellationToken);
-            return session;
-        }
-        catch
-        {
-            await session.DisposeAsync();
-            throw;
         }
     }
 
@@ -157,38 +115,6 @@
         return configuration;
     }
 
-    internal async Task<WindowsStartupTaskStatus> SaveActiveApplicationConfigAsync(
-        AppliedConfiguration configuration,
-        bool applyAtStartup,
-        bool applyFmaxAtStartup,
-        CancellationToken cancellationToken)
-    {
-        configuration = await ActivateAndCacheConfigurationAsync(
-            configuration,
-            cancellationToken);
-        var startupConfiguration = applyAtStartup
-            ? await RequireLastAppliedApplicationConfigAsync(cancellationToken)
-            : null;
-        return await ConfigureApplicationStartupAsync(
-            applyAtStartup,
-            applyFmaxAtStartup,
-            startupConfiguration,
-            cancellationToken);
-    }
-
-    internal async Task<WindowsStartupTaskStatus> SetApplicationStartupEnabledAsync(
-        bool enabled,
-        bool applyFmaxAtStartup,
-        AppliedConfiguration? configuration,
-        CancellationToken cancellationToken)
-    {
-        return await ConfigureApplicationStartupAsync(
-            enabled,
-            applyFmaxAtStartup,
-            configuration,
-            cancellationToken);
-    }
-
     public void SetCustomSampling(
         int intervalMilliseconds,
         double settleSeconds,
@@ -213,62 +139,6 @@
         _selectedCoFloorPreset = CoFloorPreset.Custom;
         RaisePropertyChanged(nameof(SelectedCoFloorPreset));
         MinimumCoOffset = value;
-    }
-
-    private async Task DetectEnvironmentAsync(bool showFailure = false)
-    {
-        if (IsBusy)
-            return;
-        var ownsOperationState = !IsInitializing;
-        if (ownsOperationState)
-            IsInitializing = true;
-        try
-        {
-            SmuStatus = L["detecting"];
-            await Task.Yield();
-            await DetectEnvironmentCoreAsync();
-            await RestoreConfiguredHardwareModeAsync();
-            if (showFailure &&
-                !HardwareEnvironmentReady(requireComponents: true))
-            {
-                await _interaction.ShowErrorAsync(
-                    string.IsNullOrWhiteSpace(_hardwareInfoError)
-                        ? L["hardware_requirements"]
-                        : _hardwareInfoError,
-                    L["error"]);
-            }
-        }
-        finally
-        {
-            if (ownsOperationState)
-                IsInitializing = false;
-        }
-    }
-
-    private async Task RestoreConfiguredHardwareModeAsync()
-    {
-        if (!_settings.HardwareModeEnabled ||
-            !HardwareEnvironmentReady(requireComponents: true) ||
-            _hardwareCcdTopology is null)
-            return;
-        try
-        {
-            await ValidateCurrentHardwareEnvironmentAsync(requireSelectedSensor: false);
-            HardwareMode = true;
-            ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
-            ApplyHardwareProcessorSummary();
-            await RefreshSensorsCoreAsync();
-            if (Sensors.Count == 0)
-                throw new SensorException(
-                    "The selected voltage source did not return a usable sensor.");
-        }
-        catch (Exception exception)
-        {
-            HardwareMode = false;
-            ConfigureMockTopology(_simulatedCoreCount);
-            InstallMockSensor();
-            await _interaction.ShowErrorAsync(exception.Message, L["error"]);
-        }
     }
 
     private void ApplyRuntimeHardwareInformation(
@@ -331,29 +201,8 @@
             $"{_hardwareCpu.PhysicalCoreCount} / {_hardwareCpu.LogicalProcessorCount}";
     }
 
-    private async Task RefreshSensorsAsync()
-    {
-        var ownsOperationState = !IsInitializing;
-        if (ownsOperationState)
-            IsInitializing = true;
-        try
-        {
-            await RefreshSensorsCoreAsync();
-        }
-        finally
-        {
-            if (ownsOperationState)
-                IsInitializing = false;
-        }
-    }
-
     private async Task RefreshSensorsCoreAsync()
     {
-        if (!HardwareMode)
-        {
-            InstallMockSensor();
-            return;
-        }
         var sensors = await EnumerateVoltageSensorsAsync(
             _settings,
             CancellationToken.None);
@@ -377,29 +226,6 @@
                 sensor.HardwareId == preferred.HardwareId &&
                 sensor.SensorName == preferred.SensorName);
         SetVoltageSourceStatus(SelectedSensor is not null);
-    }
-
-    private void InstallMockSensor()
-    {
-        Sensors.Clear();
-        foreach (var coreCount in new[] { 6, 8, 12, 16 })
-            Sensors.Add(new SensorOption(
-                "mock/core-voltage",
-                $"mock/cpu/{coreCount}",
-                L.Format("simulated_cpu_cores", coreCount),
-                L["simulated_sensor"],
-                1.225));
-        SelectedSensor = Sensors.First(sensor =>
-            sensor.HardwareId == $"mock/cpu/{_simulatedCoreCount}");
-        if (_system?.IsWindows != true)
-        {
-            _voltageSourceReady = true;
-            VoltageSourceStatus =
-                L.Language == UiLanguage.ZhCn
-                    ? "模拟电压 · 已就绪"
-                    : "Mock voltage · Ready";
-            SmuStatus = L["ready"];
-        }
     }
 
     private void ConfigureHardwareCcdTopology(
@@ -426,8 +252,7 @@
                     : "The server did not return a valid signed profile for this CPU. " +
                       "Compact CO values can still be read and applied manually, but " +
                       "automatic calculation is unavailable.";
-            if (HardwareMode)
-                ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
+            ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
             return;
         }
 
@@ -437,8 +262,7 @@
                 _smuCoreTopology,
                 nominalCcdCount,
                 nominalCoreCount);
-            if (HardwareMode)
-                ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
+            ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
         }
         catch (BackendException exception)
         {
@@ -448,16 +272,15 @@
             _hardwareCcdTopology = CoreCcdTopology.ForSingleCcd(
                 _smuCoreTopology);
             _automaticCalculationTopologyError = exception.Message;
-            if (HardwareMode)
-                ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
+            ApplyCcdTopology(_hardwareCcdTopology, useSavedRanking: true);
         }
     }
 
-    private void ConfigureMockTopology(int coreCount)
+    private void PrepareTopologyForScreenshot(int coreCount)
     {
-        if (coreCount is not (6 or 8 or 12 or 16))
+        EnsureScreenshotPreviewMode();
+        if (coreCount is not (8 or 16))
             throw new ArgumentOutOfRangeException(nameof(coreCount));
-        _simulatedCoreCount = coreCount;
         var topology = CoreTopology.Create(
             Enumerable.Range(0, coreCount).ToDictionary(
                 core => core,
@@ -470,42 +293,11 @@
             topology.PhysicalCoreIds.ToDictionary(
                 core => core,
                 core => core / coresPerCcd));
-        ProcessorName = L.Format("simulated_cpu_cores", coreCount);
+        ProcessorName = coreCount == 16
+            ? "AMD Ryzen 9 9950X 16-Core Processor"
+            : "AMD Ryzen 7 9800X3D 8-Core Processor";
         CoreThreadText = $"{coreCount} / {coreCount * 2}";
         ApplyCcdTopology(ccdTopology, useSavedRanking: false);
-    }
-
-    internal void PrepareDualCcdForScreenshot(int ccdId)
-    {
-        if (HardwareMode)
-            return;
-        ConfigureMockTopology(16);
-        InstallMockSensor();
-        foreach (var simulatedCcd in Enumerable.Range(0, _ccdTopology?.CcdCount ?? 1))
-        {
-            var ranking = _ccdTopology!.CoreIdsFor(simulatedCcd);
-            _rankingByCcd[simulatedCcd] = string.Join(",", ranking);
-            ApplyRanking(ranking, measured: false, simulatedCcd);
-        }
-        _rankingText = _rankingByCcd[0];
-        SelectCcdCore(ccdId);
-        RaisePropertyChanged(nameof(RankingText));
-    }
-
-    private static bool TryGetSimulatedCoreCount(
-        SensorOption? sensor,
-        out int coreCount)
-    {
-        const string prefix = "mock/cpu/";
-        coreCount = 0;
-        var hardwareId = sensor?.HardwareId ?? "";
-        return hardwareId.StartsWith(prefix, StringComparison.Ordinal) &&
-               int.TryParse(
-                   hardwareId[prefix.Length..],
-                   NumberStyles.None,
-                   CultureInfo.InvariantCulture,
-                   out coreCount) &&
-               coreCount is 6 or 8 or 12 or 16;
     }
 
     private void ApplyCcdTopology(
@@ -596,6 +388,7 @@
 
     internal void PrepareLiveStateForScreenshot()
     {
+        EnsureScreenshotPreviewMode();
         if (CoreRows.Count < 3)
             return;
         var offsets = CoreRows.ToDictionary(row => row.CoreId, _ => MinimumCoOffset);
@@ -645,6 +438,7 @@
 
     internal void PrepareCompletedStateForScreenshot()
     {
+        EnsureScreenshotPreviewMode();
         var headers = new[] { "1.2250V", "1.2000V", "1.1800V" };
         foreach (var header in headers)
             RegisterProfileHeader(SelectedCcdId, header);
@@ -660,10 +454,17 @@
         ResultStatusVisible = false;
     }
 
+    private void EnsureScreenshotPreviewMode()
+    {
+        if (!IsScreenshotMode)
+        {
+            throw new InvalidOperationException(
+                "Preview state is available only in screenshot mode.");
+        }
+    }
+
     private async Task SaveMeasuredRankingAsync()
     {
-        if (!HardwareMode)
-            return;
         var combined = CombinedRankingOrEmpty();
         _settings = CollectSettings() with
         {
@@ -948,9 +749,10 @@
         "completed" => L["completed"],
         "cancelled" => L["stopped"],
         "failed" => L["failed"],
-        "restoring_zero" => HardwareMode
-            ? (L.Language == UiLanguage.ZhCn ? "恢复硬件设置" : "Restoring hardware settings")
-            : (L.Language == UiLanguage.ZhCn ? "恢复模拟设置" : "Restoring simulated settings"),
+        "restoring_zero" =>
+            L.Language == UiLanguage.ZhCn
+                ? "恢复硬件设置"
+                : "Restoring hardware settings",
         "measuring_reference" => L.Language == UiLanguage.ZhCn ? "测量参考电压" : "Measuring reference voltage",
         "testing_core" => L.Language == UiLanguage.ZhCn ? "测试当前核心" : "Testing current core",
         "applying_candidate" => L.Language == UiLanguage.ZhCn ? "写入候选 CO" : "Applying candidate CO",
@@ -1038,7 +840,7 @@
 
     private void EnsureHardwareApplicationReady()
     {
-        if (!HardwareMode || !HardwareApplicationEnvironmentReady())
+        if (!HardwareApplicationEnvironmentReady())
             throw new InvalidOperationException(L["hardware_requirements"]);
     }
 

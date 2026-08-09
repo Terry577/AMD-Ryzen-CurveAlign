@@ -76,7 +76,7 @@
 
     public async Task ResultApplicationDisplaysTheRecordedFmax()
     {
-        await using var host = CreateViewModel();
+        await using var host = CreateViewModel(isScreenshotMode: true);
         host.PrepareResultApplicationForScreenshot();
         await using var viewModel = new ResultApplicationViewModel(host);
 
@@ -93,7 +93,7 @@
             viewModel.LiveSensorText);
         Assert.True(viewModel.CanEdit);
         Assert.True(viewModel.CanEditFmax);
-        Assert.True(viewModel.CanApplyFmax);
+        Assert.False(viewModel.CanApplyFmax);
         viewModel.AdjustFmax(-1);
         Assert.Equal(5225, viewModel.FmaxMhz);
         viewModel.AdjustFmax(1);
@@ -135,7 +135,7 @@
         viewModel.ReplaceCloudCandidates([replacement]);
         Assert.Equal(replacement.CloudConfigurationId,
             viewModel.SelectedCandidate?.Candidate.CloudConfigurationId);
-        Assert.True(viewModel.CanDeleteCloudConfiguration);
+        Assert.False(viewModel.CanDeleteCloudConfiguration);
 
         viewModel.ReplaceCloudCandidates([]);
         Assert.Null(viewModel.SelectedCandidate);
@@ -144,7 +144,7 @@
         Assert.Empty(viewModel.Ccd1Rows);
         Assert.False(viewModel.CanDeleteCloudConfiguration);
         Assert.True(viewModel.CanEditFmax);
-        Assert.True(viewModel.CanApplyFmax);
+        Assert.False(viewModel.CanApplyFmax);
         Assert.Equal(viewModel.L["application_no_results"], viewModel.SourceSummary);
     }
 
@@ -168,7 +168,7 @@
 
     public async Task CompletedResultsHideStatusAndKeepProfileValues()
     {
-        await using var viewModel = CreateViewModel();
+        await using var viewModel = CreateViewModel(isScreenshotMode: true);
         foreach (var core in Enumerable.Range(0, 8))
             viewModel.CoreRows.Add(Row(core));
 
@@ -181,9 +181,26 @@
             row => Assert.Equal(3, row.Profiles.Count));
     }
 
-    public async Task DualCcdVoltageProfileColumnsFollowTheSelectedCcd()
+    public async Task ScreenshotPreviewStateIsUnavailableOutsideScreenshotMode()
     {
         await using var viewModel = CreateViewModel();
+        await using var resultViewModel = new ResultApplicationViewModel(viewModel);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            viewModel.PrepareDualCcdForScreenshot(0));
+        Assert.Throws<InvalidOperationException>(() =>
+            viewModel.PrepareResultApplicationForScreenshot());
+        Assert.Throws<InvalidOperationException>(() =>
+            viewModel.PrepareLiveStateForScreenshot());
+        Assert.Throws<InvalidOperationException>(() =>
+            viewModel.PrepareCompletedStateForScreenshot());
+        Assert.Throws<InvalidOperationException>(() =>
+            resultViewModel.PrepareForScreenshot());
+    }
+
+    public async Task DualCcdVoltageProfileColumnsFollowTheSelectedCcd()
+    {
+        await using var viewModel = CreateViewModel(isScreenshotMode: true);
         viewModel.PrepareDualCcdForScreenshot(0);
         var ccd0Profile = new VoltageProfileResult(
             1.20,

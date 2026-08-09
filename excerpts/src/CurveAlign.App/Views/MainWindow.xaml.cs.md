@@ -16,7 +16,11 @@
         {
             _initializationCompleted.TrySetException(exception);
             if (!_viewModel.IsScreenshotMode)
+            {
                 await ShowErrorAsync(exception.Message, "CurveAlign");
+                if (_viewModel.SettingsLoadFailed)
+                    Close();
+            }
         }
     }
 
@@ -87,8 +91,8 @@
     internal ConfirmationWindow OpenConfirmationForScreenshot()
     {
         var window = new ConfirmationWindow(
-            _viewModel.L["hardware_warning"],
-            _viewModel.L["hardware_confirm_title"],
+            _viewModel.L["start_warning"],
+            _viewModel.L["run_confirm_title"],
             _viewModel.L.Language)
         { Owner = this };
         window.Show();
