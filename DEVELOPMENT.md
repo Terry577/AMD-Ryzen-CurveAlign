@@ -114,3 +114,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-09 |  | Merge remove dry run |
 | 2026-08-09 |  | feat: add silicon quality curves |
 | 2026-08-10 |  | feat: add v0.7.3 stability tools and release assets |
+| 2026-08-10 |  | fix: make release checks line-ending safe |
