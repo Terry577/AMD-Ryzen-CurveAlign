@@ -37,6 +37,59 @@
             callback.CallbackId, acknowledged: true));
     }
 
+    public async Task TrustedContributionCheckpointsMergeIntoPersistedResultOnly()
+    {
+        await using var fixture = await CallbackFixture.CreateAsync();
+        if (!fixture.Available)
+            return;
+
+        var signedResult = fixture.Result(offset0: -10, resultCode: null);
+        var compactCallback = fixture.CompleteCallback(
+            signedResult,
+            signedResult);
+        var callback = fixture.WithTrustedContributionCheckpoints(
+            compactCallback,
+            TrustedCheckpointMutation.None);
+
+        using var response = await fixture.PostAsync(callback);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(68, await fixture.StoredResultCheckpointCountAsync());
+        Assert.Equal(0, await fixture.SignedResultCheckpointCountAsync());
+    }
+
+    public async Task TrustedContributionFieldsRejectLegacyProtocol()
+    {
+        await using var fixture = await CallbackFixture.CreateAsync(
+            clientVersion: "0.7.1");
+        if (!fixture.Available)
+            return;
+
+        var result = fixture.Result(offset0: -10, resultCode: null);
+        var callback = fixture.WithTrustedContributionCheckpoints(
+            fixture.CompleteCallback(result, result),
+            TrustedCheckpointMutation.None);
+
+        using var response = await fixture.PostAsync(callback);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal(0, await fixture.CountCallbacksForAssignmentAsync());
+    }
+
+    public async Task LegacyNodeWithoutTrustedFieldsStillCompletes()
+    {
+        await using var fixture = await CallbackFixture.CreateAsync();
+        if (!fixture.Available)
+            return;
+
+        var result = fixture.Result(offset0: -10, resultCode: null);
+        using var response = await fixture.PostAsync(
+            fixture.CompleteCallback(result, result));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, await fixture.StoredResultCheckpointCountAsync());
+    }
+
     public async Task SignedCompleteRejectsEverySnapshotResultMutationBeforeWrites()
     {
         await using var fixture = await CallbackFixture.CreateAsync();
