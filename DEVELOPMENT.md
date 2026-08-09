@@ -70,3 +70,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-08 |  | Merge terminal upload admin |
 | 2026-08-09 |  | Fix expired assignment resume |
 | 2026-08-09 | `cloud/v0.7.2` | Merge expired assignment resume |
+| 2026-08-09 |  | feat: require hardware calculations for v0.7.3 |
+| 2026-08-09 |  | Merge remove dry run |
