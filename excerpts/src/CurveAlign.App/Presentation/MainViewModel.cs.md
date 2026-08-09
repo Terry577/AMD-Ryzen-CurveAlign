@@ -580,6 +580,20 @@
         _ = _interaction.ShowInformationAsync(L["ranking_valid"], L["core_ranking"]);
     }
 
+    internal static string BuildSessionCompletionMessage(
+        AlignmentSessionResult result,
+        bool cancelled,
+        string fmaxSuffix,
+        Localizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(localizer);
+        if (cancelled)
+            return localizer.Format("session_cancelled", fmaxSuffix);
+
+        return localizer.Format("session_complete", fmaxSuffix);
+    }
+
     internal void PrepareLiveStateForScreenshot()
     {
         if (CoreRows.Count < 3)

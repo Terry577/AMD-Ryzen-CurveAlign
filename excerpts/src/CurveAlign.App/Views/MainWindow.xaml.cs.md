@@ -20,28 +20,6 @@
         }
     }
 
-    internal void SetDetailedView(bool detailed)
-    {
-        _isDetailedView = detailed;
-        CompactView.Visibility = detailed ? Visibility.Collapsed : Visibility.Visible;
-        DetailedView.Visibility = detailed ? Visibility.Visible : Visibility.Collapsed;
-        var workArea = SystemParameters.WorkArea;
-        if (detailed)
-        {
-            MinWidth = 960;
-            MinHeight = 640;
-            Width = Math.Min(DetailedWidth, Math.Max(960, workArea.Width - 24));
-            Height = Math.Min(DetailedHeight, Math.Max(640, workArea.Height - 24));
-        }
-        else
-        {
-            MinWidth = 560;
-            MinHeight = 380;
-            Width = Math.Min(CompactWidth, Math.Max(560, workArea.Width - 24));
-            Height = Math.Min(CompactHeight, Math.Max(380, workArea.Height - 24));
-        }
-    }
-
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (_viewModel.IsInitializing)

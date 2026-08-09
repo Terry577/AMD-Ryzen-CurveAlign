@@ -106,3 +106,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-08 |  | Merge distributed nodes |
 | 2026-08-08 |  | fix: accept historical calculation terminal messages |
 | 2026-08-08 |  | Merge terminal message compatibility |
+| 2026-08-09 |  | feat: add a compact desktop view and a scrollable result summary |
