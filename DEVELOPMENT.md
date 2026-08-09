@@ -108,3 +108,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-08 |  | Merge terminal message compatibility |
 | 2026-08-09 |  | feat: add a compact desktop view and a scrollable result summary |
 | 2026-08-09 |  | Merge compact desktop layout |
+| 2026-08-09 |  | Open the results editor from compact view |
+| 2026-08-09 | `arca/v0.7.2` | Merge compact apply results |

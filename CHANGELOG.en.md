@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.7.2 - 2026-08-09
+
+- Added a 620×420 compact view and a 1340×830 detailed view that share live state. The compact view opens the results editor directly.
+- Moved the calculation protocol to 2.1, added distributed routing and refined unreachable FMax handling and wire compatibility.
+
 ## v0.7.1 - 2026-08-05
 
 - Used compact indices from Arca SMU 0.3.5 for writable cores and Windows topology for scheduling. Handled disabled dies, missing cores and asymmetric layouts.
