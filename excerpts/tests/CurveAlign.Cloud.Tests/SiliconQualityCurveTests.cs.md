@@ -369,18 +369,19 @@
             Hash("quality-research-current"),
             TestContext.Current.CancellationToken);
 
-        AssertCurve(newAxis.Best, 1_250_000);
-        AssertCurve(newAxis.Worst, 1_250_000);
+        AssertCurve(newAxis.Best, 1_250_000, 5250);
+        AssertCurve(newAxis.Worst, 1_250_000, 5250);
         Assert.Null(newAxis.Current);
     }
 
     private static void AssertCurve(
         SiliconQualityCurveSeries? curve,
-        int baseMicrovolts)
+        int baseMicrovolts,
+        int standardFmaxMhz = StandardFmaxMhz)
     {
         Assert.NotNull(curve);
         Assert.Equal(17, curve.Points.Count);
-        Assert.Equal(ExpectedFmaxValues(), curve.Points.Select(
+        Assert.Equal(ExpectedFmaxValues(standardFmaxMhz), curve.Points.Select(
             point => point.FmaxMhz));
         Assert.Equal(baseMicrovolts, curve.Points[0].RepresentativeMicrovolts);
         Assert.Equal(

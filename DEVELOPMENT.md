@@ -73,3 +73,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-09 |  | feat: require hardware calculations for v0.7.3 |
 | 2026-08-09 |  | Merge remove dry run |
 | 2026-08-09 |  | feat: serve verified silicon quality curves |
+| 2026-08-10 |  | test: make silicon quality PostgreSQL checks deterministic |
