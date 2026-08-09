@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.7.3 - 2026-08-10
+
+- Derived best, worst and current-device curves from complete zero-offset baselines for the same model. Excluded manual clocks, incomplete samples and simulated sessions.
+- Preserved node checkpoint provenance without exposing installation identifiers in comparisons.
+
 ## v0.7.2 - 2026-08-09
 
 - Added protocol 2.1, structured invalid-FMax results, direct and relayed scheduling, and durable callback acknowledgements.
