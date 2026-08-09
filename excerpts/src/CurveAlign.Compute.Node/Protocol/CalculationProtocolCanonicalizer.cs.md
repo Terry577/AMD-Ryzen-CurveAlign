@@ -25,6 +25,14 @@
     public static string Sha256(ReadOnlySpan<byte> value) =>
         Convert.ToHexString(SHA256.HashData(value)).ToLowerInvariant();
 
+    public static string CanonicalizeStrictJson(JsonElement value)
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+            WriteCanonicalJson(writer, value);
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
     public static string NextTranscriptHash(
         string previousHash,
         long sequence,
