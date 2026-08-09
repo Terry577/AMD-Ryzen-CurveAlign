@@ -3,28 +3,6 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
-    internal static void ValidateRemoteResultCode(
-        string? resultCode,
-        UiLanguage language)
-    {
-        if (string.IsNullOrEmpty(resultCode))
-            return;
-        if (string.Equals(
-                resultCode,
-                "fmax_unreachable_all_zero",
-                StringComparison.Ordinal))
-        {
-            throw new InvalidCalculationResultException(
-                resultCode,
-                language == UiLanguage.ZhCn
-                    ? "该数据无效，CPU体质无法达到该频率，请调低Fmax后重试"
-                    : "This data is invalid because the CPU cannot reach the target frequency. Lower FMax and try again.");
-        }
-
-        throw new InvalidDataException(
-            $"The signed calculation result used an unsupported result code: {resultCode}.");
-    }
-
     private static RemoteCalculationCpu CreateRemoteCpu(
         CpuInfo cpu,
         TelemetryHardwareSnapshot hardware,

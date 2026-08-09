@@ -43,7 +43,7 @@ public sealed record HardwareInfoSnapshot
 {
     public const int CurrentSchemaVersion = 3;
     public const string CurrentBackend = "arca";
-    public const string CurrentBackendVersion = "0.3.5";
+    public const string CurrentBackendVersion = "0.4.0";
     public const string CurrentCommand = "--info";
 
     public required int SchemaVersion { get; init; }

@@ -18,17 +18,23 @@
         SelectCcdCore(ccdId);
     }
 
-    internal void PrepareResultApplicationForScreenshot()
+    internal void PrepareResultApplicationForScreenshot(
+        ResultApplicationScreenshotFixture fixture)
     {
         EnsureScreenshotPreviewMode();
-        const int coreCount = 16;
+        var coreCount = fixture.Topology ==
+            ResultApplicationScreenshotTopology.SingleCcd9800X3D
+                ? 8
+                : 16;
+        SetStandardFmax(coreCount == 8 ? 5225 : 5250);
         var topology = CoreTopology.Create(
             Enumerable.Range(0, coreCount).ToDictionary(
                 core => core,
                 core => (IEnumerable<int>)[core, core + coreCount]));
+        var ccdCount = coreCount == 8 ? 1 : 2;
         _hardwareCcdTopology = CoreCcdTopology.Create(
             topology,
-            2,
+            ccdCount,
             topology.PhysicalCoreIds.ToDictionary(
                 core => core,
                 core => core / 8));
@@ -182,12 +188,31 @@
         await _settingsStore.SaveAsync(_settings, CancellationToken.None);
     }
 
-    private void SetDetectedFmax(int fmaxMhz)
+    private void SetStandardFmax(int fmaxMhz)
     {
-        _detectedFmaxMhz = fmaxMhz;
+        HardwareSafety.ValidateFmax(fmaxMhz);
         SelectedFmaxMhz = fmaxMhz;
-        _fmaxWasManuallySelected = false;
+        UpdateApplicationDefaultFmax(fmaxMhz);
         FmaxAvailable = true;
+    }
+
+    internal void SetApplicationDefaultFmax(int fmaxMhz)
+    {
+        UpdateApplicationDefaultFmax(fmaxMhz);
+        FmaxAvailable = false;
+    }
+
+    internal void UpdateApplicationDefaultFmax(int fmaxMhz)
+    {
+        HardwareSafety.ValidateFmax(fmaxMhz);
+        _applicationDefaultFmaxMhz = fmaxMhz;
+        _applicationFmaxAvailable = true;
+    }
+
+    internal void MarkFmaxCatalogUnavailable()
+    {
+        FmaxAvailable = false;
+        _applicationFmaxAvailable = false;
     }
 
     private void ApplyHardwareProcessorSummary()
@@ -992,8 +1017,6 @@
         StopCommand.RaiseCanExecuteChanged();
         SmokeTestCommand.RaiseCanExecuteChanged();
         OpenResultApplicationCommand.RaiseCanExecuteChanged();
-        DecreaseFmaxCommand.RaiseCanExecuteChanged();
-        IncreaseFmaxCommand.RaiseCanExecuteChanged();
         OpenResultsCommand.RaiseCanExecuteChanged();
         OpenLogsCommand.RaiseCanExecuteChanged();
     }

@@ -3,29 +3,6 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
-    public void InvalidSignedFmaxResultIsLocalizedAndUnknownCodesFailClosed()
-    {
-        var chinese = Assert.Throws<InvalidCalculationResultException>(() =>
-            MainViewModel.ValidateRemoteResultCode(
-                "fmax_unreachable_all_zero",
-                UiLanguage.ZhCn));
-        var english = Assert.Throws<InvalidCalculationResultException>(() =>
-            MainViewModel.ValidateRemoteResultCode(
-                "fmax_unreachable_all_zero",
-                UiLanguage.English));
-
-        Assert.Equal(
-            "该数据无效，CPU体质无法达到该频率，请调低Fmax后重试",
-            chinese.Message);
-        Assert.Equal("fmax_unreachable_all_zero", chinese.ResultCode);
-        Assert.Contains("Lower FMax", english.Message, StringComparison.Ordinal);
-        Assert.Throws<InvalidDataException>(() =>
-            MainViewModel.ValidateRemoteResultCode(
-                "unsupported_result",
-                UiLanguage.English));
-        MainViewModel.ValidateRemoteResultCode(null, UiLanguage.English);
-    }
-
     public async Task MaliciousMeasurementActionIsRejectedBeforeAnyHardwareWrite()
     {
         var hardware = await HardwareFixture.CreateAsync();

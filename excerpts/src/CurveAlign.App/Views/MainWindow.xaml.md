@@ -10,7 +10,7 @@
                   Command="{Binding OpenResultApplicationCommand}" />
 
 <Button x:Name="CompactViewButton"
-                    Margin="0,0,8,0"
+                    Margin="14,0,8,5"
                     Content="{Binding L[compact_view]}"
                     Click="ToggleDetails_Click" />
 ```

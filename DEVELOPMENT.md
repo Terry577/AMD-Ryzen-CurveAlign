@@ -112,3 +112,8 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-09 | `arca/v0.7.2` | Merge compact apply results |
 | 2026-08-09 |  | feat: remove Dry Run in v0.7.3 |
 | 2026-08-09 |  | Merge remove dry run |
+| 2026-08-09 |  | feat: add silicon quality curves |
+| 2026-08-10 |  | feat: add v0.7.3 stability tools and release assets |
+| 2026-08-10 |  | fix: make release checks line-ending safe |
+| 2026-08-10 |  | fix: normalize source fixtures across platforms |
+| 2026-08-10 |  | Merge heavy load |

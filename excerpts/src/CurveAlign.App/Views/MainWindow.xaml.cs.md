@@ -24,6 +24,15 @@
         }
     }
 
+    internal void SetMinimumDetailedSizeForScreenshot()
+    {
+        if (!_viewModel.IsScreenshotMode)
+            throw new InvalidOperationException("Screenshot mode is required.");
+        SetDetailedView(true);
+        Width = MinWidth;
+        Height = MinHeight;
+    }
+
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (_viewModel.IsInitializing)
@@ -77,6 +86,25 @@
         _ = window.ShowDialog();
     }
 
+    private void OpenSiliconQualityCurveWindow()
+    {
+        var window = new SiliconQualityCurveWindow(_viewModel)
+        {
+            Owner = this,
+        };
+        _ = window.ShowDialog();
+    }
+
+    internal SiliconQualityCurveWindow OpenSiliconQualityCurveForScreenshot()
+    {
+        var window = new SiliconQualityCurveWindow(_viewModel)
+        {
+            Owner = this,
+        };
+        window.Show();
+        return window;
+    }
+
     internal SettingsWindow OpenSettingsForScreenshot(int tabIndex)
     {
         var window = new SettingsWindow(_viewModel)
@@ -99,14 +127,15 @@
         return window;
     }
 
-    internal ResultApplicationWindow OpenResultApplicationForScreenshot()
+    internal ResultApplicationWindow OpenResultApplicationForScreenshot(
+        ResultApplicationScreenshotFixture fixture)
     {
-        _viewModel.PrepareResultApplicationForScreenshot();
+        _viewModel.PrepareResultApplicationForScreenshot(fixture);
         var window = new ResultApplicationWindow(_viewModel)
         {
             Owner = this,
         };
-        window.PrepareForScreenshot();
+        window.PrepareForScreenshot(fixture);
         window.Show();
         return window;
     }

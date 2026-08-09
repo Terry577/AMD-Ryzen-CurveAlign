@@ -17,6 +17,8 @@ public partial class ResultApplicationWindow : Window, IAsyncDisposable
         _viewModel = new ResultApplicationViewModel(host);
         DataContext = _viewModel;
         ResultSourceHost.Content = new ResultApplicationSourceView(_viewModel);
+        ResultLoadControlsHost.Content =
+            new ResultApplicationLoadControlsView(_viewModel);
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -36,10 +38,14 @@ public partial class ResultApplicationWindow : Window, IAsyncDisposable
         }
     }
 
-    internal void PrepareForScreenshot()
+    internal void PrepareForScreenshot() =>
+        PrepareForScreenshot(ResultApplicationScreenshotFixture.Default);
+
+    internal void PrepareForScreenshot(
+        ResultApplicationScreenshotFixture fixture)
     {
         _screenshotPrepared = true;
-        _viewModel.PrepareForScreenshot();
+        _viewModel.PrepareForScreenshot(fixture);
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
