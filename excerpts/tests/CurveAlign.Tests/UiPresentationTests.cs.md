@@ -74,6 +74,42 @@
         Assert.Equal("—", viewModel.CurrentCoText);
     }
 
+    public async Task ApplicationFmaxDoesNotReplaceTheMainCatalogFmax()
+    {
+        await using var host = CreateViewModel(isScreenshotMode: true);
+        Assert.Equal("—", host.MainFmaxText);
+        await host.InitializeAsync();
+
+        Assert.Equal(5225, host.SelectedFmaxMhz);
+        Assert.Equal("5225 MHz", host.MainFmaxText);
+        host.UpdateApplicationDefaultFmax(5350);
+        Assert.Equal(5225, host.SelectedFmaxMhz);
+        Assert.Equal("5225 MHz", host.MainFmaxText);
+
+        await using var editor = new ResultApplicationViewModel(host);
+        Assert.Equal(5350, editor.FmaxMhz);
+        Assert.True(editor.CanEditFmax);
+    }
+
+    public async Task MissingCatalogNeverDisplaysTheDefaultAsAStandardFmax()
+    {
+        await using var host = CreateViewModel(isScreenshotMode: true);
+        await host.InitializeAsync();
+
+        host.MarkFmaxCatalogUnavailable();
+        Assert.Equal("—", host.MainFmaxText);
+        await using (var unavailableEditor = new ResultApplicationViewModel(host))
+        {
+            Assert.False(unavailableEditor.CanEditFmax);
+        }
+
+        host.SetApplicationDefaultFmax(5275);
+        Assert.Equal("—", host.MainFmaxText);
+        await using var fallbackEditor = new ResultApplicationViewModel(host);
+        Assert.Equal(5275, fallbackEditor.FmaxMhz);
+        Assert.True(fallbackEditor.CanEditFmax);
+    }
+
     public async Task ResultApplicationDisplaysTheRecordedFmax()
     {
         await using var host = CreateViewModel(isScreenshotMode: true);
@@ -146,6 +182,20 @@
         Assert.True(viewModel.CanEditFmax);
         Assert.False(viewModel.CanApplyFmax);
         Assert.Equal(viewModel.L["application_no_results"], viewModel.SourceSummary);
+    }
+
+    public async Task SiliconQualityPreviewReportsAllThreeCurvesReady()
+    {
+        await using var host = CreateViewModel(isScreenshotMode: true);
+        await host.InitializeAsync();
+        using var viewModel = new SiliconQualityCurveViewModel(host);
+
+        await viewModel.InitializeAsync();
+
+        Assert.NotNull(viewModel.Data);
+        Assert.Equal(
+            viewModel.L["silicon_quality_ready"],
+            viewModel.StatusText);
     }
 
     public void LegacyAutomaticVoltageLimitNamesNormalizeOnlyForDisplay(

@@ -3,6 +3,30 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
+    public void CatalogLockedFmaxGuidanceDoesNotRecommendAMainWindowOverride()
+    {
+        var root = RepositoryRoot();
+        var troubleshooting = File.ReadAllText(Path.Combine(
+            root,
+            "docs",
+            "troubleshooting.md"));
+        var reportFormat = File.ReadAllText(Path.Combine(
+            root,
+            "docs",
+            "report-format.md"));
+        var compatibility = File.ReadAllText(Path.Combine(
+            root,
+            "docs",
+            "compatibility.md"));
+
+        Assert.DoesNotContain("请调低 FMax", troubleshooting, StringComparison.Ordinal);
+        Assert.Contains("主界面不能手动调整", troubleshooting, StringComparison.Ordinal);
+        Assert.Contains("0.7.3 四个", reportFormat, StringComparison.Ordinal);
+        Assert.Contains("固定发送 null", reportFormat, StringComparison.Ordinal);
+        Assert.Contains("“应用结果”页", compatibility, StringComparison.Ordinal);
+        Assert.Contains("主计算界面显示“—”", compatibility, StringComparison.Ordinal);
+    }
+
     public void DesktopUiUsesNativePerMonitorDpiLayout()
     {
         var root = RepositoryRoot();

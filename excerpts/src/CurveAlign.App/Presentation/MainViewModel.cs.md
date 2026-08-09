@@ -21,6 +21,7 @@
     internal void PrepareResultApplicationForScreenshot()
     {
         EnsureScreenshotPreviewMode();
+        SetStandardFmax(5225);
         const int coreCount = 16;
         var topology = CoreTopology.Create(
             Enumerable.Range(0, coreCount).ToDictionary(
@@ -182,12 +183,31 @@
         await _settingsStore.SaveAsync(_settings, CancellationToken.None);
     }
 
-    private void SetDetectedFmax(int fmaxMhz)
+    private void SetStandardFmax(int fmaxMhz)
     {
-        _detectedFmaxMhz = fmaxMhz;
+        HardwareSafety.ValidateFmax(fmaxMhz);
         SelectedFmaxMhz = fmaxMhz;
-        _fmaxWasManuallySelected = false;
+        UpdateApplicationDefaultFmax(fmaxMhz);
         FmaxAvailable = true;
+    }
+
+    internal void SetApplicationDefaultFmax(int fmaxMhz)
+    {
+        UpdateApplicationDefaultFmax(fmaxMhz);
+        FmaxAvailable = false;
+    }
+
+    internal void UpdateApplicationDefaultFmax(int fmaxMhz)
+    {
+        HardwareSafety.ValidateFmax(fmaxMhz);
+        _applicationDefaultFmaxMhz = fmaxMhz;
+        _applicationFmaxAvailable = true;
+    }
+
+    internal void MarkFmaxCatalogUnavailable()
+    {
+        FmaxAvailable = false;
+        _applicationFmaxAvailable = false;
     }
 
     private void ApplyHardwareProcessorSummary()
@@ -992,8 +1012,6 @@
         StopCommand.RaiseCanExecuteChanged();
         SmokeTestCommand.RaiseCanExecuteChanged();
         OpenResultApplicationCommand.RaiseCanExecuteChanged();
-        DecreaseFmaxCommand.RaiseCanExecuteChanged();
-        IncreaseFmaxCommand.RaiseCanExecuteChanged();
         OpenResultsCommand.RaiseCanExecuteChanged();
         OpenLogsCommand.RaiseCanExecuteChanged();
     }
