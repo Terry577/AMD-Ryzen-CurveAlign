@@ -45,4 +45,28 @@
             CalculationProtocolCanonicalizer.Sha256(payload),
             cancellationToken);
     }
+
+    private DateTimeOffset? TryGetEvidenceDeadline(
+        string actionPayload,
+        DateTimeOffset issuedAt)
+    {
+        try
+        {
+            var decision = JsonSerializer.Deserialize<EngineDecision>(
+                actionPayload,
+                jsonOptions);
+            return decision is not null &&
+                CalculationActionDeadlinePolicy.RequiresEvidence(decision)
+                ? CalculationActionDeadlinePolicy.GetEvidenceDeadline(
+                    decision,
+                    issuedAt)
+                : null;
+        }
+        catch (Exception exception) when (
+            exception is JsonException or ArgumentException or
+                OverflowException)
+        {
+            return null;
+        }
+    }
 ```

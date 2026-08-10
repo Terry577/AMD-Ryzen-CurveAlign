@@ -37,6 +37,24 @@
             callback.CallbackId, acknowledged: true));
     }
 
+    public async Task SessionExpiredCallbackRejectsMismatchedEvidenceActionType()
+    {
+        await using var fixture = await CallbackFixture.CreateAsync();
+        if (!fixture.Available)
+            return;
+
+        using var response = await fixture.PostAsync(
+            fixture.SessionExpiredCallback(mismatchedActionType: true));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Equal("reserved", await fixture.AssignmentStatusAsync());
+        Assert.Equal(0, await fixture.CountCallbacksForAssignmentAsync());
+        Assert.Equal(0, await fixture.CountAsync(
+            "calculation_sessions",
+            "id",
+            fixture.Assignment.SessionId));
+    }
+
     public async Task TrustedContributionCheckpointsMergeIntoPersistedResultOnly()
     {
         await using var fixture = await CallbackFixture.CreateAsync();

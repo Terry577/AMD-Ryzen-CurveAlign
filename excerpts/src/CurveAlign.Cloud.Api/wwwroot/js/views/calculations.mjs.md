@@ -109,13 +109,24 @@ function createCalculationContributionTable(points) {
   return wrapper;
 }
 
-function calculationStatusName(status) {
+function calculationStatusName(status, errorCode = null) {
+  if (String(status ?? "").toLowerCase() === "cancelled" &&
+      errorCode === "session_expired")
+    return "等待证据超时，已取消";
   return {
     running: "运行中",
     completed: "已完成",
     aborted: "已中止",
     cancelled: "已取消"
   }[String(status ?? "").toLowerCase()] || status || "未知";
+}
+
+function calculationErrorName(errorCode) {
+  if (!errorCode)
+    return "—";
+  return errorCode === "session_expired"
+    ? "等待证据超时，已取消"
+    : errorCode;
 }
 
 function calculationActionName(value) {
@@ -131,7 +142,7 @@ function calculationEvidenceName(value) {
   return {
     voltage_window: "硬件回读与原始电压窗口",
     user_decision: "用户决定",
-    cancel: "客户端取消"
+    cancel: "取消或超时终止"
   }[value] || value;
 }
 
