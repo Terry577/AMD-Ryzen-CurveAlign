@@ -17,3 +17,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-09 |  | feat: attest contribution checkpoints |
 | 2026-08-10 | `node/v0.1.2` | Merge measurement checkpoint validation |
 | 2026-08-10 |  | fix: cancel evidence timeouts safely |
+| 2026-08-10 |  | ci: print node test failures |
