@@ -77,3 +77,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-10 | `cloud/v0.7.3` | Merge silicon quality curve validation |
 | 2026-08-10 |  | fix: cancel stalled evidence sessions |
 | 2026-08-10 |  | test: align timeout fixtures with deadline policy |
+| 2026-08-10 |  | test: remove unstable deadline scalar case |
