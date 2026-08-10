@@ -63,6 +63,23 @@
                 "A signed complete action does not contain a complete decision.");
     }
 
+    private static DateTimeOffset ActionDeadline(SessionRecord session)
+    {
+        if (CalculationActionDeadlinePolicy.RequiresEvidence(
+                session.CurrentDecision))
+        {
+            return CalculationActionDeadlinePolicy.GetEvidenceDeadline(
+                session.CurrentDecision,
+                session.CurrentAction.IssuedAt);
+        }
+        if (!session.IsTerminal)
+        {
+            throw new InvalidOperationException(
+                "A nonterminal retained session has no evidence deadline.");
+        }
+        return session.CurrentAction.ExpiresAt;
+    }
+
     private void EnsureCallbackFits(SessionRecord session)
     {
         var callback = session.PendingCallback?.Payload ??

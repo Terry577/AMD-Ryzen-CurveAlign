@@ -3,6 +3,67 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
+    public void SharedDeadlinePolicyUsesSamplingPlanAndFixedGrace()
+    {
+        var issuedAt = new DateTimeOffset(
+            2026,
+            8,
+            10,
+            0,
+            0,
+            0,
+            TimeSpan.Zero);
+        var progress = new DecisionProgress("measure", 10);
+        var defaultMeasurement = new MeasureVoltageWindowDecision(
+            "ca1:1",
+            1,
+            progress,
+            new Dictionary<int, int> { [0] = 0 },
+            5225,
+            0,
+            0,
+            500,
+            100,
+            16,
+            true);
+        var maximumMeasurement = defaultMeasurement with
+        {
+            SettleMilliseconds = 60_000,
+            SampleIntervalMilliseconds = 5_000,
+            SampleCount = 25,
+        };
+        var userDecision = new AwaitUserDecisionDecision(
+            "ca1:2",
+            2,
+            progress,
+            "continue",
+            1_200_000,
+            1_150_000);
+
+        Assert.Equal(
+            issuedAt.AddSeconds(62),
+            CalculationActionDeadlinePolicy.GetEvidenceDeadline(
+                defaultMeasurement,
+                issuedAt));
+        Assert.Equal(
+            issuedAt.AddSeconds(240),
+            CalculationActionDeadlinePolicy.GetEvidenceDeadline(
+                maximumMeasurement,
+                issuedAt));
+        Assert.Equal(
+            issuedAt.AddMinutes(10),
+            CalculationActionDeadlinePolicy.GetEvidenceDeadline(
+                userDecision,
+                issuedAt));
+        Assert.True(CalculationActionDeadlinePolicy.RequiresEvidence(
+            defaultMeasurement));
+        Assert.True(CalculationActionDeadlinePolicy.RequiresEvidence(
+            userDecision));
+        Assert.Equal(
+            600_000,
+            CalculationActionDeadlinePolicy.MaximumActionLifetimeMilliseconds);
+    }
+
     public async Task RawCallbackSnapshotHashFixtureIsStable()
     {
         var path = Path.Combine(
@@ -229,6 +290,40 @@
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
         }
+    }
+
+    public async Task DeadlineBoundaryExpiresAtExactInstantButNotBefore()
+    {
+        using var factory = new NodeFactory();
+        using var client = factory.CreateClient();
+        var fixture = await ReserveAsync(factory, client);
+        var action = await StartAsync(client, fixture);
+        var sessions = factory.Services
+            .GetRequiredService<CalculationSessionService>();
+
+        Assert.False(await sessions.TryExpireAsync(
+            action.SessionId,
+            action.ExpiresAt.AddTicks(-1),
+            TestContext.Current.CancellationToken));
+        Assert.True(await sessions.TryExpireAsync(
+            action.SessionId,
+            action.ExpiresAt,
+            TestContext.Current.CancellationToken));
+        Assert.False(await sessions.TryExpireAsync(
+            action.SessionId,
+            action.ExpiresAt,
+            TestContext.Current.CancellationToken));
+
+        var retained = await factory.Services
+            .GetRequiredService<AtomicStateStore>()
+            .ReadSessionAsync(
+                action.SessionId,
+                TestContext.Current.CancellationToken);
+        Assert.NotNull(retained);
+        Assert.Equal("cancelled", retained.Status);
+        Assert.Equal(
+            CalculationCancellationReasons.SessionExpired,
+            retained.ErrorCode);
     }
 
     private static async Task<SignedCalculationAction> ReadActionAsync(
