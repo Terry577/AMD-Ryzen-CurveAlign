@@ -75,3 +75,7 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-09 |  | feat: serve verified silicon quality curves |
 | 2026-08-10 |  | test: make silicon quality PostgreSQL checks deterministic |
 | 2026-08-10 | `cloud/v0.7.3` | Merge silicon quality curve validation |
+| 2026-08-10 |  | fix: cancel stalled evidence sessions |
+| 2026-08-10 |  | test: align timeout fixtures with deadline policy |
+| 2026-08-10 |  | test: remove unstable deadline scalar case |
+| 2026-08-10 | `cloud/v0.7.4` | Merge evidence timeout |

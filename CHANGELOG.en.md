@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.7.4 - 2026-08-10
+
+- Derived evidence deadlines from the sampling plan for both local sessions and node callbacks.
+- Expired sessions become terminal without creating results, profiles or comparison samples. Added deadline coverage.
+
 ## v0.7.3 - 2026-08-10
 
 - Derived best, worst and current-device curves from complete zero-offset baselines for the same model. Excluded manual clocks, incomplete samples and simulated sessions.

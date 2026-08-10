@@ -1,5 +1,13 @@
 # calculation-protocol-v2 · 开发资料节选 / Technical excerpts
 
+## Evidence timeout terminal
+
+Protocol v2 makes the cloud service the only owner of CurveAlign's calculation
+policy. The Windows client is an allow-listed hardware executor: it can apply a
+complete CO/FMax layout, collect one voltage window, ask the user a bounded
+question, restore hardware, and display the signed result. It cannot choose the
+next candidate or calculate an alignment locally.
+
 ## Calculation actions
 
 The server issues exactly one of four actions at a time:
