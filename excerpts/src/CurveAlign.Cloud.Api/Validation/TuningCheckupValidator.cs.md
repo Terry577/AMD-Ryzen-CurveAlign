@@ -32,7 +32,7 @@
         var serverWorkerCoverageValid =
             evidenceWorkersHealthy && telemetryCoverageValid;
         var computedSteady =
-            serverWorkerCoverageValid && ComputeSteadyState(request);
+            evidenceWorkersHealthy && ComputeSteadyState(request);
         var steadyClaimConsistent =
             request.SteadyStateReached == computedSteady;
         var expectedWorkload = string.Equals(
