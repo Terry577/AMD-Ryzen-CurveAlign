@@ -3,7 +3,26 @@
 技术片段，保留原文件内的顺序。 / Selected excerpts in source order.
 
 ```csharp
-    public void SharedDeadlinePolicyUsesSamplingPlanAndFixedGrace()
+    public async Task TrustedCheckpointCallbackMatchesGoldenAndRetriesByteStable()
+    {
+        await RawCallbackSnapshotHashFixtureIsStable();
+        await Protocol21TrustedContributionCallbackRetryIsByteStable();
+    }
+
+    public async Task TerminalCallbackOutboxSurvivesFailureAckAndRestart()
+    {
+        await TerminalCallbackAckDeletesSessionAndAssignment();
+        await CallbackFailureRetainsCompleteSnapshotForRetry();
+        await RestartRecoversRetainedTerminalCallbackAndDeletesAfterAck();
+    }
+
+    public async Task DeadlineAndCancellationRaceProduceSingleTerminalTransition()
+    {
+        SharedDeadlinePolicyUsesSamplingPlanAndFixedGrace();
+        await UserCancelAndWatchdogRaceProduceOneTerminalTransition();
+    }
+
+    private static void SharedDeadlinePolicyUsesSamplingPlanAndFixedGrace()
     {
         var issuedAt = new DateTimeOffset(
             2026,
@@ -64,7 +83,7 @@
             CalculationActionDeadlinePolicy.MaximumActionLifetimeMilliseconds);
     }
 
-    public async Task RawCallbackSnapshotHashFixtureIsStable()
+    private static async Task RawCallbackSnapshotHashFixtureIsStable()
     {
         var path = Path.Combine(
             AppContext.BaseDirectory,
@@ -82,82 +101,7 @@
         Assert.Equal(declared, observed);
     }
 
-    public async Task CorruptRetainedStateFailsInitializationAndReadinessClosed()
-    {
-        var root = NodeFactory.CreateRoot();
-        var stateDirectory = Path.Combine(root, "state");
-        var assignmentDirectory = Path.Combine(stateDirectory, "assignments");
-        Directory.CreateDirectory(assignmentDirectory);
-        var corruptPath = Path.Combine(
-            assignmentDirectory,
-            $"{Guid.NewGuid():N}.json");
-        await File.WriteAllTextAsync(
-            corruptPath,
-            "{ invalid-state",
-            TestContext.Current.CancellationToken);
-        var store = new AtomicStateStore(
-            Options.Create(new NodeOptions { StateDirectory = stateDirectory }),
-            WebJson,
-            NullLogger<AtomicStateStore>.Instance);
-
-        try
-        {
-            await Assert.ThrowsAsync<InvalidDataException>(() =>
-                store.InitializeAsync(TestContext.Current.CancellationToken));
-            Assert.False(store.IsReady);
-            if (!OperatingSystem.IsWindows())
-            {
-                Assert.Equal(
-                    UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                    File.GetUnixFileMode(corruptPath));
-                Assert.Equal(
-                    UnixFileMode.UserRead |
-                    UnixFileMode.UserWrite |
-                    UnixFileMode.UserExecute,
-                    File.GetUnixFileMode(assignmentDirectory));
-            }
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    public async Task ClientReportedStartTimeDoesNotControlTrustedCallbackTimeline(
-        int clientOffsetHours)
-    {
-        using var factory = new NodeFactory();
-        factory.Callback.Acknowledge = true;
-        using var client = factory.CreateClient();
-        // Model a small main-node clock lead. Node timestamps must remain
-        // monotonic from the trusted main-node start rather than local wall
-        // clock alone.
-        var trustedStartedAt = DateTimeOffset.UtcNow.AddSeconds(2);
-        var fixture = await ReserveAsync(
-            factory,
-            client,
-            clientStartedAt: trustedStartedAt.AddHours(clientOffsetHours),
-            trustedStartedAt: trustedStartedAt);
-
-        var action = await StartAsync(client, fixture);
-        using var cancel = await CancelAsync(client, fixture, action);
-        Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
-
-        var callback = factory.Callback.LastRequest ??
-            throw new InvalidOperationException("The terminal callback was not observed.");
-        Assert.Equal("cancelled", callback.Status);
-        Assert.Equal(trustedStartedAt, callback.Snapshot.StartedAt);
-        Assert.True(callback.Snapshot.UpdatedAt >= callback.Snapshot.StartedAt);
-        Assert.Equal(callback.Snapshot.UpdatedAt, callback.OccurredAt);
-        Assert.True(callback.Snapshot.CurrentAction.IssuedAt >= trustedStartedAt);
-        Assert.Equal(
-            fixture.Start.StartedAt,
-            callback.Snapshot.ClientStartRequest
-                .GetProperty("startedAt")
-                .GetDateTimeOffset());
-    }
-
-    public async Task TerminalCallbackAckDeletesSessionAndAssignment()
+    private static async Task TerminalCallbackAckDeletesSessionAndAssignment()
     {
         using var factory = new NodeFactory();
         using var client = factory.CreateClient();
@@ -178,72 +122,7 @@
             TestContext.Current.CancellationToken));
     }
 
-    public async Task ConcurrentTerminalAckDeliveryDeletesStateExactlyOnce()
-    {
-        using var factory = new NodeFactory();
-        using var client = factory.CreateClient();
-        var fixture = await ReserveAsync(factory, client);
-        var action = await StartAsync(client, fixture);
-        await WaitUntilAsync(() => factory.Callback.RequestCount > 0);
-        using var cancel = await CancelAsync(client, fixture, action);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, cancel.StatusCode);
-        var beforeAck = factory.Callback.RequestCount;
-        factory.Callback.Acknowledge = true;
-        var callbacks = factory.Services
-            .GetRequiredService<CallbackDeliveryService>();
-
-        var delivered = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ =>
-            callbacks.TryDeliverAsync(
-                action.SessionId,
-                force: true,
-                TestContext.Current.CancellationToken)));
-
-        Assert.All(delivered, Assert.True);
-        Assert.Equal(beforeAck + 1, factory.Callback.RequestCount);
-        var store = factory.Services.GetRequiredService<AtomicStateStore>();
-        Assert.Null(await store.ReadSessionAsync(
-            action.SessionId,
-            TestContext.Current.CancellationToken));
-        Assert.Null(await store.ReadAssignmentAsync(
-            fixture.Assignment.AssignmentId,
-            TestContext.Current.CancellationToken));
-    }
-
-    public async Task TerminalResponseWaitsForAckAndSameCancellationCanRetry()
-    {
-        using var factory = new NodeFactory();
-        using var client = factory.CreateClient();
-        var fixture = await ReserveAsync(factory, client);
-        var action = await StartAsync(client, fixture);
-        await WaitUntilAsync(() => factory.Callback.RequestCount > 0);
-
-        using var rejected = await CancelAsync(client, fixture, action);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, rejected.StatusCode);
-        var store = factory.Services.GetRequiredService<AtomicStateStore>();
-        var retained = await store.ReadSessionAsync(
-            action.SessionId,
-            TestContext.Current.CancellationToken);
-        Assert.NotNull(retained);
-        Assert.Equal("cancelled", retained.Status);
-        Assert.NotNull(retained.PendingCallback);
-        Assert.NotNull(await store.ReadAssignmentAsync(
-            fixture.Assignment.AssignmentId,
-            TestContext.Current.CancellationToken));
-
-        factory.Callback.Acknowledge = true;
-        using var accepted = await CancelAsync(client, fixture, action);
-        Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-        var terminal = await ReadActionAsync(accepted);
-        Assert.Equal("abort", terminal.ActionType);
-        Assert.Null(await store.ReadSessionAsync(
-            action.SessionId,
-            TestContext.Current.CancellationToken));
-        Assert.Null(await store.ReadAssignmentAsync(
-            fixture.Assignment.AssignmentId,
-            TestContext.Current.CancellationToken));
-    }
-
-    public async Task RestartRecoversRetainedTerminalCallbackAndDeletesAfterAck()
+    private static async Task RestartRecoversRetainedTerminalCallbackAndDeletesAfterAck()
     {
         var root = NodeFactory.CreateRoot();
         try
@@ -290,40 +169,6 @@
             if (Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
         }
-    }
-
-    public async Task DeadlineBoundaryExpiresAtExactInstantButNotBefore()
-    {
-        using var factory = new NodeFactory();
-        using var client = factory.CreateClient();
-        var fixture = await ReserveAsync(factory, client);
-        var action = await StartAsync(client, fixture);
-        var sessions = factory.Services
-            .GetRequiredService<CalculationSessionService>();
-
-        Assert.False(await sessions.TryExpireAsync(
-            action.SessionId,
-            action.ExpiresAt.AddTicks(-1),
-            TestContext.Current.CancellationToken));
-        Assert.True(await sessions.TryExpireAsync(
-            action.SessionId,
-            action.ExpiresAt,
-            TestContext.Current.CancellationToken));
-        Assert.False(await sessions.TryExpireAsync(
-            action.SessionId,
-            action.ExpiresAt,
-            TestContext.Current.CancellationToken));
-
-        var retained = await factory.Services
-            .GetRequiredService<AtomicStateStore>()
-            .ReadSessionAsync(
-                action.SessionId,
-                TestContext.Current.CancellationToken);
-        Assert.NotNull(retained);
-        Assert.Equal("cancelled", retained.Status);
-        Assert.Equal(
-            CalculationCancellationReasons.SessionExpired,
-            retained.ErrorCode);
     }
 
     private static async Task<SignedCalculationAction> ReadActionAsync(
