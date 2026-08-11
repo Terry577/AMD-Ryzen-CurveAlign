@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.7.5 - 2026-08-11
+
+- Returned zero-offset, aligned and aligned-minus-eight tuning data from a single run. Each set includes the per-core layout and 17 voltage points.
+- Checked device and calculation provenance while retaining existing silicon comparisons.
+
 ## v0.7.4 - 2026-08-10
 
 - Derived evidence deadlines from the sampling plan for both local sessions and node callbacks.
