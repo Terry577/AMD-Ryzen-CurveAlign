@@ -86,13 +86,48 @@
         _ = window.ShowDialog();
     }
 
-    private void OpenDeviceTuningCurveWindow()
+    private void OpenTuningCheckupWindow()
     {
-        var window = new DeviceTuningCurveWindow(_viewModel)
+        var window = new TuningCheckupWindow(_viewModel)
         {
             Owner = this,
         };
+        window.TuningCurvesRequested += (_, _) => OpenDeviceTuningCurveWindow();
         _ = window.ShowDialog();
+    }
+
+    internal TuningCheckupWindow OpenTuningCheckupForScreenshot(bool narrow = false)
+    {
+        var window = new TuningCheckupWindow(_viewModel, screenshotFixture: true)
+        {
+            Owner = this,
+        };
+        if (narrow)
+        {
+            window.Width = 680;
+            window.Height = 720;
+        }
+        window.Show();
+        if (narrow)
+            window.ShowEvidenceForScreenshot();
+        return window;
+    }
+
+    private async void OpenDeviceTuningCurveWindow()
+    {
+        try
+        {
+            await _viewModel.StopHardwareActivityAsync(CancellationToken.None);
+            var window = new DeviceTuningCurveWindow(_viewModel)
+            {
+                Owner = this,
+            };
+            _ = window.ShowDialog();
+        }
+        catch (Exception exception)
+        {
+            await ShowErrorAsync(exception.Message, "CurveAlign");
+        }
     }
 
     internal DeviceTuningCurveWindow OpenDeviceTuningCurveForScreenshot()
@@ -105,13 +140,21 @@
         return window;
     }
 
-    private void OpenSiliconQualityCurveWindow()
+    private async void OpenSiliconQualityCurveWindow()
     {
-        var window = new SiliconQualityCurveWindow(_viewModel)
+        try
         {
-            Owner = this,
-        };
-        _ = window.ShowDialog();
+            await _viewModel.StopHardwareActivityAsync(CancellationToken.None);
+            var window = new SiliconQualityCurveWindow(_viewModel)
+            {
+                Owner = this,
+            };
+            _ = window.ShowDialog();
+        }
+        catch (Exception exception)
+        {
+            await ShowErrorAsync(exception.Message, "CurveAlign");
+        }
     }
 
     internal SiliconQualityCurveWindow OpenSiliconQualityCurveForScreenshot()
