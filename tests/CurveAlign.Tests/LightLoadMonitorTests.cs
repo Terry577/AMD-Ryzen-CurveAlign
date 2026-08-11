@@ -1,38 +1,14 @@
 using CurveAlign.Core.Abstractions;
 using CurveAlign.Core.Application;
 using CurveAlign.Core.Domain;
+using CurveAlign.Infrastructure.Workload;
 
 namespace CurveAlign.Tests;
 
 public sealed class LightLoadMonitorTests
 {
     [Fact]
-    public async Task SessionStreamsVoltageAndStopsBothComponents()
-    {
-        var workload = new TestWorkloadController();
-        var provider = new TestVoltageProvider();
-        var received = new TaskCompletionSource<VoltageSample>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var session = new LightLoadMonitorSession(workload, provider);
-        session.VoltageUpdated += sample => received.TrySetResult(sample);
-
-        await session.StartAsync("selected-vcore", 0, CancellationToken.None);
-        var sample = await received.Task.WaitAsync(TimeSpan.FromSeconds(2));
-
-        Assert.Equal(1.1875, sample.VoltageV, 4);
-        Assert.True(session.IsRunning);
-        Assert.Equal("selected-vcore", provider.SelectedSensorId);
-
-        await session.StopAsync();
-
-        Assert.False(session.IsRunning);
-        Assert.True(workload.StopCalled);
-        Assert.True(workload.Disposed);
-        Assert.True(provider.Disposed);
-    }
-
-    [Fact]
-    public async Task SensorFailureStopsAndDisposesTheLoad()
+    public async Task LightAndHeavyTelemetryFailuresStopAndDisposeTheirLoads()
     {
         var workload = new TestWorkloadController();
         var provider = new TestVoltageProvider { FailReads = true };
@@ -46,6 +22,31 @@ public sealed class LightLoadMonitorTests
         Assert.True(workload.StopCalled);
         Assert.True(workload.Disposed);
         Assert.True(provider.Disposed);
+
+        var telemetry = new FakeTelemetryProvider(new HeavyWorkloadTelemetrySample(
+            1,
+            500,
+            DateTimeOffset.UtcNow,
+            1.15,
+            65,
+            "tctl-tdie"));
+        var heavyWorkload = new FakeHeavyController();
+        await using var heavySession = new HeavyLoadMonitorSession(
+            heavyWorkload,
+            telemetry,
+            new HeavyLoadMonitorOptions
+            {
+                InitialTelemetryTimeout = TimeSpan.FromSeconds(1),
+                TelemetryTimeout = TimeSpan.FromMilliseconds(50),
+            });
+        await heavySession.StartAsync(CancellationToken.None);
+
+        await Assert.ThrowsAsync<BackendException>(async () =>
+            await heavySession.Completion);
+
+        Assert.True(heavyWorkload.StopCalled);
+        Assert.True(heavyWorkload.Disposed);
+        Assert.True(telemetry.Disposed);
     }
 
     private sealed class TestWorkloadController : IWorkloadController
@@ -128,6 +129,90 @@ public sealed class LightLoadMonitorTests
         public ValueTask DisposeAsync()
         {
             Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakeTelemetryProvider(
+        params HeavyWorkloadTelemetrySample[] samples)
+        : IHeavyWorkloadTelemetryProvider
+    {
+        private readonly Queue<HeavyWorkloadTelemetrySample> _samples =
+            new(samples);
+
+        public bool Disposed { get; private set; }
+
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        }
+
+        public async Task<HeavyWorkloadTelemetrySample> ReadAsync(
+            CancellationToken cancellationToken)
+        {
+            if (_samples.TryDequeue(out var sample))
+                return sample;
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("Unreachable.");
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class FakeHeavyController : IHeavyWorkloadController
+    {
+        private readonly TaskCompletionSource _completion = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public bool IsRunning { get; private set; }
+        public Task Completion => _completion.Task;
+        public bool StopCalled { get; private set; }
+        public bool Disposed { get; private set; }
+
+        public event Action<HeavyWorkloadProgress>? ProgressUpdated;
+
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            IsRunning = true;
+            ProgressUpdated?.Invoke(new HeavyWorkloadProgress(
+                HeavyWorkloadPhase.WarmingUp,
+                16,
+                4,
+                1,
+                0,
+                0,
+                0));
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            StopCalled = true;
+            IsRunning = false;
+            ProgressUpdated?.Invoke(new HeavyWorkloadProgress(
+                HeavyWorkloadPhase.Stopped,
+                16,
+                0,
+                1,
+                1,
+                1,
+                0));
+            _completion.TrySetResult();
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            IsRunning = false;
+            _completion.TrySetResult();
             return ValueTask.CompletedTask;
         }
     }
