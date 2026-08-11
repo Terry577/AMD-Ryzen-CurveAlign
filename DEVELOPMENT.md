@@ -86,3 +86,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-11 |  | Merge cloud CI product payload guard |
 | 2026-08-11 |  | feat: add signed device tuning curves |
 | 2026-08-11 | `cloud/v0.7.5` | Merge device tuning curves |
+| 2026-08-12 |  | feat: add tuning checkups |
