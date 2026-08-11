@@ -10,9 +10,6 @@ public sealed class MockCurveOptimizerBackend :
 {
     private readonly CoreTopology _topology;
     private readonly Dictionary<int, int> _offsets;
-    private int _writeCount;
-    private int _fmaxReadCount;
-    private int _fmaxWriteCount;
     private int _fmaxMhz;
 
     public MockCurveOptimizerBackend(CoreTopology topology, int initialFmaxMhz = 5225)
@@ -24,9 +21,6 @@ public sealed class MockCurveOptimizerBackend :
 
     public List<IReadOnlyDictionary<int, int>> WriteHistory { get; } = [];
     public List<int> FmaxWriteHistory { get; } = [];
-    public int? FailOnWriteNumber { get; set; }
-    public int? FailOnFmaxReadNumber { get; set; }
-    public int? FailOnFmaxWriteNumber { get; set; }
 
     public Task<IReadOnlyDictionary<int, int>> GetOffsetsAsync(
         CancellationToken cancellationToken)
@@ -44,9 +38,6 @@ public sealed class MockCurveOptimizerBackend :
         HardwareSafety.ValidateHardwareOffsets(offsets);
         if (!offsets.Keys.Order().SequenceEqual(_topology.PhysicalCoreIds))
             throw new BackendException("Mock writes require a complete physical-core layout.");
-        _writeCount++;
-        if (FailOnWriteNumber == _writeCount)
-            throw new BackendException("Injected mock write failure.");
         foreach (var pair in offsets)
             _offsets[pair.Key] = pair.Value;
         WriteHistory.Add(new Dictionary<int, int>(_offsets));
@@ -77,9 +68,6 @@ public sealed class MockCurveOptimizerBackend :
     public Task<int> GetFmaxAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        _fmaxReadCount++;
-        if (FailOnFmaxReadNumber == _fmaxReadCount)
-            throw new BackendException("Injected mock FMax read failure.");
         return Task.FromResult(_fmaxMhz);
     }
 
@@ -87,9 +75,6 @@ public sealed class MockCurveOptimizerBackend :
     {
         cancellationToken.ThrowIfCancellationRequested();
         var validated = HardwareSafety.ValidateFmax(megahertz);
-        _fmaxWriteCount++;
-        if (FailOnFmaxWriteNumber == _fmaxWriteCount)
-            throw new BackendException("Injected mock FMax write failure.");
         _fmaxMhz = validated;
         FmaxWriteHistory.Add(validated);
         return Task.CompletedTask;
@@ -108,26 +93,21 @@ public sealed class MockWorkloadController : IWorkloadController
     }
 
     public bool IsRunning { get; private set; }
-    public int StartCalls { get; private set; }
     public int StopCalls { get; private set; }
     public int? CurrentPhysicalCoreId { get; private set; }
-    public int? CurrentLogicalCpuId { get; private set; }
 
     public Task StartAsync(int logicalCpuId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (!_logicalToPhysical.TryGetValue(logicalCpuId, out var physical))
             throw new ArgumentException($"Unknown logical CPU {logicalCpuId}.");
-        CurrentLogicalCpuId = logicalCpuId;
         CurrentPhysicalCoreId = physical;
         IsRunning = true;
-        StartCalls++;
         return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        CurrentLogicalCpuId = null;
         CurrentPhysicalCoreId = null;
         IsRunning = false;
         StopCalls++;
@@ -174,8 +154,6 @@ public sealed class MockVoltageProvider : IVoltageProvider
                                       1_000_000_000);
     }
 
-    public int? FailAfterSamples { get; set; }
-
     public Task InitializeAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -214,8 +192,6 @@ public sealed class MockVoltageProvider : IVoltageProvider
             throw new SensorException("Mock voltage provider is not ready.");
         if (!_workload.IsRunning || _workload.CurrentPhysicalCoreId is null)
             throw new SensorException("Mock workload is not running.");
-        if (FailAfterSamples is not null && _sampleIndex >= FailAfterSamples)
-            throw new SensorException("Injected mock sensor failure.");
         var coreId = _workload.CurrentPhysicalCoreId.Value;
         var offsets = await _backend.GetOffsetsAsync(cancellationToken);
         var voltage = _referenceVoltage +
