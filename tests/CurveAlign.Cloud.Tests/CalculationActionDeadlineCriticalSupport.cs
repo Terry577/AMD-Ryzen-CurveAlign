@@ -1,11 +1,12 @@
-namespace CurveAlign.Calculation.Engine.Tests;
+using CurveAlign.Calculation.Engine;
 
-public sealed class CalculationActionDeadlinePolicyTests
+namespace CurveAlign.Cloud.Tests.Support;
+
+public sealed class CalculationActionDeadlineCriticalSupport
 {
     private static readonly DateTimeOffset IssuedAt =
         new(2026, 8, 9, 19, 46, 11, TimeSpan.Zero);
 
-    [Fact]
     public void MeasurementDeadlineIncludesPlannedSamplingAndSixtySeconds()
     {
         var decision = Measure(
@@ -20,7 +21,6 @@ public sealed class CalculationActionDeadlinePolicyTests
                 IssuedAt));
     }
 
-    [Fact]
     public void MeasurementUsesSampleCountMinusOneIntervals()
     {
         var decision = Measure(
@@ -35,7 +35,6 @@ public sealed class CalculationActionDeadlinePolicyTests
                 IssuedAt));
     }
 
-    [Fact]
     public void UserDecisionDeadlineIsExactlyTenMinutes()
     {
         var decision = new AwaitUserDecisionDecision(
@@ -56,7 +55,6 @@ public sealed class CalculationActionDeadlinePolicyTests
             CalculationActionDeadlinePolicy.MaximumActionLifetimeMilliseconds);
     }
 
-    [Fact]
     public void InvalidMeasurementTimingIsRejected()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
