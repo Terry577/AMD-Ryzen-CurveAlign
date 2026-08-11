@@ -82,3 +82,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-11 |  | test: retain critical Cloud disaster boundaries |
 | 2026-08-11 |  | ci: make test budget check portable |
 | 2026-08-11 |  | Merge minimal critical tests |
+| 2026-08-11 |  | ci: scope payload equality guard to test-only changes |
