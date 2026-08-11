@@ -86,6 +86,25 @@
         _ = window.ShowDialog();
     }
 
+    private void OpenDeviceTuningCurveWindow()
+    {
+        var window = new DeviceTuningCurveWindow(_viewModel)
+        {
+            Owner = this,
+        };
+        _ = window.ShowDialog();
+    }
+
+    internal DeviceTuningCurveWindow OpenDeviceTuningCurveForScreenshot()
+    {
+        var window = new DeviceTuningCurveWindow(_viewModel)
+        {
+            Owner = this,
+        };
+        window.Show();
+        return window;
+    }
+
     private void OpenSiliconQualityCurveWindow()
     {
         var window = new SiliconQualityCurveWindow(_viewModel)

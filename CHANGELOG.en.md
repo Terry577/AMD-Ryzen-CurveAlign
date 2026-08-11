@@ -2,6 +2,12 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.7.3 - 2026-08-11
+
+- Added silicon comparisons and three tuning curves from the same run. Selecting a point only previews a preset. Applying CO and FMax together requires confirmation and attempts recovery of both on failure.
+- Improved dual-CCD editing, overlapping point selection and load exclusion. Added warm-up, a steady-state timer, Vcore and temperature readings.
+- Removed simulated runs. Main calculations use model reference FMax. Existing preferences retain unrelated settings.
+
 ## v0.7.2 - 2026-08-09
 
 - Added a 620×420 compact view and a 1340×830 detailed view that share live state. The compact view opens the results editor directly.
