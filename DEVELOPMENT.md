@@ -119,3 +119,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-10 |  | Merge heavy load |
 | 2026-08-11 |  | test: retain critical client safety scenarios |
 | 2026-08-11 |  | Merge minimal critical tests |
+| 2026-08-11 |  | feat: add device tuning curves |

@@ -69,6 +69,43 @@
             await hardware.Backend.GetFmaxAsync(CancellationToken.None));
         Assert.False(hardware.Workload.IsRunning);
         Assert.Equal(0, transport.CancelCalls);
+
+        var topology = CoreTopology.Create(new Dictionary<int, IEnumerable<int>>
+        {
+            [0] = [0, 2],
+            [1] = [1, 3],
+        });
+        var combinedBackend = new MockCurveOptimizerBackend(topology, 5225);
+        var combinedResult = await HardwareConfigurationApplier.ApplyAsync(
+            combinedBackend,
+            new Dictionary<int, int> { [0] = -13, [1] = -20 },
+            combinedBackend,
+            5275,
+            CancellationToken.None);
+        Assert.Equal(
+            new Dictionary<int, int> { [0] = 0, [1] = 0 },
+            combinedResult.PreviousOffsets);
+        Assert.Equal(5225, combinedResult.PreviousFmaxMhz);
+        Assert.Equal(5275, combinedResult.AppliedFmaxMhz);
+
+        var rollbackBackend = new MockCurveOptimizerBackend(topology, 5225)
+        {
+            FailNextFmaxWriteValue = 5275,
+        };
+        var applyFailure = await Assert.ThrowsAsync<HardwareConfigurationApplyException>(() =>
+            HardwareConfigurationApplier.ApplyAsync(
+                rollbackBackend,
+                new Dictionary<int, int> { [0] = -13, [1] = -20 },
+                rollbackBackend,
+                5275,
+                CancellationToken.None));
+        Assert.True(applyFailure.RollbackSucceeded);
+        Assert.Equal(
+            new Dictionary<int, int> { [0] = 0, [1] = 0 },
+            await rollbackBackend.GetOffsetsAsync(CancellationToken.None));
+        Assert.Equal(
+            5225,
+            await rollbackBackend.GetFmaxAsync(CancellationToken.None));
     }
 
     public async Task NetworkCancellationAndInvalidCompletionRestoreExactHardware()

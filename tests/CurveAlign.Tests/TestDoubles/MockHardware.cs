@@ -21,6 +21,7 @@ public sealed class MockCurveOptimizerBackend :
 
     public List<IReadOnlyDictionary<int, int>> WriteHistory { get; } = [];
     public List<int> FmaxWriteHistory { get; } = [];
+    public int? FailNextFmaxWriteValue { get; set; }
 
     public Task<IReadOnlyDictionary<int, int>> GetOffsetsAsync(
         CancellationToken cancellationToken)
@@ -75,6 +76,11 @@ public sealed class MockCurveOptimizerBackend :
     {
         cancellationToken.ThrowIfCancellationRequested();
         var validated = HardwareSafety.ValidateFmax(megahertz);
+        if (FailNextFmaxWriteValue == validated)
+        {
+            FailNextFmaxWriteValue = null;
+            throw new BackendException("Injected FMax write failure.");
+        }
         _fmaxMhz = validated;
         FmaxWriteHistory.Add(validated);
         return Task.CompletedTask;
