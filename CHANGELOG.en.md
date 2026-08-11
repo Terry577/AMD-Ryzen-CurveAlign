@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.8.0 - 2026-08-12
+
+- Added tuning checkup profiles, idempotent reports and environment isolation for live layouts with disabled cores or CCDs.
+- Rejected incomplete reports. Preserved steady-state evidence and accepted conservative conclusions consistent with that evidence.
+
 ## v0.7.5 - 2026-08-11
 
 - Returned zero-offset, aligned and aligned-minus-eight tuning data from a single run. Each set includes the per-core layout and 17 voltage points.

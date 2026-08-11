@@ -90,3 +90,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-12 |  | Merge tuning checkup |
 | 2026-08-12 |  | fix: preserve heavy-load steady-state evidence |
 | 2026-08-12 |  | Merge steady state validation |
+| 2026-08-12 |  | fix: accept conservative steady-state claims |
+| 2026-08-12 | `cloud/v0.8.0` | Merge conservative steady claim |
