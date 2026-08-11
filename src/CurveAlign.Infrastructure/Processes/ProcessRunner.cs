@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.ComponentModel;
 using System.Text;
 using CurveAlign.Core.Domain;
 
@@ -112,8 +113,14 @@ public static class ProcessRunner
             if (!process.HasExited)
                 process.Kill(entireProcessTree: true);
         }
-        catch (InvalidOperationException)
+        catch (Exception exception) when (
+            exception is InvalidOperationException or
+            Win32Exception or
+            NotSupportedException)
         {
+            // Cleanup callers also close a kill-on-close Job Object. This method
+            // is deliberately best effort so an OS/process-handle race cannot
+            // skip those stronger finally-path cleanup boundaries.
         }
     }
 }

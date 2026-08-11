@@ -29,6 +29,8 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
         TimeSpan.FromSeconds(1);
     private static readonly TimeSpan StopTimeout =
         TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan BackgroundDrainTimeout =
+        TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions ProtocolJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -92,6 +94,7 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
                 SingleWriter = false,
             });
     private readonly SemaphoreSlim _stdinGate = new(1, 1);
+    private readonly object _disposeGate = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly CancellationTokenSource _keepalive = new();
     private readonly TaskCompletionSource _ready = new(
@@ -110,7 +113,7 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
     private long _lastIterations = -1;
     private int _started;
     private int _stopping;
-    private bool _disposed;
+    private Task? _disposeTask;
 
     public HeavyLoadController(
         string executable,
@@ -180,7 +183,7 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(_disposeTask is not null, this);
         if (Interlocked.Exchange(ref _started, 1) != 0)
         {
             throw new InvalidOperationException(
@@ -312,11 +315,14 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_disposed)
-            return;
-        _disposed = true;
+        lock (_disposeGate)
+            return new ValueTask(_disposeTask ??= DisposeCoreAsync());
+    }
+
+    private async Task DisposeCoreAsync()
+    {
         Exception? cleanupError = null;
         try
         {
@@ -328,16 +334,29 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
         }
         _lifetime.Cancel();
         _keepalive.Cancel();
+        var process = _process;
+        // Reader tasks use redirected pipes and must never be awaited while a
+        // hostile/stuck helper still owns those handles. Kill best-effort and
+        // then close the kill-on-close Job before beginning any background drain.
+        if (process is not null)
+            ProcessRunner.TryKill(process);
         try
         {
-            await AwaitBackgroundTasksAsync();
+            _job?.Dispose();
         }
         catch (Exception exception)
         {
             cleanupError ??= exception;
         }
-        _job?.Dispose();
         _job = null;
+        try
+        {
+            await AwaitBackgroundTasksBoundedAsync();
+        }
+        catch (Exception exception)
+        {
+            cleanupError ??= exception;
+        }
         _process?.Dispose();
         _process = null;
         _stdinGate.Dispose();
@@ -353,11 +372,11 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
         try
         {
             while (await process.StandardOutput.ReadLineAsync(
-                       CancellationToken.None) is { } line)
+                       _lifetime.Token) is { } line)
             {
                 await _messages.Writer.WriteAsync(
                     ParseMessage(line),
-                    CancellationToken.None);
+                    _lifetime.Token);
             }
         }
         catch (Exception exception)
@@ -372,8 +391,14 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
 
     private async Task ReadStandardErrorAsync(Process process)
     {
-        _standardError = await process.StandardError.ReadToEndAsync(
-            CancellationToken.None);
+        try
+        {
+            _standardError = await process.StandardError.ReadToEndAsync(
+                _lifetime.Token);
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+        }
     }
 
     private async Task KeepParentLeaseAliveAsync(Process process)
@@ -681,11 +706,41 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
         _lifetime.Cancel();
         try
         {
-            await AwaitBackgroundTasksAsync();
+            _job?.Dispose();
+        }
+        catch
+        {
+            // The startup exception remains the actionable failure.
+        }
+        _job = null;
+        try
+        {
+            await AwaitBackgroundTasksBoundedAsync();
         }
         catch
         {
             // The startup exception is the actionable failure.
+        }
+    }
+
+    private async Task AwaitBackgroundTasksBoundedAsync()
+    {
+        var drain = AwaitBackgroundTasksAsync();
+        try
+        {
+            await drain.WaitAsync(BackgroundDrainTimeout);
+        }
+        catch (TimeoutException exception)
+        {
+            _ = drain.ContinueWith(
+                completed => _ = completed.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted |
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+            throw new BackendException(
+                "The heavy Workload Helper background streams did not terminate.",
+                exception);
         }
     }
 

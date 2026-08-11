@@ -38,6 +38,11 @@ internal static class Program
                     args,
                     cancellation);
             }
+            if (args.Length > 0 &&
+                args[0].Equals("run-boost-probe", StringComparison.OrdinalIgnoreCase))
+            {
+                return await BoostProbeProgram.RunAsync(args, cancellation);
+            }
             if (args.Length == 0 || !args[0].Equals("run", StringComparison.OrdinalIgnoreCase))
             {
                 return WriteError(

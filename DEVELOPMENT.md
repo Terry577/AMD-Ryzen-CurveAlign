@@ -122,3 +122,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-11 |  | feat: add device tuning curves |
 | 2026-08-11 |  | docs: include tuning curves in v0.7.3 notes |
 | 2026-08-11 | `arca/v0.7.3` | Merge device tuning curves |
+| 2026-08-12 |  | feat: add tuning checkup |
+| 2026-08-12 | `arca/v0.8.0` | Merge tuning checkup |

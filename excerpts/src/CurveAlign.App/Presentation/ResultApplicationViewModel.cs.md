@@ -130,7 +130,7 @@
             LiveVoltageText = "—";
             try
             {
-                await session.DisposeAsync();
+                await _host.EndOwnedHardwareActivityAsync(session);
             }
             catch (Exception exception)
             {
@@ -156,9 +156,6 @@
         {
             failure = exception;
         }
-        if (failure is null)
-            return;
-
         await _loadGate.WaitAsync();
         try
         {
@@ -169,21 +166,24 @@
             _latestLoadVoltage = null;
             IsLoadRunning = false;
             LiveVoltageText = "—";
-            StatusText = L["application_load_failed"];
+            StatusText = failure is null
+                ? L["application_load_stopped"]
+                : L["application_load_failed"];
             try
             {
-                await session.DisposeAsync();
+                await _host.EndOwnedHardwareActivityAsync(session);
             }
             catch
             {
-                // The original monitor failure is the actionable error.
+                // Completion state has already been reflected in the UI.
             }
         }
         finally
         {
             _loadGate.Release();
         }
-        _host.HandleResultApplicationError(failure);
+        if (failure is not null)
+            _host.HandleResultApplicationError(failure);
     }
 
     private void LoadVoltageUpdated(
@@ -235,7 +235,7 @@
             RaisePropertyChanged(nameof(HeavyLoadPhaseText));
             try
             {
-                await session.DisposeAsync();
+                await _host.EndOwnedHardwareActivityAsync(session);
             }
             catch (Exception exception)
             {
@@ -261,9 +261,6 @@
         {
             failure = exception;
         }
-        if (failure is null)
-            return;
-
         await _loadGate.WaitAsync();
         try
         {
@@ -276,21 +273,24 @@
             IsHeavyLoadRunning = false;
             IsHeavyLoadTransitioning = false;
             RaisePropertyChanged(nameof(HeavyLoadPhaseText));
-            StatusText = L["application_heavy_load_failed"];
+            StatusText = failure is null
+                ? L["application_heavy_load_stopped"]
+                : L["application_heavy_load_failed"];
             try
             {
-                await session.DisposeAsync();
+                await _host.EndOwnedHardwareActivityAsync(session);
             }
             catch
             {
-                // Preserve the original monitoring failure for the user.
+                // Completion state has already been reflected in the UI.
             }
         }
         finally
         {
             _loadGate.Release();
         }
-        _host.HandleResultApplicationError(failure);
+        if (failure is not null)
+            _host.HandleResultApplicationError(failure);
     }
 
     private void HeavyTelemetryUpdated(

@@ -2,6 +2,11 @@
 
 Technical changes by historical tag. Hardware, packaging and compatibility notes apply to the version shown. See the [current project](https://github.com/Terry577/CurveAlign) for current instructions.
 
+## v0.8.0 - 2026-08-12
+
+- Added a read-only tuning checkup using Arca 0.5.0 telemetry. The four stages produce live readings, three conclusions and up to 20 local reports.
+- Serialized hardware activity across calculations, profile application, curves and checkups. Improved process cleanup on lost streams, resume, view changes and exit.
+
 ## v0.7.3 - 2026-08-11
 
 - Added silicon comparisons and three tuning curves from the same run. Selecting a point only previews a preset. Applying CO and FMax together requires confirmation and attempts recovery of both on failure.

@@ -47,6 +47,92 @@ public sealed class LightLoadMonitorTests
         Assert.True(heavyWorkload.StopCalled);
         Assert.True(heavyWorkload.Disposed);
         Assert.True(telemetry.Disposed);
+
+        await using var owner = new HardwareActivityOwner();
+        var cleanupStarted = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowCleanup = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleanupCount = 0;
+        var firstLease = await owner.ReplaceAsync(
+            async () =>
+            {
+                Interlocked.Increment(ref cleanupCount);
+                cleanupStarted.TrySetResult();
+                await allowCleanup.Task;
+            },
+            CancellationToken.None);
+        var replacementTask = owner.ReplaceAsync(
+            () => ValueTask.CompletedTask,
+            CancellationToken.None);
+        await cleanupStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var concurrentRelease = firstLease.DisposeAsync().AsTask();
+        allowCleanup.TrySetResult();
+        var replacementLease = await replacementTask.WaitAsync(TimeSpan.FromSeconds(2));
+        await concurrentRelease.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(1, cleanupCount);
+        await replacementLease.DisposeAsync();
+
+        var boundaryWindow = Enumerable.Range(0, 24)
+            .Select(index => new TuningCheckupObservation(
+                TuningCheckupPhase.SteadyLoad,
+                DateTimeOffset.UnixEpoch.AddSeconds((index + 1) * 5),
+                (index + 1) * 5_000,
+                70_000,
+                1_100_000,
+                index < 12 ? 100_000 : 103_050,
+                5_000,
+                5_000,
+                5_000,
+                true))
+            .ToArray();
+        var boundaryResult = TuningCheckupAnalysis.EvaluateStability(
+            boundaryWindow,
+            boundaryWindow[^1].CapturedAtUtc,
+            TimeSpan.FromSeconds(5));
+        Assert.True(boundaryResult.Satisfied);
+        Assert.InRange(boundaryResult.PowerHalfDifferencePercent, 2.95, 3.0);
+
+        var rawSpikeWindow = Enumerable.Range(0, 240)
+            .Select(index => new TuningCheckupObservation(
+                TuningCheckupPhase.SteadyLoad,
+                DateTimeOffset.UnixEpoch.AddMilliseconds((index + 1) * 500),
+                (index + 1) * 500,
+                index == 125 ? 74_000 : 70_000,
+                1_100_000,
+                100_000,
+                5_000,
+                5_000,
+                5_000,
+                true))
+            .ToArray();
+        var bucketedSpikeWindow = TuningCheckupAnalysis.DownsampleFiveSeconds(
+                "steady_load",
+                0,
+                120,
+                rawSpikeWindow)
+            .Select(point => new TuningCheckupObservation(
+                TuningCheckupPhase.SteadyLoad,
+                DateTimeOffset.UnixEpoch.AddSeconds(point.ElapsedSeconds),
+                point.ElapsedSeconds * 1_000,
+                point.TemperatureMilliCelsius,
+                point.VcoreMicrovolts,
+                point.PackagePowerMilliwatts,
+                point.AverageEffectiveFrequencyMhz,
+                point.AverageEffectiveFrequencyMhz,
+                point.AverageEffectiveFrequencyMhz,
+                true))
+            .ToArray();
+        Assert.True(TuningCheckupAnalysis.EvaluateStability(
+            bucketedSpikeWindow,
+            bucketedSpikeWindow[^1].CapturedAtUtc,
+            TimeSpan.FromSeconds(5)).Satisfied);
+        var rawSpikeResult = TuningCheckupAnalysis.EvaluateStability(
+            rawSpikeWindow,
+            rawSpikeWindow[^1].CapturedAtUtc,
+            TimeSpan.FromMilliseconds(500));
+        Assert.False(rawSpikeResult.Satisfied);
+        Assert.Equal(4, rawSpikeResult.TemperatureRangeCelsius);
     }
 
     private sealed class TestWorkloadController : IWorkloadController
