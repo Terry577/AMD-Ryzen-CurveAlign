@@ -19,3 +19,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-10 |  | fix: cancel evidence timeouts safely |
 | 2026-08-10 |  | ci: print node test failures |
 | 2026-08-10 | `node/v0.1.3` | Merge evidence timeout |
+| 2026-08-11 |  | test: retain critical node protocol scenarios |
