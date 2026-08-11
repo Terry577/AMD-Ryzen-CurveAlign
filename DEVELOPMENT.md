@@ -84,3 +84,4 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-11 |  | Merge minimal critical tests |
 | 2026-08-11 |  | ci: scope payload equality guard to test-only changes |
 | 2026-08-11 |  | Merge cloud CI product payload guard |
+| 2026-08-11 |  | feat: add signed device tuning curves |
