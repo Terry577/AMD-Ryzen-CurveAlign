@@ -31,10 +31,12 @@
             request.AllWorkloadWorkersHealthy == evidenceWorkersHealthy;
         var serverWorkerCoverageValid =
             evidenceWorkersHealthy && telemetryCoverageValid;
-        var computedSteady =
+        var trendSteady =
             evidenceWorkersHealthy && ComputeSteadyState(request);
         var steadyClaimConsistent =
-            request.SteadyStateReached == computedSteady;
+            !request.SteadyStateReached || trendSteady;
+        var computedSteady =
+            request.SteadyStateReached && trendSteady;
         var expectedWorkload = string.Equals(
                 request.WorkloadProfile,
                 TuningCheckupProtocol.WorkloadSuiteProfile,
