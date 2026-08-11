@@ -22,3 +22,5 @@ The rows follow commit ancestry. Dates use the original author’s local time. R
 | 2026-08-11 |  | test: retain critical node protocol scenarios |
 | 2026-08-11 |  | ci: make test budget check portable |
 | 2026-08-11 |  | Merge minimal critical tests |
+| 2026-08-11 |  | test: wait for persisted callback retry state |
+| 2026-08-11 |  | Merge stabilize critical node test |
