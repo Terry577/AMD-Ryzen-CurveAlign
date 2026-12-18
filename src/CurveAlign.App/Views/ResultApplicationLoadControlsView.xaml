@@ -1,0 +1,175 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<UserControl x:Class="CurveAlign.App.Views.ResultApplicationLoadControlsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid MinHeight="72">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="286" />
+      <ColumnDefinition Width="16" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <TextBlock Text="{Binding L[application_load_test]}"
+                 FontSize="14"
+                 FontWeight="Bold" />
+      <Grid Grid.Row="1" Margin="0,10,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="8" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Button Grid.Column="0"
+                Height="44"
+                Padding="6,0"
+                Content="{Binding LoadButtonText}"
+                Style="{StaticResource DangerButton}"
+                Command="{Binding ToggleLoadCommand}" />
+        <Button Grid.Column="2"
+                Height="44"
+                Padding="6,0"
+                Content="{Binding HeavyLoadButtonText}"
+                Style="{StaticResource DangerButton}"
+                Command="{Binding ToggleHeavyLoadCommand}" />
+      </Grid>
+    </Grid>
+
+    <Grid Grid.Column="2">
+      <Border Padding="12,9"
+              CornerRadius="7"
+              Background="#F4F7FB">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                  <Condition Binding="{Binding IsLoadRunning}" Value="False" />
+                  <Condition Binding="{Binding IsHeavyTelemetryVisible}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Visibility" Value="Visible" />
+              </MultiDataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="{Binding L[application_load_not_running]}"
+                     FontWeight="SemiBold" />
+          <TextBlock Margin="0,4,0,0"
+                     Text="{Binding L[application_load_not_running_hint]}"
+                     TextWrapping="Wrap"
+                     Foreground="{StaticResource MutedBrush}" />
+        </StackPanel>
+      </Border>
+
+      <Border Padding="12,9"
+              CornerRadius="7"
+              Background="#FFF8F7"
+              BorderBrush="#F4B9B4"
+              BorderThickness="1">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsLoadRunning}" Value="True">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.15*" />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding L[application_light_load_running]}"
+                       FontWeight="SemiBold" />
+            <TextBlock Margin="0,5,0,0"
+                       Text="{Binding LiveSensorText}"
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource MutedBrush}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding L[application_live_voltage]}"
+                       Foreground="{StaticResource MutedBrush}" />
+            <TextBlock Margin="0,4,0,0"
+                       Text="{Binding LiveVoltageText}"
+                       FontSize="18"
+                       FontWeight="Bold"
+                       Foreground="{StaticResource DangerBrush}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Padding="8,7"
+              CornerRadius="7"
+              Background="#FFF8F7"
+              BorderBrush="#F4B9B4"
+              BorderThickness="1">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                  <Condition Binding="{Binding IsLoadRunning}" Value="False" />
+                  <Condition Binding="{Binding IsHeavyTelemetryVisible}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Visibility" Value="Visible" />
+              </MultiDataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <UniformGrid Columns="4">
+          <StackPanel Margin="5,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding L[application_load_phase]}"
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource MutedBrush}" />
+            <TextBlock Margin="0,4,0,0"
+                       Text="{Binding HeavyLoadPhaseText}"
+                       TextWrapping="Wrap"
+                       FontWeight="SemiBold"
+                       AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+          <StackPanel Margin="5,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding L[application_heavy_elapsed]}"
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource MutedBrush}" />
+            <TextBlock Margin="0,4,0,0"
+                       Text="{Binding HeavyElapsedText}"
+                       FontSize="16"
+                       FontWeight="Bold" />
+          </StackPanel>
+          <StackPanel Margin="5,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding L[application_heavy_vcore]}"
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource MutedBrush}" />
+            <TextBlock Margin="0,4,0,0"
+                       Text="{Binding HeavyVcoreText}"
+                       FontWeight="SemiBold"
+                       Foreground="{StaticResource DangerBrush}" />
+          </StackPanel>
+          <StackPanel Margin="5,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding L[application_heavy_temperature]}"
+                       TextWrapping="Wrap"
+                       Foreground="{StaticResource MutedBrush}" />
+            <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+              <TextBlock Text="{Binding HeavyTemperatureText}"
+                         FontWeight="SemiBold"
+                         Foreground="{StaticResource DangerBrush}" />
+              <TextBlock Margin="5,0,0,0"
+                         Text="{Binding HeavyTemperatureSourceText}"
+                         Foreground="{StaticResource MutedBrush}" />
+            </StackPanel>
+          </StackPanel>
+        </UniformGrid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

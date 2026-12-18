@@ -1,0 +1,61 @@
+{
+  "data": {
+    "DiskInfoToolkit.Resources.pci.ids.gz": "719b15819752a579f9b365be229d3e09c4d0a3eca83600f95bc8f37275c5864b",
+    "DiskInfoToolkit.Resources.usb.ids.gz": "6262e2af5a3f99cf91f8c7d93a0a6ab6a23eef0f92b86ba61320ad1ef3906955"
+  },
+  "inputs": {
+    "inpoutx64.dll": {
+      "sha256": "5f27ed4d5cd58a1ee23deeb802e09e73f3a1d884ce2135f6e827f67b171269e7",
+      "url": "https://raw.githubusercontent.com/Terry577/Arca-ryzen-smu-cli/7c9fd93967011d2008513f1cc27be89e19c29273/ryzen-smu-cli/native/win-x64/inpoutx64.dll"
+    }
+  },
+  "modules": {
+    "sensor-helper/LibreHardwareMonitorLib.dll": {
+      "archive_sha256": "b9e05e52c07fd76b7f9db3da0f542b710d55511dc995d4f4ca08e9179b4c4032",
+      "modules": {
+        "LibreHardwareMonitor.Resources.PawnIo.AMDFamily0F.bin": "1788550c02100ad6bbc91604399ed6e055058ea0f6c0c828c02d9b01a09ad27f",
+        "LibreHardwareMonitor.Resources.PawnIo.AMDFamily10.bin": "79be1396621aa44eb149c5dc6d1bab4519b9cfa49a32af5e022cb9f9ca887658",
+        "LibreHardwareMonitor.Resources.PawnIo.AMDFamily17.bin": "099dc01d6db97ea997fec4a461e191cc64b9d7ce47c9d2153c451c56c2adcf50",
+        "LibreHardwareMonitor.Resources.PawnIo.IntelMSR.bin": "ed41a0d0de082f4668a9caccb9681ebbad97a8ed3452c41918dda1eb454b77a9",
+        "LibreHardwareMonitor.Resources.PawnIo.IsaBridgeEC.bin": "7218c633384bd019cce09e8df91f74996f980765ac44dde0f22b0b5318c20f03",
+        "LibreHardwareMonitor.Resources.PawnIo.LpcACPIEC.bin": "c38fd116e7aff4d1fdb0a494e296be0a6708e5a22fc72f14587442fb7f8f7906",
+        "LibreHardwareMonitor.Resources.PawnIo.LpcCrOSEC.bin": "277ed6ce6b5f647d5dae9b06c83ed39e904974b06f95598d49f4737237974776",
+        "LibreHardwareMonitor.Resources.PawnIo.LpcIO.bin": "3dcf8b2bc80ff642d97c4608511a818642b5bf315ff53df3df393d043e71d101",
+        "LibreHardwareMonitor.Resources.PawnIo.RyzenSMU.bin": "0cf0fe1296c5c38f4bee0f96352b35f14d32ab97cb58fd17600646d98507d8aa",
+        "LibreHardwareMonitor.Resources.PawnIo.SmbusI801.bin": "76b082a144027244fe7bbf3ca0e987e7dfa279aa87e0ccc2a6a918e10e2038e1",
+        "LibreHardwareMonitor.Resources.PawnIo.SmbusNCT6793.bin": "385bd1b229faa44aefe2eb1f938ac629f6d897f1a4931dab5341b18b3bd432c1",
+        "LibreHardwareMonitor.Resources.PawnIo.SmbusPIIX4.bin": "3f8b44c93eb030d59fb68c6fdc6857c61313eab2b6aa0ed64595396d71bf3ea3"
+      },
+      "release": "https://github.com/namazso/PawnIO.Modules/releases/download/0.2.2/release_0_2_2.zip",
+      "version": "0.2.2"
+    },
+    "third_party/ryzen-smu-cli/ZenStates-Core.dll": {
+      "archive_sha256": "d617526457c20a16fde4717d5352bec7bad508009838516c4db997a7c841cbbf",
+      "modules": {
+        "ZenStates.Core.Resources.PawnIo.AMDFamily17.bin": "099dc01d6db97ea997fec4a461e191cc64b9d7ce47c9d2153c451c56c2adcf50",
+        "ZenStates.Core.Resources.PawnIo.RyzenSMU.bin": "b84eca7f32c63b3d8c14b2c6d45482706df8683aa6f43eb8bead9dc62181d38f",
+        "ZenStates.Core.Resources.PawnIo.SmbusPIIX4.bin": "52cac1b53b450e1e8705777dce69333b8d92db4c2976cb9561da9e9f77302b05"
+      },
+      "release": "https://github.com/namazso/PawnIO.Modules/releases/download/0.2.4/release_0_2_4.zip",
+      "version": "0.2.4"
+    }
+  },
+  "packages": {
+    "BlackSharp.Core/1.0.7": "t5Uaq3W6g33q+Pmmjp/zjCU/4v+aUMfOdkdtE56tsfruxEw18+F/1n04TSe0AjMbIln30tT4g5uSx1igGjMXXg==",
+    "DiskInfoToolkit/1.1.2": "TjNBPEtiC7gTs/kK7HsypZbroqJ4fBOmEKAW+XeOTUhGKb/ZYX0ct7jExEVQV/NgWKM8pltg3tWaYOruCR6Mig==",
+    "HidSharp/2.6.4": "5si0iNM5FZSHfodV9xRnIuywTlGXEnSbdOeeVLlwwPHoOXEc1iDuHkVXgA7zVzhVF5K7rpn3zDvoeQcOPj+KZw==",
+    "LibreHardwareMonitorLib/0.9.6": "nwn6J4tEuiQUcBZgxtWHByKSPE6kx9VfQFx36La0TfezjOXJTfljdQjt1jMFWGcNBLX0OHl8rz/owGPNTqJPFA==",
+    "Microsoft.Data.Sqlite.Core/10.0.16": "w0qH5+JgxjOA8zi3NzJLT5FQZ0LG9+SNeX/yS9lori8gNHy8BrmlKrsrn5sJHGtOnsgTwNksAw1f2knu4uMnxg==",
+    "RAMSPDToolkit-NDD/1.4.2": "RpHI3sMSBIRO8DVMVXyHSLdj4MWB+rD5rrOjMtjoevkZFdG0KlEOjHZGMwV/dNDLq05j4Y4KLjDe+XjBiyIBlw==",
+    "SQLitePCLRaw.bundle_e_sqlite3/2.1.14": "j/g9F8XbcmnNbrllJ9wTj3+CP2PjwKWFASgtrO8ClSPT3qQrAAwbhjUhHef3s4i4L4baIrJH5EPfbn1sRx/KHg==",
+    "SQLitePCLRaw.core/2.1.14": "vxQqUv9cJrqFcFTzufoRAG3eumjsyO/FEVcFlSRxp/Bf8D7Y7TTC2aFi0gPQJcccstNo4sliSN9/THCHDgIWuw==",
+    "SQLitePCLRaw.lib.e_sqlite3/2.1.14": "6oIc2tLdN5JFjHgm6Csa/NbKMfy2U0yww0VN5lO7u5K0dPC8Eo5MwPjZKpF4QHLrhAFpy67CBx1LuXArlQgDJw==",
+    "SQLitePCLRaw.provider.e_sqlite3/2.1.14": "EERldz5SfCg2vJf/yaHstvuGSM9CD5rHSWq34fn3oyADLMInrlQ5qwkemmy2Cp0eEGvpl2awYFsfWhPS7PtLlA==",
+    "System.CodeDom/10.0.16": "g63LOpVysWZxFNx7ZYVzT2BM1DrG/xysQa8cCL7m+0bH2wLWoUFHg/tdL70Jb1i0lfF9kGY6XLtAtLVmKktVig==",
+    "System.CommandLine/2.0.16": "2rw2iXI+1KyoRJjALWu3pbZbhIzK3IcxKY0eHTBq3M3JlbFWAnQpdvrZSvIvIwk7CvXqqeA4NTxNKlVVwrdmuA==",
+    "System.Diagnostics.EventLog/10.0.16": "yTJB7kD0T3mzBt7V2N/BB5Toj/tqnSYCIRdPRqsUvyX8EiTgcoJ81whhAOWxEyXv88Ah3N3KeL6GglrZ+NGEmg==",
+    "System.IO.Ports/10.0.16": "bn0oV8v7YcHyl6qC0z8C1qcETcmkTNa26f/HeNy8/9yZXU396lZjWzTMZJC8jGHN0FC3YnVwKaXLw/9N3uS8Uw==",
+    "System.Management/10.0.16": "GuJcMMALjYi+7drRrr07cYxx3Z6vaOl/yeYR0pEnOIQtf/OU2ug1xgcMr+Ved23qazLAAfInNhDIu5FnItfDAw==",
+    "System.ServiceProcess.ServiceController/10.0.16": "79bhRNlTzd3XZkNMdAmr2JFckYdJPc1bTOdWHYrTEArIGNuc830cHaaXeCk08Zo+nStgdfMaqC6rTEMF1VxyMg=="
+  }
+}

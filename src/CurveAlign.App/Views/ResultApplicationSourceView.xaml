@@ -1,0 +1,22 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<UserControl x:Class="CurveAlign.App.Views.ResultApplicationSourceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="118" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
+    <TextBlock Text="{Binding L[application_result_source]}"
+               Style="{StaticResource ConfigLabel}" />
+    <ComboBox Grid.Column="1"
+              ItemsSource="{Binding Candidates}"
+              SelectedItem="{Binding SelectedCandidate}"
+              DisplayMemberPath="DisplayName" />
+    <StackPanel Grid.Column="2" Orientation="Horizontal">
+      <Button Margin="6,0,0,0" Padding="9,4" Content="{Binding L[import_report]}" Click="Import_Click" IsEnabled="{Binding CanReadHardware}" />
+      <Button Margin="6,0,0,0" Padding="9,4" Content="{Binding L[rename]}" Click="Rename_Click" IsEnabled="{Binding CanDeleteLocalConfiguration}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

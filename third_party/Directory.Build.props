@@ -1,0 +1,13 @@
+<Project>
+  <!-- Third-party projects keep their upstream licensing and nullable conventions. -->
+  <PropertyGroup>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Deterministic>true</Deterministic>
+    <CurveAlignInputs Condition="'$(CurveAlignInputs)' == ''">$(MSBuildThisFileDirectory)../.inputs</CurveAlignInputs>
+  </PropertyGroup>
+</Project>

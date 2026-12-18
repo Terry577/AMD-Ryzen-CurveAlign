@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PublishSingleFile>true</PublishSingleFile>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\logo.ico</ApplicationIcon>
+    <AssemblyName>CurveAlign</AssemblyName>
+    <RootNamespace>CurveAlign.App</RootNamespace>
+    <Version>1.0.0-local.3</Version>
+    <FileVersion>1.0.0.3</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <AssemblyTitle>CurveAlign</AssemblyTitle>
+    <Product>CurveAlign</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CurveAlign.Core\CurveAlign.Core.csproj" />
+    <ProjectReference Include="..\CurveAlign.Infrastructure\CurveAlign.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="..\..\logo.png" Link="Assets\logo.png" />
+    <Resource Include="..\..\logo.ico" Link="Assets\logo.ico" />
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CurveAlign.CHANGELOG.md" />
+    <EmbeddedResource Include="..\..\CHANGELOG.en.md" LogicalName="CurveAlign.CHANGELOG.en.md" />
+    <EmbeddedResource Include="../../LICENSE" LogicalName="CurveAlign.LICENSE" />
+    <EmbeddedResource Include="../../THIRD_PARTY_NOTICES.md" LogicalName="CurveAlign.Notices" />
+    <EmbeddedResource Include="../../SOURCE-ACCESS.md" LogicalName="CurveAlign.SourceAccess" />
+    <EmbeddedResource Include="$(ComponentBundlePath)"
+                      LogicalName="CurveAlign.Components.zip"
+                      Condition="'$(ComponentBundlePath)' != '' And Exists('$(ComponentBundlePath)')" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,26 @@
+name: Build and inspect CurveAlign
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/check_offline.py
+      - run: dotnet restore CurveAlign.sln --locked-mode
+      - run: dotnet build CurveAlign.sln -c Debug --no-restore
+      - run: dotnet build CurveAlign.sln -c Release --no-restore
+      - run: python scripts/prepare_inputs.py --fetch
+      - run: dotnet restore third_party/ryzen-smu-cli.Tests --locked-mode
+      - run: dotnet test third_party/ryzen-smu-cli.Tests -c Release --no-restore
+      - run: python scripts/build_windows.py
+      - run: python scripts/check_offline.py dist/CurveAlign-1.0.0-local.3-win-x64.zip

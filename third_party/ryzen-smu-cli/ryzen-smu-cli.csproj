@@ -1,0 +1,21 @@
+<!-- CurveAlign 2026-12-19. Framework-dependent .NET 10 port. The CLI protocol remains at 0.5.0. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ryzen_smu_cli</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.5.0</Version>
+    <InformationalVersion>0.5.0+curvealign.1</InformationalVersion>
+    <Authors>Terry577 and contributors</Authors>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="2.0.16" />
+    <PackageReference Include="System.Management" Version="10.0.16" />
+    <ProjectReference Include="../ZenStates-Core/ZenStates-Core.csproj" />
+    <Content Include="$(CurveAlignInputs)/inpoutx64.dll" Link="inpoutx64.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

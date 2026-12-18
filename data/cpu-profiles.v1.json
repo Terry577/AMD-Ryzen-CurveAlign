@@ -1,0 +1,251 @@
+{
+  "Revision": "2026-08-12.1",
+  "TemperatureReference": "amd-official-max-operating-temperature-2026-08-12",
+  "Profiles": [
+    {
+      "Model": "Ryzen 9 9950X",
+      "StandardFmaxMhz": 5725,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": 95
+    },
+    {
+      "Model": "Ryzen 9 9950X3D",
+      "StandardFmaxMhz": 5725,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 9950X3D2 Dual Edition",
+      "StandardFmaxMhz": 5625,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 9900X",
+      "StandardFmaxMhz": 5625,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 12,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 9900X3D",
+      "StandardFmaxMhz": 5525,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 12,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 7 9850X3D",
+      "StandardFmaxMhz": 5625,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 8,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 7 9800X3D",
+      "StandardFmaxMhz": 5225,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 8,
+      "TemperatureLimitCelsius": 95
+    },
+    {
+      "Model": "Ryzen 7 9700X",
+      "StandardFmaxMhz": 5525,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 8,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 9600X",
+      "StandardFmaxMhz": 5425,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 9600X3D",
+      "StandardFmaxMhz": 5425,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 9600",
+      "StandardFmaxMhz": 5225,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 9955HX3D",
+      "StandardFmaxMhz": 5425,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 9955HX",
+      "StandardFmaxMhz": 5425,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 9850HX",
+      "StandardFmaxMhz": 5225,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 12,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7950X",
+      "StandardFmaxMhz": 5725,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7950X3D",
+      "StandardFmaxMhz": 5725,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7900X",
+      "StandardFmaxMhz": 5625,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 12,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7900X3D",
+      "StandardFmaxMhz": 5625,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 12,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7900",
+      "StandardFmaxMhz": 5425,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 12,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 7 7800X3D",
+      "StandardFmaxMhz": 5025,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 8,
+      "TemperatureLimitCelsius": 89
+    },
+    {
+      "Model": "Ryzen 7 7700X",
+      "StandardFmaxMhz": 5425,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 8,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 7 7700",
+      "StandardFmaxMhz": 5325,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 8,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 7 7700X3D",
+      "StandardFmaxMhz": 4525,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 8,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 7600X",
+      "StandardFmaxMhz": 5325,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 7600",
+      "StandardFmaxMhz": 5125,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 7600X3D",
+      "StandardFmaxMhz": 4725,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 7500F",
+      "StandardFmaxMhz": 5025,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 7400F",
+      "StandardFmaxMhz": 4725,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7945HX3D",
+      "StandardFmaxMhz": 5425,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7945HX",
+      "StandardFmaxMhz": 5425,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7940HX",
+      "StandardFmaxMhz": 5225,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 16,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 9 7845HX",
+      "StandardFmaxMhz": 5225,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 12,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 7 7840HX",
+      "StandardFmaxMhz": 5125,
+      "NominalCcdCount": 2,
+      "NominalCoreCount": 12,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 7 7745HX",
+      "StandardFmaxMhz": 5125,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 8,
+      "TemperatureLimitCelsius": null
+    },
+    {
+      "Model": "Ryzen 5 7645HX",
+      "StandardFmaxMhz": 5025,
+      "NominalCcdCount": 1,
+      "NominalCoreCount": 6,
+      "TemperatureLimitCelsius": null
+    }
+  ]
+}

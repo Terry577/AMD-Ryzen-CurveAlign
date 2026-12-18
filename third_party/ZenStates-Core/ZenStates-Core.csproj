@@ -1,0 +1,18 @@
+<!-- CurveAlign 2026-12-19. x64 build of ZenStates-Core v1.90, no Git or Windows copy targets. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ZenStates.Core</RootNamespace>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Company>irusanov</Company>
+    <Copyright>Copyright © 2026</Copyright>
+    <Version>1.90.550-curvealign.1</Version>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(CurveAlignInputs)/AMDFamily17.bin" LogicalName="ZenStates.Core.Resources.PawnIo.AMDFamily17.bin" />
+    <EmbeddedResource Include="$(CurveAlignInputs)/RyzenSMU.bin" LogicalName="ZenStates.Core.Resources.PawnIo.RyzenSMU.bin" />
+    <EmbeddedResource Include="$(CurveAlignInputs)/SmbusPIIX4.bin" LogicalName="ZenStates.Core.Resources.PawnIo.SmbusPIIX4.bin" />
+    <PackageReference Include="System.Management" Version="10.0.16" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
+  </ItemGroup>
+</Project>

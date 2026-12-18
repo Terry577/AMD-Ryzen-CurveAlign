@@ -1,0 +1,13 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>CurveAlign.Calculation.Engine</RootNamespace>
+    <AssemblyName>CurveAlign.Calculation.Engine</AssemblyName>
+    <Description>Local CurveAlign calculation state machine.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../data/cpu-profiles.v1.json" LogicalName="CurveAlign.CpuProfiles.v1.json" />
+  </ItemGroup>
+</Project>

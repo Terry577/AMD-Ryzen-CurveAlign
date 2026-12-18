@@ -1,0 +1,29 @@
+# CurveAlign changelog
+
+Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
+
+## 1.0.0-local.3　2026-12-19
+
+- Licensed CurveAlign code under GPL-3.0-only and moved to .NET 10 LTS. Install the x64 Desktop Runtime separately.
+- Build Arca and ZenStates-Core from source. Exclude obsolete 32-bit payloads. Keep Legacy optional, locally supplied and verified.
+- Include corresponding source, history, attribution and file inventories. Read licensing and rebuild instructions in Settings.
+
+## 1.0.0-local.2　2026-12-19
+
+- Added per-run sweep selection and a sampling estimate. The limit-search dialog now separates continuing, finishing with completed profiles and cancelling the entire run.
+- Added local run history, full decision and evidence exports, regeneration of five report files, reviewed batch imports and backup verification.
+- Added independent review of checkup trends and workload coverage, checkup deletion and separate storage for read-only references.
+- Updated SQLite dependencies. Packaging checks first-party code and assemblies and verifies the component manifest in the final executable.
+
+## 1.0.0-local · 2026-12-19
+
+Development preview. Windows Ryzen hardware validation is pending.
+
+- Combined the desktop interface, calculation engine and local history in one offline application.
+- Per-core alignment and voltage-limit searches run locally. Valid runs restore original CO and standard FMax. Cancellation, invalid results and failures target original CO and original FMax. Unverified recovery blocks further writes.
+- Optional curve measurement is off by default. Tuning presets use one complete run. Quality charts show local measurements and can display an imported read-only reference.
+- Local checkups report insufficient evidence for missing temperature limits.
+- Added SQLite history and separate active, last-applied and boot records. Import selected preferences or the final alignment from compatible v2 reports. Export reference curves, checkups and a machine backup.
+- Explicit boot registration leaves existing legacy tasks untouched.
+
+Earlier development history is archived separately. This preview is unpublished.

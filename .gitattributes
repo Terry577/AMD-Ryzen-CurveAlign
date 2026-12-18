@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.sln text eol=crlf
+*.ico binary
+*.png binary
+third_party/** -text -whitespace
+notices/** -text -whitespace
+LICENSE -text -whitespace
