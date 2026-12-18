@@ -8,7 +8,7 @@ The source ZIP beside the executable contains this application's preferred sourc
 
 | Delivered code | Source in the same ZIP | Basis |
 |---|---|---|
-| Desktop, tools, calculation, persistence, startup, sensors and load | `src/`, `data/`, `sensor-helper/`, `workload-helper/`, `scripts/` | GPL-3.0-only for CurveAlign code |
+| Desktop, tools, calculation, persistence, startup, sensors and load | `src/` (including both helper projects), `data/`, `scripts/` | GPL-3.0-only for CurveAlign code |
 | Arca | `third_party/ryzen-smu-cli/` and `third_party/ryzen-smu-cli.Tests/` | [0.5.0](https://github.com/Terry577/Arca-ryzen-smu-cli/tree/7c9fd93967011d2008513f1cc27be89e19c29273), GPL-3.0-only |
 | ZenStates-Core | `third_party/ZenStates-Core/` including the original Mozilla-covered files | [v1.90](https://github.com/irusanov/ZenStates-Core/tree/999cdb6dec5ccb6dcde37a02ad1d6d878cb55cbf), GPLv3 and individual file notices |
 | Sensor modules | `third_party/PawnIO.Modules-0.2.2/` | [e12a858](https://github.com/namazso/PawnIO.Modules/tree/e12a858d952461ee2e919897cacbff7f905fe370) |

@@ -17,15 +17,15 @@ SOURCE = f"CurveAlign-{VERSION}-source.zip"
 CLI = "third_party/ryzen-smu-cli"
 PROJECTS = {
     "desktop": ("src/CurveAlign.App", "CurveAlign"),
-    "sensor-helper": ("sensor-helper", "CurveAlign.SensorHelper"),
-    "workload-helper": ("workload-helper", "CurveAlign.WorkloadHelper"),
+    "sensor-helper": ("src/CurveAlign.SensorHelper", "CurveAlign.SensorHelper"),
+    "workload-helper": ("src/CurveAlign.WorkloadHelper", "CurveAlign.WorkloadHelper"),
     CLI: (CLI, "ryzen-smu-cli"),
 }
 NOTICE_FILES = ("Apache-2.0.txt", "HidSharp.txt", "CrystalDiskInfo-MIT.txt", "MPL-2.0.txt",
                 "LGPL-2.1.txt", "InpOut.txt", "DotNet-MIT.txt", "Microsoft-MIT.txt",
                 "DotNet-Host-ThirdParty.txt", "Device-IDs.txt", "LibreHardwareMonitor.txt")
 DOCS = ("README.md", "README.en.md", "LICENSE", "CHANGELOG.md", "CHANGELOG.en.md",
-        "THIRD_PARTY_NOTICES.md", "SOURCE-ACCESS.md", "HISTORY.md", "SECURITY.md", "CONTRIBUTING.md")
+        "THIRD_PARTY_NOTICES.md", "SOURCE-ACCESS.md", "HISTORY.md", "docs/SECURITY.md", "docs/CONTRIBUTING.md")
 MPL = {"BlackSharp.Core", "DiskInfoToolkit", "LibreHardwareMonitorLib", "RAMSPDToolkit-NDD"}
 ALLOWED = dict.fromkeys(MPL, "MPL-2.0")
 ALLOWED.update(dict.fromkeys(["Microsoft.Data.Sqlite.Core", "System.CommandLine", "System.CodeDom",
@@ -89,7 +89,13 @@ def source_inventory():
         p = ROOT / entry
         require(p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(ROOT), entry)
         data = p.read_bytes()
-        if entry not in ("logo.ico", "logo.png"):
+        if entry == "src/CurveAlign.App/Assets/logo.ico":
+            require(data.startswith(b"\x00\x00\x01\x00"), f"Invalid icon: {entry}")
+        elif entry in {"src/CurveAlign.App/Assets/logo.png", "docs/images/curvealign-zh.png",
+                       "docs/images/curvealign-en.png"}:
+            require(data.startswith(b"\x89PNG\r\n\x1a\n") and data.endswith(bytes.fromhex("49454E44 AE426082")),
+                    f"Invalid image: {entry}")
+        else:
             require(not (set(p.relative_to(ROOT).parts) &
                          {".git", ".inputs", "dist", "local-backends", "obj", "bin", "logs", ".env"})
                     and p.suffix.lower() not in FORBIDDEN and not data.startswith((b"MZ", b"PK\x03\x04"))

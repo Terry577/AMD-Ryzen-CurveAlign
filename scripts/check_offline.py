@@ -40,7 +40,7 @@ def check_data(data, name):
 
 def source_check():
     count = 0
-    for directory in ("src", "sensor-helper", "workload-helper", "data"):
+    for directory in ("src", "data"):
         for file in sorted((ROOT / directory).rglob("*")):
             if set(file.relative_to(ROOT).parts) & {"bin", "obj"}:
                 continue
@@ -157,8 +157,10 @@ def verify_release(data):
     validate_resources(json.loads(archive["resources.json"]))
     source = unpack(archive[SOURCE])
     require(source == source_inventory(), "Shipped source does not match checkout")
-    for path in (*DOCS, *("notices/" + x for x in NOTICE_FILES)):
-        require(archive[path] == source[path], f"Notice or readme mismatch: {path}")
+    documents = set(DOCS) | {"notices/" + name for name in NOTICE_FILES}
+    documents.update(name for name in source if name.startswith("docs/"))
+    for path in sorted(documents):
+        require(archive[path] == source[path], f"Documentation or notice mismatch: {path}")
     for k in archive:
         if k != "CurveAlign.exe" and k != SOURCE:
             require(not k.lower().endswith((".dll", ".bin", ".exe", ".sys", ".zip", ".gz", ".msi"))

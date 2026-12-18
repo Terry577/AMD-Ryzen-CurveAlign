@@ -1,65 +1,76 @@
 # CurveAlign
 
-Windows x64 上的 AMD Ryzen 逐核 Curve Optimizer 调校工具。桌面界面、计算引擎和历史记录都在本机运行。Debug 和 Release 均可离线使用。
+AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
 
-**1.0.0-local.3 是未签名的开发预览。** 还没有在实体 Ryzen 电脑上完成验证。请先阅读[验证记录](docs/Verification.md)。不要在日常主机上尝试写入或启用开机应用。写入错误的 CO 或 FMax 可能导致冻结、重启、启动失败和数据丢失。关闭程序、崩溃和断电后的状态无法保证。计算完成不等于稳定性认证。
+**[下载 Windows x64 预览版](https://github.com/Terry577/CurveAlign/releases/download/v1.0.0-local.3/CurveAlign-1.0.0-local.3-win-x64.zip)** · [v1.0.0-local.3 与 SHA-256](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.3) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
 
-[GPL-3.0-only](LICENSE) · [源码与重建](SOURCE-ACCESS.md) · [English](README.en.md) · [开发记录](CHANGELOG.md) · [来源与架构](docs/Architecture.md) · [迁移和回退](docs/Migration.md) · [组件声明](THIRD_PARTY_NOTICES.md)
+[English README](README.en.md) · [更新日志](CHANGELOG.md) · [使用指南](docs/Guide.md) · [处理器目录](docs/Compatibility.md) · [架构说明](docs/Architecture.md) · [参与开发](docs/CONTRIBUTING.md)
 
-## 第一次查看
+> [!WARNING]
+> **当前预览版未签名，尚未完成 Ryzen 实机验证。** 开始计算后，程序会临时写入 CO 和 FMax，可能导致死机、重启或数据丢失。请先备份，在专用测试机上从“检测环境”开始。硬锁或断电时可能无法恢复。计算完成后仍需独立验证稳定性。
 
-1. 在隔离的 Windows 10 或 11 x64 测试机上保存工作，关闭其他调校工具。使用管理员控制、普通用户不可修改的安装目录。不要覆盖旧版。检查原有计划任务，保留原始配置和备份。
-2. 预装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) 的受支持补丁和[官方 PawnIO](https://pawnio.eu/)。可提前准备好安装程序并核验发布者与签名。软件不会自行下载或安装。保持 Windows 安全保护开启。若系统拒绝载入驱动，请停止相关操作。
-3. 解压本地开发包，检查主程序 SHA-256 后启动 `CurveAlign.exe`。主程序请求管理员权限。先只执行环境检测，核对 CPU、可操作的核心数、CCD 布局、传感器和标准 FMax。未知型号禁止自动计算。
-4. 需要查看调校曲线时，在计算确认页勾选本次额外测量，或在软件设置中更改默认值。该选项默认关闭。额外测量会增加负载与运行时间，每个 CCD 包含 17 个频点、4 种布局和至少 136 个采样窗口。
+![CurveAlign 详细界面，逐核查看测试 CO、测量电压、参考电压和电压差](docs/images/curvealign-zh.png)
 
-## 功能边界
+*图中为程序自带的示例数据。以核心 2 为例，测量值比参考值低 6.6 mV。*
 
-| 功能 | 本地行为 |
+## 一分钟了解
+
+同一颗 Ryzen 上，各个核心达到相近电压所需的 CO 可能不同。CurveAlign 逐个测量核心，为每个 CCD 单独选定参考电压，给出一组可供验证的逐核 CO。计算、报告和历史记录都保存在本机，无需账号或网络连接。
+
+| 想做什么 | 从哪里开始 |
 |---|---|
-| 逐核对齐、负压极限 | 本地目录决定标准 FMax。引擎给出下一步，硬件执行器限制范围，逐步验证读回。 |
-| 应用结果 | 加载、重命名、切换和删除配置不写 CPU。手动应用需要确认。开机快照已启用时，确认框会说明联动字段。 |
-| 调校曲线 | 同一环境同一完整测量，显示 CO=0、对齐、对齐−8。选择点只预览，组合写入需使用 Arca。 |
-| 体质比较 | 显示本机最近一次和历史均压最低、最高的完整曲线。单个样本只画一条。参考文件单独去重保存，以紫线显示。刷新隐藏，选中后点 × 可删除。 |
-| 调校体检 | 保留实时趋势、Boost 和稳态检查。体检可启动负载，不写入 CO 或 FMax。最多保存 20 份报告。 |
-| 计算历史 | 软件设置 → 历史。可查状态、步数、版本、恢复读数及关联数量，导出完整记录或删除单次计算。 |
-| 备份 | 软件设置中的备份页可导出 ZIP。内含硬件数据和机器绑定材料，请私下保存。 |
+| 找到每个核心的 CO 起点 | **逐核对齐**。指定核心排名，或让程序按实测电压排序。双 CCD 分别对齐。 |
+| 试探更低的目标电压 | **负压极限测试**。逐档搜索，可在档位之间停下并保留已完成的结果。 |
+| 比较调校前后的变化 | **调校曲线**。在计算确认页勾选额外测量，对比全零、对齐和对齐后再减 8 的电压曲线。 |
+| 比较同一颗 CPU 的历次表现 | **体质曲线**。查看最近一次、历史均压最低和最高的完整曲线，也可导入参考曲线。 |
+| 观察温度、Boost 和持续负载 | **调校体检**。记录趋势和稳态表现。体检会施加负载，不写入 CO 或 FMax。 |
+| 复用或调整某次结果 | **应用结果**。逐核编辑 CO，核对 FMax 和配置差异，再确认写入。开机应用需单独启用。 |
+
+## 第一次使用
+
+1. **准备测试机。** 安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) 和[官方 PawnIO](https://pawnio.eu/)。关闭其他调校工具。驱动若被拦截，请停止测试，保留 Windows 安全保护。
+2. **解压运行。** 核对[发布页](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.3)的 SHA-256，将完整 ZIP 解压到仅管理员可修改的新目录。保留旧安装和配置，以管理员权限启动 `CurveAlign.exe`。
+3. **先检测环境。** 核对 CPU 型号、可用核心数、CCD 布局、电压传感器和标准 FMax。若型号未知、读数缺失或布局不符，请停在检测阶段。首次测试请勿启用开机应用。
+
+[使用指南](docs/Guide.md) · [Windows 实机验收清单](docs/Windows-checklist.md) · [旧版数据迁移与回退](docs/Migration.md)
+
+## 工作原理
+
+1. 记录当前 CO 和 FMax。先测量全核 CO 为 `0` 时的基准，再将待测核心设为 `0`、其余核心设为本轮负压下限，逐个采样。
+2. 在每个 CCD 内按排名比较测量值，结合电压容差选出参考核心，锁定本轮参考电压。
+3. 逐核尝试候选 CO，检查写入后的读回值和采样质量。达到容差、跨过参考电压或触及下限时，选定该核心的结果。
+4. 按需继续测试更低的目标电压，或测量 17 个频点的调校曲线。
+5. **有效完成**时尝试恢复原 CO 和型号标准 FMax。**取消、失败或结果无效**时尝试恢复原 CO 和原 FMax。核对恢复状态后，再查看结果或选择应用。
+
+## 系统结构
+
+```mermaid
+flowchart LR
+    UI[WPF 桌面界面] --> Engine[本地计算引擎]
+    Engine -->|测量请求| Run[硬件执行器]
+    Run -->|读回与样本| Engine
+    Run --> SMU[Arca / CPU SMU]
+    Run --> Sensor[电压传感器]
+    Run --> Load[负载进程]
+    UI --> History[SQLite 本机历史]
+    History --> Report[JSON / CSV 报告]
+```
+
+在 **软件设置 → 历史** 查看每一步的读回、采样和恢复记录，或导出报告。默认数据目录为 `%ProgramData%\CurveAlign\Local`。日志和备份可能包含硬件信息，备份 ZIP 未整体加密，请私下保存。
 
 ## 从源码构建
 
-需要 `global.json` 指定的 .NET 10 SDK 和 Python 3.10+。以下命令从仓库根目录运行，macOS 或 Linux 可将 `python` 换为 `python3`。普通解决方案构建覆盖桌面等七个项目。完整分发还会构建独立的 Arca、ZenStates-Core 及用于审查的工具。
+使用 `global.json` 指定的 .NET 10 SDK 和 Python 3.10+，在仓库根目录运行以下命令。
 
 ```sh
-python scripts/prepare_inputs.py --fetch
-dotnet restore CurveAlign.sln --locked-mode
-dotnet build CurveAlign.sln -c Debug --no-restore
-dotnet build CurveAlign.sln -c Release --no-restore
-dotnet restore third_party/ryzen-smu-cli.Tests --locked-mode
-dotnet test third_party/ryzen-smu-cli.Tests -c Release --no-restore
-python scripts/build_windows.py
+python scripts/build_windows.py --fetch
 python scripts/check_offline.py dist/CurveAlign-1.0.0-local.3-win-x64.zip
 ```
 
-打包也可直接运行 `python scripts/build_windows.py --fetch`。仅构建时获取锁定的 NuGet 依赖和两项外部输入。后者缓存于 `.inputs/`，哈希及来源见 `scripts/inputs.json`。已填充 SDK、NuGet 和输入缓存的机器可用 `python scripts/build_windows.py --offline` 正式离线重建。建议在联网环境另做依赖安全审计。`dist/` 内有 Windows 包、源码包和各自的 SHA-256。用户运行时无需 Python、SDK、网络或私有服务。
+Windows 包、对应源码及校验值写入 `dist/`。复现已发布版本请使用[对应标签](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.3)。[开发与离线构建](docs/Development.md) · [验证记录](docs/Verification.md) · [组件与源码](SOURCE-ACCESS.md)
 
-完整解压 Windows 包，使用 `CurveAlign.exe` 启动。第三方声明、源码、校验工具和摘要应随包保留。见 [验证步骤](docs/Verification.md) 和 [Windows 验收表](docs/Windows-checklist.md)。软件设置中可离线查看许可、无担保声明和重建方法。
+## 项目沿革与许可
 
-## 本地 Legacy 兼容入口
+[项目沿革](HISTORY.md)按开发线收录早期版本、开发日志和提交记录。当前版本的变化见[更新日志](CHANGELOG.md)。
 
-默认 Arca 由 0.5.0 源码迁移至 .NET 10，支持 FMax、调校曲线、硬件信息和重负载遥测。Legacy 只作用户主动选择的兼容路径，不随包分发。已有旧设置若指定 Legacy，缺件时会提示并停止对应操作。要换后端，先关闭已有的开机应用。
-
-若确实持有可合法使用的原版 Legacy 0.1.3 x64 文件，可在解压目录运行以下命令。将示例源目录改为自己保存的文件夹。
-
-```powershell
-python .\scripts\prepare_legacy.py --source "D:\Previous\ryzen-smu-cli-legacy" --application .
-```
-
-脚本只在本地创建 `local-backends/legacy-0.1.3/`，核对原文件哈希，生成 .NET 10 运行配置，不复制旧 32 位驱动，不改用户设置，不执行旧程序。旧 DLL 仍含 WinRing0 资源。此兼容组合须另做 Windows 验证，无法加载时应停止。不要把该目录加入新项目、分发包或镜像。Legacy 不支持 FMax，重负载遥测继续依赖 Arca。
-
-## 本机数据
-
-默认根目录为 `%ProgramData%\CurveAlign\Local`。应用依赖 Windows 权限控制、DPAPI、单实例和恢复标志。计算记录、数据库和日志含硬件信息，并非全部加密。备份 ZIP 也没有整体加密。不要将这些文件提交到代码仓库。
-
-## 许可与项目沿革
-
-第一方代码按 [GPL-3.0-only](LICENSE) 提供，适用法律允许的范围内不提供担保。第三方和品牌声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。详见[原项目版本索引](HISTORY.md)、[贡献说明](CONTRIBUTING.md)及[安全说明](SECURITY.md)。
+CurveAlign 自有代码采用 [GPL-3.0-only](LICENSE)，在适用法律允许的范围内不提供担保。[第三方声明](THIRD_PARTY_NOTICES.md) · [安全说明](docs/SECURITY.md) · [文档目录](docs/README.md)

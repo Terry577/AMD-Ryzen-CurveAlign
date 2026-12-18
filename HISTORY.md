@@ -173,4 +173,4 @@ git log --graph --oneline main
 git show arca/v0.4.3:CHANGELOG.md
 ```
 
-构建当前版本请查看[构建指南](README.en.md)。Use the [build guide](README.en.md) for the current version.
+构建当前版本请查看[构建指南](docs/Development.md)。Use the [build guide](docs/Development.md) for the current version.

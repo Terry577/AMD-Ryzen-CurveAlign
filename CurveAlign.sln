@@ -15,9 +15,9 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CurveAlign.Infrastructure",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CurveAlign.Tools", "src\CurveAlign.Tools\CurveAlign.Tools.csproj", "{F68167D3-C102-420B-AE30-A664CBA1A0B3}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CurveAlign.SensorHelper", "sensor-helper\CurveAlign.SensorHelper.csproj", "{DE8DF6ED-D198-498F-8289-7DAD4EB0883B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CurveAlign.SensorHelper", "src\CurveAlign.SensorHelper\CurveAlign.SensorHelper.csproj", "{DE8DF6ED-D198-498F-8289-7DAD4EB0883B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CurveAlign.WorkloadHelper", "workload-helper\CurveAlign.WorkloadHelper.csproj", "{FE80CCF6-46FC-4CE7-AB7D-C677986EE824}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CurveAlign.WorkloadHelper", "src\CurveAlign.WorkloadHelper\CurveAlign.WorkloadHelper.csproj", "{FE80CCF6-46FC-4CE7-AB7D-C677986EE824}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -63,5 +63,7 @@ Global
 		{D532C560-1A0D-4D59-8A95-DF53E1E48840} = {10108604-6BCC-47B8-AC51-2CE87A23F284}
 		{EE8ED7FD-120A-4FB4-8113-31F4866426D2} = {10108604-6BCC-47B8-AC51-2CE87A23F284}
 		{F68167D3-C102-420B-AE30-A664CBA1A0B3} = {10108604-6BCC-47B8-AC51-2CE87A23F284}
+		{DE8DF6ED-D198-498F-8289-7DAD4EB0883B} = {10108604-6BCC-47B8-AC51-2CE87A23F284}
+		{FE80CCF6-46FC-4CE7-AB7D-C677986EE824} = {10108604-6BCC-47B8-AC51-2CE87A23F284}
 	EndGlobalSection
 EndGlobal

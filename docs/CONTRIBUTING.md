@@ -2,7 +2,7 @@
 
 By submitting changes, confirm that you have permission to contribute them under the license of the affected files. CurveAlign code is GPL-3.0-only. Preserve third-party terms and sources. Keep the CLI boundary, local-only operation, manual confirmations, CPU limits, readback, recovery behavior and bilingual UI. Do not include user data, machine identifiers, release binaries, driver payloads, credentials or private archives.
 
-Start with the commands in [README.en.md](README.en.md) and [the source map](SOURCE-ACCESS.md). Explain hardware coverage and any untested paths. For a hardware change, include a redacted report from an appropriate test system. Do not lower Windows protection to force driver loading.
+Start with the commands in [the build guide](Development.md) and [the source map](../SOURCE-ACCESS.md). Explain hardware coverage and any untested paths. For a hardware change, include a redacted report from an appropriate test system. Do not lower Windows protection to force driver loading.
 
 ## Updating distribution inputs
 

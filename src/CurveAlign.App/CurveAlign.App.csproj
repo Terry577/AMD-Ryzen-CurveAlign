@@ -8,7 +8,7 @@
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>..\..\logo.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
     <AssemblyName>CurveAlign</AssemblyName>
     <RootNamespace>CurveAlign.App</RootNamespace>
     <Version>1.0.0-local.3</Version>
@@ -22,8 +22,8 @@
     <ProjectReference Include="..\CurveAlign.Infrastructure\CurveAlign.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Resource Include="..\..\logo.png" Link="Assets\logo.png" />
-    <Resource Include="..\..\logo.ico" Link="Assets\logo.ico" />
+    <Resource Include="Assets\logo.png" Link="Assets\logo.png" />
+    <Resource Include="Assets\logo.ico" Link="Assets\logo.ico" />
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CurveAlign.CHANGELOG.md" />
     <EmbeddedResource Include="..\..\CHANGELOG.en.md" LogicalName="CurveAlign.CHANGELOG.en.md" />
     <EmbeddedResource Include="../../LICENSE" LogicalName="CurveAlign.LICENSE" />
