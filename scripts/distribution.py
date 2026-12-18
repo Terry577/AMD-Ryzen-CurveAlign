@@ -119,13 +119,13 @@ def check_framework(files, exe):
                  if exe == "CurveAlign" else {"Microsoft.NETCore.App"}), f"Unexpected framework {exe}")
 
 
-def record_packages(area, files, ledger, notices):
+def record_packages(area, files, ledger, notices, build_root):
     folder, exe = PROJECTS[area]
     check_framework(files, exe)
     deps = json.loads(files[exe + ".deps.json"])
     target = deps["runtimeTarget"]["name"]
     require(target.endswith("/win-x64") and "v10.0" in target, target)
-    assets = json.loads((ROOT / folder / "obj/project.assets.json").read_bytes().decode("utf-8-sig"))
+    assets = json.loads((build_root / folder / "obj/project.assets.json").read_bytes().decode("utf-8-sig"))
     owned = {exe + ext for ext in (".dll", ".deps.json", ".runtimeconfig.json")}
     if area != "desktop":
         owned.add(exe + ".exe")

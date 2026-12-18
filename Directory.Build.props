@@ -13,6 +13,7 @@
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <NuGetAuditMode>all</NuGetAuditMode>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 </Project>

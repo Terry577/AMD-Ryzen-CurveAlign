@@ -2,6 +2,7 @@
 """Build the framework-dependent Windows x64 distribution with corresponding source."""
 import argparse
 import json
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -9,16 +10,16 @@ import tempfile
 import check_offline
 from distribution import (DOCS, PROJECTS, ROOT, SOURCE, VERSION, digest, encode, record_packages,
                           require, source_inventory, validate_resources, zipped)
-from prepare_inputs import SPEC, prepare
+from prepare_inputs import CACHE, SPEC, prepare
 
 
-def dotnet(*arguments, capture=False):
-    return subprocess.run(["dotnet", *map(str, arguments)], cwd=ROOT, check=True,
+def dotnet(root, *arguments, capture=False):
+    return subprocess.run(["dotnet", *map(str, arguments)], cwd=root, check=True,
                           stdout=subprocess.PIPE if capture else None).stdout
 
 
-def publish(project, destination, *options):
-    dotnet("publish", project, "-c", "Release", "-r", "win-x64", "--self-contained", "false",
+def publish(root, project, destination, *options):
+    dotnet(root, "publish", project, "-c", "Release", "-r", "win-x64", "--self-contained", "false",
            "--no-restore", "-p:DebugType=None", "-p:DebugSymbols=false", "-o", destination, *options)
 
 
@@ -30,19 +31,29 @@ def build(stage, offline, fetch):
     check_offline.source_check()
     source = source_inventory()
     prepare(fetch)
+    # Never reuse an IDE, test, or previous publish's bin/obj. Compile the exact files we ship.
+    root = stage / "source"
+    for name, data in source.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    inputs = root / ".inputs"
+    inputs.mkdir()
+    for name in ("inpoutx64.dll", "RyzenSMU.bin", "SmbusPIIX4.bin", "AMDFamily17.bin"):
+        shutil.copyfile(CACHE / name, inputs / name)
     restore = ["--locked-mode"]
     if offline:
         local = stage / "empty-feed"
         local.mkdir()
         restore += ["--source", str(local), "-p:NuGetAudit=false"]
     for project in ("CurveAlign.sln", "third_party/ryzen-smu-cli", "scripts/Inspect"):
-        dotnet("restore", project, *restore)
-    dotnet("build", "scripts/Inspect", "--no-restore", "-c", "Release")
+        dotnet(root, "restore", project, *restore)
+    dotnet(root, "build", "scripts/Inspect", "--no-restore", "-c", "Release")
     parts = stage / "components"
     for name, (project, _) in PROJECTS.items():
         if name != "desktop":
-            publish(project, parts / name)
-    resources = json.loads(dotnet("scripts/Inspect/bin/Release/net10.0/Inspect.dll", parts, capture=True))
+            publish(root, project, parts / name)
+    resources = json.loads(dotnet(root, "scripts/Inspect/bin/Release/net10.0/Inspect.dll", parts, capture=True))
     validate_resources(resources)
     entries = files(parts)
     manifest = [{"path": k, "length": len(v), "sha256": digest(v)} for k, v in sorted(entries.items())]
@@ -51,11 +62,17 @@ def build(stage, offline, fetch):
     bundle = stage / "components.zip"
     bundle.write_bytes(zipped(entries))
     desktop = stage / "desktop"
-    publish("src/CurveAlign.App", desktop, "-p:IncludeNativeLibrariesForSelfExtract=true",
+    publish(root, "src/CurveAlign.App", desktop, "-p:IncludeNativeLibrariesForSelfExtract=true",
             f"-p:ComponentBundlePath={bundle}")
     require({p.name for p in desktop.iterdir()} == {"CurveAlign.exe"}, "Unexpected desktop layout")
     exe = (desktop / "CurveAlign.exe").read_bytes()
     groups = check_offline.package_check(exe)
+    for members in groups.values():
+        for name, data in members.items():
+            if name.startswith(("CurveAlign", "ryzen-smu-cli", "ZenStates-Core")):
+                for folder in (ROOT, root, Path.home()):
+                    for encoding in ("utf-8", "utf-16le"):
+                        require(str(folder).encode(encoding) not in data, f"Local build path in {name}")
     output = {k: v for k, v in source.items() if k in DOCS or k.startswith(("docs/", "notices/"))}
     for name in ("third_party/Arca.LICENSE", "third_party/ZenStates-Core/LICENSE"):
         output["notices/" + name] = source[name]
@@ -66,7 +83,7 @@ def build(stage, offline, fetch):
     output["CurveAlign.exe.sha256"] = (digest(exe) + "  CurveAlign.exe\n").encode()
     ledger = {}
     for area, members in groups.items():
-        record_packages(area, members, ledger, output)
+        record_packages(area, members, ledger, output, root)
     require(set(ledger) == set(SPEC["packages"]), "Reconcile the approved package list")
     output["dependencies.json"] = encode(ledger)
     output["resources.json"] = encode(resources)

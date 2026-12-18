@@ -7,6 +7,7 @@
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <NuGetAuditMode>all</NuGetAuditMode>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <Deterministic>true</Deterministic>
     <CurveAlignInputs Condition="'$(CurveAlignInputs)' == ''">$(MSBuildThisFileDirectory)../.inputs</CurveAlignInputs>
   </PropertyGroup>
