@@ -1,6 +1,6 @@
 # CurveAlign
 
-An offline Windows x64 tool for per-core Curve Optimizer tuning on AMD Ryzen. The desktop, calculation engine and history run locally.
+An offline Windows x64 tool for per-core Curve Optimizer tuning on AMD Ryzen. The desktop interface, calculation engine and history all run on the same computer.
 
 **Unsigned development preview 1.0.0-local.3.** Physical Windows Ryzen testing is pending. Do not enable boot application or use hardware writes on a daily-use PC. Incorrect settings can cause freezes, restarts, boot failures or data loss. Save your work, avoid concurrent tuning tools and use a separate administrator-controlled directory. A completed calculation does not certify stability.
 

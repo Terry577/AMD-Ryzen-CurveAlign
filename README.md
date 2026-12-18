@@ -1,6 +1,6 @@
 # CurveAlign
 
-Windows x64 上的 AMD Ryzen 逐核 Curve Optimizer 调校工具。桌面界面、计算引擎和历史记录均在本机运行。
+Windows x64 上的 AMD Ryzen 逐核 Curve Optimizer 调校工具。桌面界面、计算引擎和历史记录都在本机运行。Debug 和 Release 均可离线使用。
 
 **1.0.0-local.3 是未签名的开发预览。** 还没有在实体 Ryzen 电脑上完成验证。请先阅读[验证记录](docs/Verification.md)。不要在日常主机上尝试写入或启用开机应用。写入错误的 CO 或 FMax 可能导致冻结、重启、启动失败和数据丢失。关闭程序、崩溃和断电后的状态无法保证。计算完成不等于稳定性认证。
 
