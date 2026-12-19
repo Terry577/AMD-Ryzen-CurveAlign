@@ -6,6 +6,27 @@ namespace ryzen_smu_cli.Tests;
 
 public sealed class CriticalSafetyTests
 {
+    // CurveAlign 2026-12-19: no driver loading or hardware access in these checks.
+    [Fact]
+    public void CpuAssemblyExcludesLegacyDriverLoader()
+    {
+        var assembly = typeof(ZenStates.Core.Cpu).Assembly;
+        Assert.Null(assembly.GetType("ZenStates.Core.Drivers.IODriver"));
+        Assert.Null(assembly.GetType("ZenStates.Core.AMD_MMIO"));
+        Assert.DoesNotContain(assembly.GetManifestResourceNames(),
+            name => name.EndsWith(".SmbusPIIX4.bin", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData(0x1Au, 0x44u, 0u, "AM5")]
+    [InlineData(0x1Au, 0x44u, 1u, "1")]
+    [InlineData(0x1Au, 0x20u, 0u, "FPX")]
+    [InlineData(0x17u, 0x44u, 0u, "FPX")]
+    [InlineData(0x19u, 0x21u, 2u, "AM4")]
+    public void PackageDisplayIsScopedToTheQualifiedCpu(
+        uint family, uint model, uint package, string expected) =>
+        Assert.Equal(expected, ZenStatesRyzenController.FormatPackage(family, model, package));
+
     [Fact]
     public void InvalidArgumentsAreRejectedBeforeHardwareInitialization()
     {

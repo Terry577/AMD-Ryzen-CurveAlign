@@ -3,12 +3,6 @@
     "DiskInfoToolkit.Resources.pci.ids.gz": "719b15819752a579f9b365be229d3e09c4d0a3eca83600f95bc8f37275c5864b",
     "DiskInfoToolkit.Resources.usb.ids.gz": "6262e2af5a3f99cf91f8c7d93a0a6ab6a23eef0f92b86ba61320ad1ef3906955"
   },
-  "inputs": {
-    "inpoutx64.dll": {
-      "sha256": "5f27ed4d5cd58a1ee23deeb802e09e73f3a1d884ce2135f6e827f67b171269e7",
-      "url": "https://raw.githubusercontent.com/Terry577/Arca-ryzen-smu-cli/7c9fd93967011d2008513f1cc27be89e19c29273/ryzen-smu-cli/native/win-x64/inpoutx64.dll"
-    }
-  },
   "modules": {
     "sensor-helper/LibreHardwareMonitorLib.dll": {
       "archive_sha256": "b9e05e52c07fd76b7f9db3da0f542b710d55511dc995d4f4ca08e9179b4c4032",
@@ -33,8 +27,7 @@
       "archive_sha256": "d617526457c20a16fde4717d5352bec7bad508009838516c4db997a7c841cbbf",
       "modules": {
         "ZenStates.Core.Resources.PawnIo.AMDFamily17.bin": "099dc01d6db97ea997fec4a461e191cc64b9d7ce47c9d2153c451c56c2adcf50",
-        "ZenStates.Core.Resources.PawnIo.RyzenSMU.bin": "b84eca7f32c63b3d8c14b2c6d45482706df8683aa6f43eb8bead9dc62181d38f",
-        "ZenStates.Core.Resources.PawnIo.SmbusPIIX4.bin": "52cac1b53b450e1e8705777dce69333b8d92db4c2976cb9561da9e9f77302b05"
+        "ZenStates.Core.Resources.PawnIo.RyzenSMU.bin": "b84eca7f32c63b3d8c14b2c6d45482706df8683aa6f43eb8bead9dc62181d38f"
       },
       "release": "https://github.com/namazso/PawnIO.Modules/releases/download/0.2.4/release_0_2_4.zip",
       "version": "0.2.4"

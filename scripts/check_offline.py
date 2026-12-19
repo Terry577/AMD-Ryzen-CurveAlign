@@ -9,7 +9,6 @@ import zlib
 
 from distribution import (CLI, DOCS, NOTICE_FILES, PROJECTS, SOURCE, check_framework,
                           digest, require, safe, source_inventory, unpack, validate_resources)
-from prepare_inputs import SPEC
 
 ROOT = Path(__file__).resolve().parent.parent
 BUNDLE = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
@@ -135,9 +134,12 @@ def package_check(exe):
         for name, data in groups[area].items():
             if name.startswith("CurveAlign") and name.endswith(".dll"):
                 check_data(app[:offset] + app[end+22:] if name == "CurveAlign.dll" else data, name)
-            require(not name.lower().endswith(".sys") and not name.lower().startswith(("winio", "winring", "mono")),
+            require(not name.lower().endswith(".sys") and not name.lower().startswith(("inpout", "winio", "winring", "mono")),
                     f"Excluded file {name}")
-    require(digest(groups[CLI]["inpoutx64.dll"]) == SPEC["inputs"]["inpoutx64.dll"]["sha256"], "Wrong InpOut")
+    zen = groups[CLI]["ZenStates-Core.dll"].lower()
+    for marker in ("inpout", "iodriver", "mapphystolin"):
+        require(all(marker.encode(enc) not in zen for enc in ("ascii", "utf-16le")),
+                f"Legacy I/O code in ZenStates-Core: {marker}")
     print(f"Verified {len(desktop)} host entries and {len(contents)} embedded files")
     return groups
 

@@ -4,6 +4,8 @@ Browse [earlier releases, development logs and commits](HISTORY.md) for the desk
 
 ## Unreleased · Windows read-only testing
 
+- Use PawnIO for Arca CPU access. Remove the InpOut DLL that could install an automatic kernel service during detection. Reject driver payloads during packaging and extraction. Leave existing services under administrator control.
+- Separate catalog FMax from the detection snapshot in compact view. Correct the AM5 label on Granite Ridge desktops without changing the underlying package ID or tuning parameters.
 - Show the Windows processor inventory and a specific missing PawnIO message. Disable Start until hardware, sensor and automatic topology checks pass. Record blocking preflight codes locally.
 - Wait for checkup windows to close between captures. Use isolated fixture preferences and cover both languages, history, backup and the three licensing documents.
 - Keep result rows and progress visible in the minimum detailed layout. Adjust English labels and initial sizes on small desktops.

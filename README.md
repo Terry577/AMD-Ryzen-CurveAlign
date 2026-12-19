@@ -7,6 +7,8 @@ AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
 [English README](README.en.md) · [更新日志](CHANGELOG.md) · [使用指南](docs/Guide.md) · [处理器目录](docs/Compatibility.md) · [架构说明](docs/Architecture.md) · [参与开发](docs/CONTRIBUTING.md)
 
 > [!WARNING]
+> **驱动提示**　已发布的 local.3 在 PawnIO 就绪后首次检测 CPU 时可能静默安装并自动启动 InpOut 驱动。此分支已移除该依赖，请用分支源码构建测试包。已发布的 ZIP 未变更，分支不会自行卸载已有驱动。
+>
 > **当前预览版未签名，尚未完成 Ryzen 实机验证。** 开始计算后，程序会临时写入 CO 和 FMax，可能导致死机、重启或数据丢失。请先备份，在专用测试机上从“检测环境”开始。硬锁或断电时可能无法恢复。计算完成后仍需独立验证稳定性。
 
 ![CurveAlign 详细界面，逐核查看测试 CO、测量电压、参考电压和电压差](docs/images/curvealign-zh.png)

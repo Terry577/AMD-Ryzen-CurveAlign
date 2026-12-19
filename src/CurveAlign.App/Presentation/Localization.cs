@@ -455,6 +455,8 @@ public sealed class Localizer
                 "请等待当前操作完成后再检测硬件信息",
                 "Wait for the current operation to finish before probing hardware information"),
             ["fmax_label"] = ("FMax", "FMax"),
+            ["fmax_standard"] = ("标准 FMax", "Std. FMax"),
+            ["fmax_at_detection"] = ("检测时 {0} MHz", "Detected {0} MHz"),
             ["idle"] = ("空闲", "Idle"),
             ["completed"] = ("已完成", "Completed"),
             ["all"] = ("全部", "All"),

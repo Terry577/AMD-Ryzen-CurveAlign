@@ -7,6 +7,8 @@ Per-core voltage alignment and Curve Optimizer (CO) tuning for AMD Ryzen.
 [简体中文](README.md) · [Changelog](CHANGELOG.en.md) · [User guide](docs/Guide.en.md) · [CPU catalog](docs/Compatibility.md) · [Architecture (中文)](docs/Architecture.md) · [Contributing](docs/CONTRIBUTING.md)
 
 > [!WARNING]
+> **Driver notice**　Once PawnIO is available, CPU detection in the published local.3 ZIP can silently install an automatic InpOut driver service. Use a build from this branch for testing. It removes the dependency and leaves existing services untouched. The published ZIP is unchanged.
+>
 > **This unsigned preview is awaiting tests on physical Ryzen hardware.** Starting a calculation temporarily changes CO and FMax. Unstable settings can cause freezes, resets or data loss. Back up your work and start with **Detect environment** on a dedicated test PC. A hard lock or power loss can prevent recovery. Always validate stability independently.
 
 ![CurveAlign detailed view showing the CO, measured voltage, reference voltage and difference for each core](docs/images/curvealign-en.png)

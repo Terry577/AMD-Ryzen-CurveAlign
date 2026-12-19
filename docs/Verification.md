@@ -8,6 +8,14 @@
 - 程序采用框架依赖模式。发布审核包括 12 个单文件条目、28 个内嵌文件、16 个实际 NuGet 版本的 19 项交付资产和两组 15 个嵌入模块。检查源包、缓存与已知哈希。没有捆绑 .NET 运行库、旧兼容后端或 PawnIO 安装程序。
 - 重放下面的引擎和执行器对照。额外检查组件缓存损坏恢复、无效清单、路径穿越、重复项、意外文件，以及 Legacy 缺失、损坏、额外文件和符号链接拒绝。没有运行旧版驱动或触发硬件写入。
 
+## Windows 实机只读复测
+
+2026-12-19，已安装签名版 PawnIO。在 InpOut 已停止的条件下，独立构建的 Arca 与 WPF 启动、逐核 CO、FMax、电压和温度读取通过。实机数据流也通过应用内解析器。精简界面分别核对目录标准值与检测快照，二者允许不同。见 [Windows 分项记录](Windows-checklist.md)。
+
+- Windows 分支包包含 12 个宿主条目和 27 个内嵌文件。ZenStates 使用两个 CPU 模块，传感器辅助程序保留 12 个模块。静态检查拒绝 InpOut 文件及 ZenStates 内残留的加载器标识。
+- `dotnet test third_party/ryzen-smu-cli.Tests -c Release` 共 19 项。覆盖旧驱动加载器未编入、桌面插槽显示范围以及原有参数和模拟硬件行为。
+- 对照 `Win32_Processor.SocketDesignation` 与 [AMD 的 Granite Ridge 产品资料](https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-7-9800x3d.html)。仅修正 Family 1Ah、Model 44h、封装编号 0 的显示名称。保留移动版与其他型号原先的分支。
+
 ## Windows 界面截图
 
 两种语言的首页截图来自 WPF 的内置示例数据。截图时将渲染区域设为 1380 × 834，只截取主窗口。截图过程没有读写 Ryzen 硬件。

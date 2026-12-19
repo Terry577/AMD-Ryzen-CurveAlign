@@ -75,6 +75,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private bool _enableVoltageLimitTest;
     private int _minimumCoOffset = -40;
     private int _selectedFmaxMhz = 5225;
+    private int? _detectedFmaxMhz;
     private int _applicationDefaultFmaxMhz = 5225;
     private bool _applicationFmaxAvailable;
     private string? _detectedArcaBackendVersion;
@@ -396,6 +397,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public string MainFmaxText => FmaxAvailable
         ? $"{SelectedFmaxMhz.ToString(CultureInfo.CurrentCulture)} MHz"
         : "—";
+    public string DetectedFmaxText => _detectedFmaxMhz is int mhz
+        ? L.Format("fmax_at_detection", mhz)
+        : "";
+    private void SetDetectedFmax(int? mhz)
+    {
+        _detectedFmaxMhz = mhz;
+        RaisePropertyChanged(nameof(DetectedFmaxText));
+    }
     public bool FmaxAvailable
     {
         get => _fmaxAvailable;
@@ -2351,20 +2360,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
         cancellationToken.ThrowIfCancellationRequested();
         var profile = StandardFmaxLookup.Resolve(_hardwareCpu?.Model ?? ProcessorName);
-        if (profile.Matched && profile.FmaxMhz is int fmax)
-        {
-            SetStandardFmax(fmax);
-            return new StandardFmaxResolution(true, fmax, profile.CcdCount, profile.NominalCoreCount);
-        }
+        int? detected = null;
         try
         {
-            // A live FMax alone is insufficient for automatic calculation.
-            SetApplicationDefaultFmax(await arcaBackend.GetFmaxAsync(
-                cancellationToken));
+            detected = await arcaBackend.GetFmaxAsync(cancellationToken);
         }
         catch (BackendException exception)
         {
-            MarkFmaxCatalogUnavailable();
             await LogLocalFailureAsync(
                 "environment_detection",
                 "fmax",
@@ -2372,6 +2374,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 blocking: false,
                 exception);
         }
+        // The detection snapshot must never replace the catalog or a pre-write readback.
+        SetDetectedFmax(detected);
+        if (profile.Matched && profile.FmaxMhz is int fmax)
+        {
+            SetStandardFmax(fmax);
+            return new StandardFmaxResolution(true, fmax, profile.CcdCount, profile.NominalCoreCount);
+        }
+        if (detected is int fallback)
+            SetApplicationDefaultFmax(fallback);
+        else
+            MarkFmaxCatalogUnavailable();
         return null;
     }
 
@@ -2417,6 +2430,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     internal void MarkFmaxCatalogUnavailable()
     {
+        SetDetectedFmax(null);
         FmaxAvailable = false;
         _applicationFmaxAvailable = false;
     }
@@ -2564,6 +2578,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Sensors.Add(sensor);
         SelectedSensor = sensor;
         SetStandardFmax(5225);
+        SetDetectedFmax(5250);
     }
 
     internal void PrepareDualCcdForScreenshot(int ccdId)
