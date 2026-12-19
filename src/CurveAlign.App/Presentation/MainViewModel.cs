@@ -138,7 +138,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         ValidateRankingCommand = new RelayCommand(ValidateRanking, () => IsIdle);
         StartCommand = new AsyncCommand(
             StartAlignmentAsync,
-            () => ProductionActionsAllowed && IsIdle,
+            () => ProductionActionsAllowed && IsIdle &&
+                  HardwareEnvironmentReady(requireComponents: true) &&
+                  SelectedSensor is not null && _hardwareCcdTopology is not null &&
+                  string.IsNullOrWhiteSpace(_automaticCalculationTopologyError),
             HandleCommandError);
         StopCommand = new RelayCommand(
             StopAlignment,
@@ -316,6 +319,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 CurrentSensorText = value?.SensorName ?? "—";
                 CurrentVoltageText = value?.VoltageText ?? "—";
+                StartCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -348,7 +352,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             MinimumCoOffset = SamplingProfiles.CoFloor(value);
         }
     }
-    public bool UseInternalWorkload { get => _useInternalWorkload; set => SetProperty(ref _useInternalWorkload, value); }
+    public bool UseInternalWorkload
+    {
+        get => _useInternalWorkload;
+        set
+        {
+            if (SetProperty(ref _useInternalWorkload, value))
+                RaiseCommandStates();
+        }
+    }
     public bool UseMeasuredRanking { get => _useMeasuredRanking; set => SetProperty(ref _useMeasuredRanking, value); }
     public bool EnableVoltageLimitTest { get => _enableVoltageLimitTest; set => SetProperty(ref _enableVoltageLimitTest, value); }
     public int MinimumCoOffset
@@ -367,8 +379,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         L.Language == UiLanguage.ZhCn
             ? $"间隔 {_settings.SampleIntervalMilliseconds} ms    等待 {_settings.SettleTimeSeconds:G} s    " +
               $"采样 {_settings.SampleWindowSeconds:G} s    容差 ±{_settings.VoltageToleranceV * 1000:G} mV"
-            : $"Interval {_settings.SampleIntervalMilliseconds} ms    Settle {_settings.SettleTimeSeconds:G} s    " +
-              $"Sample {_settings.SampleWindowSeconds:G} s    Tolerance ±{_settings.VoltageToleranceV * 1000:G} mV";
+            : $"Interval {_settings.SampleIntervalMilliseconds} ms   Settle {_settings.SettleTimeSeconds:G} s   " +
+              $"Sample {_settings.SampleWindowSeconds:G} s   Tolerance ±{_settings.VoltageToleranceV * 1000:G} mV";
     public string CoFloorSummary => MinimumCoOffset.ToString(CultureInfo.InvariantCulture);
     public string SearchSummary =>
         L.Format("mode_search", MinimumCoOffset);
@@ -537,11 +549,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             try
             {
-                _settings = await _settingsStore.LoadAsync(CancellationToken.None);
-            }
-            catch (InvalidDataException) when (IsScreenshotMode)
-            {
-                _settings = new ProductSettings();
+                _settings = IsScreenshotMode
+                    ? new ProductSettings()
+                    : await _settingsStore.LoadAsync(CancellationToken.None);
             }
             catch (InvalidDataException)
             {
@@ -2052,6 +2062,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var primaryBlockingFailureReported = false;
         _detectedLegacyBackendVersion = null;
         _system = WindowsSystemProbe.CollectSystemSnapshot();
+        // Windows inventory is display-only. SMU indices still require a successful probe.
+        ProcessorName = string.IsNullOrWhiteSpace(_system.CpuModel) ? "—" : _system.CpuModel;
+        CoreThreadText = "—";
+        CoreRows.Clear();
+        VisibleCoreRows.Clear();
         AdministratorText = _system.IsAdministrator ? L["yes"] : L["no"];
         SmuStatus = L["not_ready"];
         SetVoltageSourceStatus(ready: false);
@@ -2061,13 +2076,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             try
             {
                 _topology = WindowsSystemProbe.CollectTopology();
-                CoreRows.Clear();
-                VisibleCoreRows.Clear();
+                CoreThreadText = $"{_topology.PhysicalCores.Count} / {_topology.LogicalProcessorCount}";
             }
             catch (Exception exception)
             {
-                ProcessorName = "—";
-                CoreThreadText = "—";
                 _hardwareInfoError = exception.Message;
                 primaryBlockingFailureReported = true;
                 await LogLocalFailureAsync(
@@ -2078,14 +2090,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     exception);
             }
         }
-        else
-        {
-            ProcessorName = "—";
-            CoreThreadText = "—";
-            CoreRows.Clear();
-            VisibleCoreRows.Clear();
-        }
-
         if (_system.WindowsSupported &&
             _system.IsAdministrator &&
             _topology is not null)
@@ -2157,13 +2161,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 }
                 catch (Exception exception)
                 {
-                    SmuStatus = L["not_ready"];
                     var pawnIoMissing = exception.ToString().Contains(
                         "PawnIO",
                         StringComparison.OrdinalIgnoreCase) &&
                         exception.ToString().Contains(
                             "not installed",
                             StringComparison.OrdinalIgnoreCase);
+                    SmuStatus = L[pawnIoMissing ? "pawnio_missing" : "not_ready"];
                     _hardwareInfoError = pawnIoMissing
                         ? L.Language == UiLanguage.ZhCn
                             ? "未检测到 PawnIO。请另行获取官方安装程序，核对数字签名并完成安装。重新启动 CurveAlign 后再检测环境。"
@@ -3321,6 +3325,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             row.Status = L["matched"];
         }
         PhaseText = L["completed"];
+        Progress = 100;
         ResultStatusVisible = false;
     }
 
@@ -3493,7 +3498,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         try
         {
-            if (_logger is not null)
+            if (_logger is null)
+            {
+                // No calculation session exists during startup. Avoid recording raw helper
+                // output (paths, hardware details) in the preflight log.
+                var diagnostics = new ApplicationAuditWriter(Path.Combine(LogsRoot, "diagnostics.jsonl"));
+                await diagnostics.WriteAsync(code, false, new Dictionary<string, object?>
+                {
+                    ["stage"] = stage,
+                    ["component"] = subsystem,
+                }, CancellationToken.None);
+            }
+            else
                 await _logger.WriteAsync("error", code, new Dictionary<string, object?>
                 {
                     ["stage"] = stage,
@@ -3501,7 +3517,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     ["detail"] = detail ?? exception?.Message,
                 });
         }
-        catch (Exception error) when (error is IOException or ObjectDisposedException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or ObjectDisposedException or UnauthorizedAccessException)
         {
             Debug.WriteLine(error.Message);
         }

@@ -31,7 +31,9 @@ public sealed class ApplicationAuditWriter
         await Gate.WaitAsync(cancellationToken);
         try
         {
+            MachineOnlyFileAcl.RejectReparsePoints(_path);
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            MachineOnlyFileAcl.RejectReparsePoints(_path);
             await File.AppendAllTextAsync(path: _path, contents: line, cancellationToken);
         }
         finally

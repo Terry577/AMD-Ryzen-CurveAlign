@@ -15,6 +15,7 @@ public partial class ResultApplicationWindow : Window, IAsyncDisposable
     public ResultApplicationWindow(MainViewModel host)
     {
         InitializeComponent();
+        WindowLayout.Fit(this, Width, Height, MinWidth, MinHeight);
         _viewModel = new ResultApplicationViewModel(host);
         DataContext = _viewModel;
         ResultSourceHost.Content = new ResultApplicationSourceView(_viewModel);

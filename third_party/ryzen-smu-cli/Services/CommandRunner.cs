@@ -65,9 +65,9 @@ internal sealed class CommandRunner
                 "PawnIO is required for Ryzen SMU access but is not installed.");
             _error.WriteLine(
                 "Install the signed PawnIO driver from https://pawnio.eu/.");
-            _error.WriteLine(
-                "The self-contained-with-pawnio release package includes the official " +
-                "installer. Run it interactively as an administrator, then retry this command.");
+            // CurveAlign modification 2026-12-19: the local package has no driver installer.
+            _error.WriteLine("CurveAlign does not include or install the driver. " +
+                "Verify the official installer's digital signature before use.");
             return (int)ExitCode.InitializationFailed;
         }
         catch (Exception ex)

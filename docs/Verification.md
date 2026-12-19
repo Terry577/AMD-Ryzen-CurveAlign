@@ -12,7 +12,11 @@
 
 两种语言的首页截图来自 WPF 的内置示例数据。截图时将渲染区域设为 1380 × 834，只截取主窗口。截图过程没有读写 Ryzen 硬件。
 
-完整截图模式仍有一个已知问题。在 Windows 上运行 `dotnet CurveAlign.dll --screenshot-suite <输出目录>` 时，生成常规体检窗口后再打开窄版体检窗口，可能会触发 `Only one Tuning Checkup session may be active.`。此现象出现在连续截图流程中，常规交互仍需单独验证。
+预览版对应代码在 Windows 上连续截图时，生成常规体检窗口后再打开窄版窗口会触发 `Only one Tuning Checkup session may be active.`。首次 Closing 需要异步释放体检会话，Close 返回时会话仍可能占用。Windows 测试分支在打开下一个示例前等待 Closed，保留单会话检查，等待上限 15 秒。
+
+在交互式 Windows 桌面关闭其他 CurveAlign 实例，构建 Release 后执行 `python scripts/check_windows_ui.py`。脚本分别以简体中文和英文检查 27 个 PNG 输出、许可页切换和首页语言差异。手工检查可运行 `dotnet src/CurveAlign.App/bin/Release/net10.0-windows/win-x64/CurveAlign.dll --screenshot-suite dist/ui-en en-US`，中文改用独立目录和 `zh-CN`。截图使用默认示例设置，不读取已保存的偏好。图中的电压、负载和开机状态均为示例。
+
+Windows 第一轮覆盖范围见[验收记录](Windows-checklist.md)。分支修改未更新原预发布附件。
 
 ## 迁移阶段的既有验证记录
 

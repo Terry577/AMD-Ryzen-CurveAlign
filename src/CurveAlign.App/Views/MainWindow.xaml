@@ -283,9 +283,9 @@
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="2.4*" />
+            <ColumnDefinition Width="1*" />
             <ColumnDefinition Width="0.8*" />
-            <ColumnDefinition Width="0.8*" />
-            <ColumnDefinition Width="2.4*" />
+            <ColumnDefinition Width="2.2*" />
             <ColumnDefinition Width="1.2*" />
             <ColumnDefinition Width="1.6*" />
           </Grid.ColumnDefinitions>
@@ -440,11 +440,11 @@
                                   ElementStyle="{StaticResource ResultCellText}" />
               <DataGridTextColumn Header="测试 CO" Binding="{Binding TestCo}" Width="72"
                                   ElementStyle="{StaticResource ResultCellText}" />
-              <DataGridTextColumn Header="测量电压" Binding="{Binding MeasuredVoltageText}" Width="105"
+              <DataGridTextColumn Header="测量电压" Binding="{Binding MeasuredVoltageText}" Width="132"
                                   ElementStyle="{StaticResource ResultCellText}" />
-              <DataGridTextColumn Header="参考电压" Binding="{Binding ReferenceVoltageText}" Width="105"
+              <DataGridTextColumn Header="参考电压" Binding="{Binding ReferenceVoltageText}" Width="132"
                                   ElementStyle="{StaticResource ResultCellText}" />
-              <DataGridTextColumn Header="电压差" Binding="{Binding VoltageDeltaText}" Width="88"
+              <DataGridTextColumn Header="电压差" Binding="{Binding VoltageDeltaText}" Width="104"
                                   ElementStyle="{StaticResource ResultCellText}" />
               <DataGridTextColumn x:Name="StatusColumn"
                                   Header="状态"

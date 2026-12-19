@@ -28,6 +28,6 @@ CurveAlign adapts the Arca and ZenStates build projects to .NET 10 x64, supplies
 
 ## Separate prerequisites and optional tools
 
-The official [PawnIO](https://pawnio.eu/) system driver is a separately installed product. Its [binary licensing](https://github.com/namazso/PawnIO.Modules/wiki/Using-PawnIO-Modules) differs from the module source terms. The optional user-provided Legacy backend is not distributed. Its use remains subject to the original licenses. See [upstream 0.1.3](https://github.com/rawhide-kobayashi/ryzen-smu-cli/tree/39413e27658223b27470196ed0f2b35c1d966899) and its [ZenStates revision](https://github.com/irusanov/ZenStates-Core/tree/878e742980b7e0c92b16612fc3702694ce7d3b38).
+The official [PawnIO](https://pawnio.eu/) system driver is a separately installed product. The local Arca CLI diagnostic was updated on 2026-12-19 to clarify that the installer is separate. PawnIO's [binary licensing](https://github.com/namazso/PawnIO.Modules/wiki/Using-PawnIO-Modules) differs from the module source terms. The optional user-provided Legacy backend is not distributed. Its use remains subject to the original licenses. See [upstream 0.1.3](https://github.com/rawhide-kobayashi/ryzen-smu-cli/tree/39413e27658223b27470196ed0f2b35c1d966899) and its [ZenStates revision](https://github.com/irusanov/ZenStates-Core/tree/878e742980b7e0c92b16612fc3702694ce7d3b38).
 
 No HWiNFO, Ryzen Master SDK, AMD uProf, or other vendor comparison tool is bundled. Product and company names identify compatibility or provenance. No vendor endorsement is implied.

@@ -22,6 +22,7 @@ public partial class SettingsWindow : SmoothWindow
     public SettingsWindow(MainViewModel viewModel)
     {
         InitializeComponent();
+        WindowLayout.Fit(this, Width, Height, Width, Height);
         _viewModel = viewModel;
         Title = viewModel.L.Language == UiLanguage.ZhCn ? "软件设置" : "Settings";
         SelectTag(LanguageCombo, viewModel.Settings.UiLanguage.ToString());
@@ -330,7 +331,10 @@ public partial class SettingsWindow : SmoothWindow
                 StringComparison.OrdinalIgnoreCase));
     }
 
-    private void OpenLicense_Click(object sender, RoutedEventArgs e)
+    private void OpenLicense_Click(object sender, RoutedEventArgs e) =>
+        CreateLicenseWindow().ShowDialog();
+
+    internal Window CreateLicenseWindow(int selectedTab = 0)
     {
         var chinese = _viewModel.L.Language == UiLanguage.ZhCn;
         var tabs = new TabControl { Margin = new Thickness(12) };
@@ -342,9 +346,8 @@ public partial class SettingsWindow : SmoothWindow
                  })
         {
             using var input = Assembly.GetExecutingAssembly()
-                .GetManifestResourceStream($"CurveAlign.{resource}");
-            if (input is null)
-                continue;
+                .GetManifestResourceStream($"CurveAlign.{resource}")
+                ?? throw new InvalidDataException($"Missing embedded document: {resource}");
             using var reader = new StreamReader(input);
             var text = new TextBox
             {
@@ -356,7 +359,8 @@ public partial class SettingsWindow : SmoothWindow
             };
             tabs.Items.Add(new TabItem { Header = label, Content = text });
         }
-        var dialog = new SmoothWindow
+        tabs.SelectedIndex = selectedTab;
+        return new SmoothWindow
         {
             Title = chinese ? "CurveAlign · 许可、无担保声明与源码" : "CurveAlign · Licenses, warranty and source",
             Owner = this,
@@ -365,7 +369,6 @@ public partial class SettingsWindow : SmoothWindow
             Height = Math.Min(660, SystemParameters.WorkArea.Height * 0.9),
             Content = tabs
         };
-        dialog.ShowDialog();
     }
 
     private static string ReadChangelog(UiLanguage language)

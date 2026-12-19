@@ -221,6 +221,12 @@ public partial class App : Application
             Shutdown(exitCode);
             return;
         }
+        if (screenshotRequest.IsValid && e.Args.Length > screenshotIndex + 2 &&
+            e.Args[screenshotIndex + 2] is "en-US" or "zh-CN")
+        {
+            System.Globalization.CultureInfo.CurrentUICulture =
+                System.Globalization.CultureInfo.GetCultureInfo(e.Args[screenshotIndex + 2]);
+        }
         var window = new MainWindow(
             components.ComponentRoot,
             components.DotnetRoot,
@@ -294,9 +300,10 @@ public partial class App : Application
                     window.PrepareLiveStateForScreenshot();
                 if (!ReferenceEquals(screenshotWindow, window))
                     await Task.Delay(300);
-                SaveScreenshot(screenshotWindow, path);
-                if (!ReferenceEquals(screenshotWindow, window))
-                    screenshotWindow.Close();
+                if (ReferenceEquals(screenshotWindow, window))
+                    SaveScreenshot(window, path);
+                else
+                    await CaptureAndCloseAsync(screenshotWindow, path);
                 window.Close();
             }
             catch (Exception exception)
@@ -507,6 +514,8 @@ public partial class App : Application
         mainWindow.SetDetailedView(false);
         SaveScreenshot(mainWindow, Path.Combine(directory, "main.png"));
         SaveScreenshot(mainWindow, Path.Combine(directory, "main-compact.png"));
+        mainWindow.SetMinimumDetailedSizeForScreenshot();
+        SaveScreenshot(mainWindow, Path.Combine(directory, "main-detailed-min.png"));
         mainWindow.SetDetailedView(true);
         SaveScreenshot(mainWindow, Path.Combine(directory, "main-detailed.png"));
         mainWindow.PrepareLiveStateForScreenshot();
@@ -518,6 +527,8 @@ public partial class App : Application
             ("settings-general.png", () => mainWindow.OpenSettingsForScreenshot(0)),
             ("settings-about.png", () => mainWindow.OpenSettingsForScreenshot(1)),
             ("settings-changelog.png", () => mainWindow.OpenSettingsForScreenshot(2)),
+            ("settings-history.png", () => mainWindow.OpenSettingsForScreenshot(3)),
+            ("settings-backup.png", () => mainWindow.OpenSettingsForScreenshot(4)),
             ("confirmation.png", mainWindow.OpenConfirmationForScreenshot),
             ("hardware-info.png", mainWindow.OpenHardwareInfoForScreenshot),
             ("result-application.png", mainWindow.OpenResultApplicationForScreenshot),
@@ -538,8 +549,35 @@ public partial class App : Application
         {
             var window = item.Open();
             await Task.Delay(250);
-            SaveScreenshot(window, Path.Combine(directory, item.Name));
+            if (window is SettingsWindow settings && item.Name == "settings-about.png")
+            {
+                string[] names = ["license", "notices", "source"];
+                for (var i = 0; i < names.Length; i++)
+                {
+                    var document = settings.CreateLicenseWindow(i);
+                    document.Show();
+                    await Task.Delay(250);
+                    await CaptureAndCloseAsync(document, Path.Combine(directory, names[i] + ".png"));
+                }
+            }
+            await CaptureAndCloseAsync(window, Path.Combine(directory, item.Name));
+        }
+    }
+
+    private static async Task CaptureAndCloseAsync(Window window, string path)
+    {
+        // Checkup cancels the first Closing event while its session drains.
+        // Wait for the actual close before opening another fixture.
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
+        try
+        {
+            SaveScreenshot(window, path);
+        }
+        finally
+        {
             window.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(15));
         }
     }
 

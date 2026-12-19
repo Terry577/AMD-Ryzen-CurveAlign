@@ -44,6 +44,7 @@ public sealed class LastAppliedConfigurationStore
     public async Task<AppliedConfiguration?> LoadAsync(
         CancellationToken cancellationToken)
     {
+        MachineOnlyFileAcl.RejectReparsePoints(_path);
         if (!File.Exists(_path))
             return null;
 
@@ -121,14 +122,15 @@ public sealed class LastAppliedConfigurationStore
             }
 
             var directory = Path.GetDirectoryName(_path)!;
+            MachineOnlyFileAcl.RejectReparsePoints(_path);
             Directory.CreateDirectory(directory);
             _applyAcl(directory);
-            var temporary = _path + ".tmp";
+            var temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
             try
             {
                 await using (var stream = new FileStream(
                                  temporary,
-                                 FileMode.Create,
+                                 FileMode.CreateNew,
                                  FileAccess.Write,
                                  FileShare.None,
                                  4096,
@@ -139,6 +141,7 @@ public sealed class LastAppliedConfigurationStore
                     await stream.FlushAsync(cancellationToken);
                 }
                 _applyAcl(temporary);
+                MachineOnlyFileAcl.RejectReparsePoints(_path);
                 // The temporary file already carries the final ACL. Keep the
                 // atomic move as the commit point: nothing may throw after the
                 // previous cache has been replaced.
@@ -171,6 +174,7 @@ public sealed class LastAppliedConfigurationStore
 
     public void Delete()
     {
+        MachineOnlyFileAcl.RejectReparsePoints(_path);
         if (File.Exists(_path))
             File.Delete(_path);
     }

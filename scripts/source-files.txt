@@ -43,6 +43,7 @@ scripts/Inspect/Program.cs
 scripts/Inspect/packages.lock.json
 scripts/build_windows.py
 scripts/check_offline.py
+scripts/check_windows_ui.py
 scripts/distribution.py
 scripts/index_sources.py
 scripts/inputs.json
@@ -116,6 +117,7 @@ src/CurveAlign.App/Views/TuningCheckupButtonView.xaml.cs
 src/CurveAlign.App/Views/TuningCheckupSparkline.cs
 src/CurveAlign.App/Views/TuningCheckupWindow.xaml
 src/CurveAlign.App/Views/TuningCheckupWindow.xaml.cs
+src/CurveAlign.App/Views/WindowLayout.cs
 src/CurveAlign.App/app.manifest
 src/CurveAlign.App/packages.lock.json
 src/CurveAlign.Calculation.Engine/CalculationActionDeadlinePolicy.cs

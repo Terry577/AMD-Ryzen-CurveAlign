@@ -2,6 +2,13 @@
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
 
+## Unreleased · Windows read-only testing
+
+- Show the Windows processor inventory and a specific missing PawnIO message. Disable Start until hardware, sensor and automatic topology checks pass. Record blocking preflight codes locally.
+- Wait for checkup windows to close between captures. Use isolated fixture preferences and cover both languages, history, backup and the three licensing documents.
+- Keep result rows and progress visible in the minimum detailed layout. Adjust English labels and initial sizes on small desktops.
+- Reject reparse points for applied and startup snapshots, hardware cache and audit logs. Correct the bundled Arca message about the separate driver installer.
+
 ## 1.0.0-local.3　2026-12-19
 
 - Licensed CurveAlign code under GPL-3.0-only and moved to .NET 10 LTS. Install the x64 Desktop Runtime separately.

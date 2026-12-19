@@ -99,20 +99,14 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         _isDetailedView = detailed;
         CompactView.Visibility = detailed ? Visibility.Collapsed : Visibility.Visible;
         DetailedView.Visibility = detailed ? Visibility.Visible : Visibility.Collapsed;
-        var workArea = SystemParameters.WorkArea;
         if (detailed)
         {
-            MinWidth = 960;
-            MinHeight = 640;
-            Width = Math.Min(DetailedWidth, Math.Max(960, workArea.Width - 24));
-            Height = Math.Min(DetailedHeight, Math.Max(640, workArea.Height - 24));
+            WindowLayout.Fit(this, DetailedWidth, DetailedHeight, 960, 640, preserveCenter: true);
+            WindowLayout.Scale(this, DetailedWidth, DetailedHeight);
         }
         else
         {
-            MinWidth = 560;
-            MinHeight = 380;
-            Width = Math.Min(CompactWidth, Math.Max(560, workArea.Width - 24));
-            Height = Math.Min(CompactHeight, Math.Max(380, workArea.Height - 24));
+            WindowLayout.Fit(this, CompactWidth, CompactHeight, 560, 380, preserveCenter: true);
         }
     }
 
@@ -123,6 +117,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         SetDetailedView(true);
         Width = MinWidth;
         Height = MinHeight;
+        WindowLayout.Scale(this, DetailedWidth, DetailedHeight);
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
