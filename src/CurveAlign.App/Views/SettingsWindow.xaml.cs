@@ -60,8 +60,8 @@ public partial class SettingsWindow : SmoothWindow
             ? "• 计算与用户配置的 CO 限制为 -50 到 0，并在每次写入后读回验证；测试前已有的每核 CO 会单独保存。"
             : "• Calculated and user-configured CO targets remain limited to -50 through 0 and are verified after every write; each pre-run CO value is saved separately.";
         RecoveryDescription.Text = chinese
-            ? "计算结束恢复原 CO。有效完成恢复标准 FMax，取消或失败恢复原 FMax。断电或系统崩溃时可能无法恢复。"
-            : "Restore original CO. Valid results restore standard FMax. Cancellation or failure restores the original FMax. A crash or power loss can prevent recovery.";
+            ? "计算结束尝试恢复原 CO 和 FMax。可在开始前选择仅在有效完成后采用标准 FMax。断电或死机可能导致恢复失败。"
+            : "Restore the original CO and FMax. You can choose catalog FMax for a valid result before starting. A crash or power loss can prevent recovery.";
         StorageDescription.Text = chinese
             ? "配置、曲线和报告只保存在本机。切换语言会重启应用，切换后端会重新检测。"
             : "Configurations, curves and reports stay on this PC. Changing language restarts the app. Changing backend reruns detection.";

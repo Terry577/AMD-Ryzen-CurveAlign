@@ -41,8 +41,10 @@ notices/Microsoft-MIT.txt
 scripts/Inspect/Inspect.csproj
 scripts/Inspect/Program.cs
 scripts/Inspect/packages.lock.json
+scripts/WindowsSafety.cs
 scripts/build_windows.py
 scripts/check_offline.py
+scripts/check_windows_safety.py
 scripts/check_windows_ui.py
 scripts/distribution.py
 scripts/index_sources.py

@@ -66,7 +66,8 @@ public sealed record CalculationStartRequest(
     CalculationCpu Cpu,
     CalculationHardwareState InitialHardware,
     CalculationSettings Settings,
-    bool MeasureCurveSweep = false);
+    bool MeasureCurveSweep = false,
+    bool RestoreInitialFmaxOnSuccess = false);
 
 public sealed record CalculationState(
     string AlgorithmVersion,

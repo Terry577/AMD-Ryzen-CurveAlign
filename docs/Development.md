@@ -16,6 +16,12 @@
 | `data/` · `scripts/` | 型号、输入清单、构建与校验 / Profiles, manifests, packaging and checks |
 | `third_party/` · `notices/` | 第三方源码、测试与声明 / Third-party sources, tests and notices |
 
+## Windows 回归测试 / Windows regression tests
+
+完成下方锁定还原与 Release 构建后，执行 `python scripts/check_windows_ui.py` 检查中英文截图。另在可信的 Windows 管理员终端执行 `python scripts/check_windows_safety.py` 检查隔离的本机数据库、计算与恢复。后者需要管理员权限来设置临时数据库的 ACL。两项均无需真实驱动或负载。
+
+After locked restore and a Release build, run `python scripts/check_windows_ui.py` for both languages. Run `python scripts/check_windows_safety.py` from a trusted Windows administrator shell for the disposable database ACLs, calculation and recovery tests. Both tests run without hardware drivers or workloads.
+
 ## 构建 / Build
 
 使用 `global.json` 指定的 .NET 10 SDK（10.0.405）与 Python 3.10+，从源码根目录执行。macOS 或 Linux 可用 `python3`。常规构建覆盖七个项目，硬件辅助组件由分发脚本单独发布并打包。复现预发布版本请使用对应源码 ZIP 或 [v1.0.0-local.3](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.3) 标签。

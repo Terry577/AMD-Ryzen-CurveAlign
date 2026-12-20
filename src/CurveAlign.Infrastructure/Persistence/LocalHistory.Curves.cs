@@ -56,9 +56,15 @@ public sealed partial class LocalHistory
     {
         using var db = Open();
         using var statement = db.CreateCommand();
+        // Sweep points use the catalog grid even when the user restores a different entry FMax.
+        // Older requests without a restore preference always returned to the standard FMax.
         statement.CommandText = """
             SELECT request,curves FROM sessions WHERE restored IS NOT NULL
-                AND json_extract(restored,'$.FmaxMhz')=$2 AND status='complete' AND environment=$0
+                AND json_valid(request) AND json_valid(restored)
+                AND json_extract(restored,'$.FmaxMhz') = CASE
+                    WHEN json_extract(request,'$.RestoreInitialFmaxOnSuccess') = 1
+                    THEN json_extract(request,'$.InitialHardware.FmaxMhz') ELSE $2 END
+                AND status='complete' AND environment=$0
                 AND topology=$1 AND curves IS NOT NULL ORDER BY finished DESC, id
             """;
         statement.Parameters.AddWithValue("$0", environment);

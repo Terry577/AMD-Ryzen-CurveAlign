@@ -2,6 +2,13 @@
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
 
+## Unreleased · Controlled Windows tests
+
+- Show measured FMax before a calculation and default to restoring both pre-run CO and FMax. Keep catalog FMax as an opt-in for valid results on this run. Reject a changed FMax after confirmation. Record the restore target and source in reports.
+- Check combined Arca restoration with a separate process. Bound retries on cancellation and failed restoration. Support rollback to existing positive CO after a preset save error while continuing to reject positive targets.
+- Keep history curves visible when pre-run FMax differs from the catalog. Explain how to export a saved session again after report I/O errors.
+- Check available memory before a checkup and request a stop when a sample reaches a known model temperature limit. Release the running state even if cleanup fails. Add isolated Windows executor regression tests.
+
 ## Unreleased · Windows read-only testing
 
 - Use PawnIO for Arca CPU access. Remove the InpOut DLL that could install an automatic kernel service during detection. Reject driver payloads during packaging and extraction. Leave existing services under administrator control.

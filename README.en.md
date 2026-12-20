@@ -9,7 +9,7 @@ Per-core voltage alignment and Curve Optimizer (CO) tuning for AMD Ryzen.
 > [!WARNING]
 > **Driver notice**　Once PawnIO is available, CPU detection in the published local.3 ZIP can silently install an automatic InpOut driver service. Use a build from this branch for testing. It removes the dependency and leaves existing services untouched. The published ZIP is unchanged.
 >
-> **This unsigned preview is awaiting tests on physical Ryzen hardware.** Starting a calculation temporarily changes CO and FMax. Unstable settings can cause freezes, resets or data loss. Back up your work and start with **Detect environment** on a dedicated test PC. A hard lock or power loss can prevent recovery. Always validate stability independently.
+> **Physical validation of this unsigned preview is incomplete.** Starting a calculation temporarily changes CO and FMax. Unstable settings can cause freezes, resets or data loss. Back up your work and start with **Detect environment** on a dedicated test PC. A hard lock or power loss can prevent recovery. Always validate stability independently.
 
 ![CurveAlign detailed view showing the CO, measured voltage, reference voltage and difference for each core](docs/images/curvealign-en.png)
 
@@ -42,7 +42,7 @@ Cores on the same Ryzen CPU can need different CO offsets to reach similar volta
 2. Compare measurements in rank order within each CCD. Select a reference core using the voltage tolerance and keep that reference voltage fixed for the run.
 3. Try candidate offsets one core at a time. Check the hardware readback and sample quality. Select the result when the voltage falls within tolerance, crosses the reference or the offset reaches the floor.
 4. Optionally test lower voltage targets or collect tuning curves at 17 frequencies.
-5. **A valid run** attempts to restore the original CO and the CPU model's standard FMax. If you **cancel** or the run **fails or returns an invalid result**, the app tries to restore the original CO and original FMax. Check the recovery status before deciding whether to apply a result.
+5. **This branch defaults to the original CO and FMax.** Confirm the measured pre-run FMax. If it differs from the catalog value, you can opt in to the catalog FMax for a valid result on this run only. Cancellation, timeout, failure and invalid results still target the original values. Check the final readback. Published local.3 uses the catalog FMax on success.
 
 ## Architecture
 

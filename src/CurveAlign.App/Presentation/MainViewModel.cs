@@ -1816,38 +1816,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     configuration.Offsets,
                     backend,
                     fmaxMhz,
-                    cancellationToken);
-                try
-                {
-                    await SaveLastAppliedCombinedAsync(
-                        configuration,
-                        result,
-                        cancellationToken);
-                }
-                catch (Exception persistenceError)
-                {
-                    Exception? rollbackError = null;
-                    try
-                    {
-                        await HardwareConfigurationApplier.ApplyAsync(
-                            backend,
-                            result.PreviousOffsets,
-                            backend,
-                            result.PreviousFmaxMhz ?? currentFmax,
-                            CancellationToken.None);
-                    }
-                    catch (Exception exception)
-                    {
-                        rollbackError = exception;
-                    }
-                    throw new HardwareConfigurationApplyException(
-                        rollbackError is null
-                            ? "The verified tuning configuration could not be persisted. The previous hardware values were restored."
-                            : "The tuning configuration could not be persisted and the previous hardware values could not be fully restored.",
-                        persistenceError,
-                        rollbackError is null,
-                        rollbackError);
-                }
+                    cancellationToken,
+                    (verified, token) => SaveLastAppliedCombinedAsync(configuration, verified, token));
                 LocalHistory.FinishChange();
                 onHardwareVerified?.Invoke();
             }
@@ -2676,7 +2646,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         await using var hardwareActivity =
             await BeginHardwareOperationAsync(CancellationToken.None);
         SensorOption selectedSensor;
-        bool measureCurves;
+        CalculationChoice choice;
+        int confirmedFmax;
         bool rankingWasEmpty;
         IReadOnlyList<int> ranking;
         IsInitializing = true;
@@ -2733,15 +2704,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     L["phrase_title"]))
                 return;
             var windows = 136 * ccdTopology.CcdCount;
+            // Both calculation backends use Arca for FMax. Never rely on the startup snapshot.
+            var preview = new RyzenSmuCliBackend(ArcaSmuPath, hardwareWritesEnabled: false,
+                dotnetRoot: _dotnetRoot);
+            confirmedFmax = await preview.GetFmaxAsync(CancellationToken.None);
             var collected = CollectSettings();
             var minutes = Math.Ceiling(windows * collected.SampleWindowSeconds / 60d);
-            var choice = await _interaction.ConfirmCalculationAsync(L["start_warning"], L["run_confirm_title"],
-                collected.MeasureCurveSweep, L.Language == UiLanguage.ZhCn
-                    ? $"本次追加曲线测量（{windows} 个窗口，仅采样约 {minutes} 分钟，另需等待稳定和切换频率）。取消勾选仍保留对齐和已有曲线。"
-                    : $"Measure curves for this run ({windows} windows, ~{minutes} min of sampling plus settling and switching). Uncheck to skip the sweep and keep existing curves.");
-            if (choice is not bool selection)
+            var decision = await _interaction.ConfirmCalculationAsync(L["start_warning"], L["run_confirm_title"],
+                collected.MeasureCurveSweep, L.Format("sweep_preview", windows, minutes),
+                confirmedFmax, SelectedFmaxMhz);
+            if (decision is null)
                 return;
-            measureCurves = selection;
+            choice = decision;
         }
         finally
         {
@@ -2766,7 +2740,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _logger = new SessionLogger(LogsRoot);
             var effectiveSettings = CollectSettings();
             await _settingsStore.SaveAsync(effectiveSettings, CancellationToken.None);
-            effectiveSettings = effectiveSettings with { MeasureCurveSweep = measureCurves };
+            effectiveSettings = effectiveSettings with { MeasureCurveSweep = choice.MeasureCurves };
             await _logger.WriteAsync("info", "alignment_session_prepared");
             var mode =
                 effectiveSettings.EnableVoltageLimitTest
@@ -2777,15 +2751,33 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 ranking,
                 selectedSensor,
                 mode,
+                confirmedFmax,
+                choice.UseStandardFmaxOnSuccess,
                 _sessionCancellation.Token);
-            var paths = await ReportWriter.WriteBundleAsync(
-                result,
-                output,
-                ConfigurationPayload(
-                    effectiveSettings,
-                    rankingWasEmpty),
-                CancellationToken.None);
             ApplyCompletedSession(result);
+            var fmaxSuffix = result.RestoredFmaxMhz is int verified
+                ? L.Format("fmax_restored_suffix", verified)
+                : "";
+            var payload = ConfigurationPayload(effectiveSettings, rankingWasEmpty);
+            payload["restore_initial_fmax_on_success"] = !choice.UseStandardFmaxOnSuccess;
+            ReportPaths paths;
+            try
+            {
+                paths = await ReportWriter.WriteBundleAsync(result, output, payload, CancellationToken.None);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Hardware and local history were already finalized by the executor.
+                _lastReportDirectory = null;
+                await _interaction.ShowInformationAsync(
+                    L.Format("report_export_failed", fmaxSuffix, error.Message), "CurveAlign");
+                await _logger.WriteAsync("error", "report_export_failed", new Dictionary<string, object?>
+                {
+                    ["exception_type"] = error.GetType().Name,
+                    ["restored_fmax_mhz"] = result.RestoredFmaxMhz,
+                });
+                return;
+            }
             await _logger.WriteAsync("info", "alignment_session_ended", new Dictionary<string, object?>
             {
                 ["status"] = result.Status,
@@ -2795,9 +2787,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 ["result_json"] = paths.Json,
             });
             var cancelled = result.Status == "cancelled";
-            var fmaxSuffix = result.OriginalFmaxMhz is null
-                ? ""
-                : L["fmax_restored_suffix"];
             await _interaction.ShowInformationAsync(
                 BuildSessionCompletionMessage(result, cancelled, fmaxSuffix, L),
                 "CurveAlign");

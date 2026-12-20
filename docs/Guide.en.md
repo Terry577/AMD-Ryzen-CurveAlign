@@ -33,13 +33,14 @@ Select a CCD in the detailed view. In the [example on the home page](../README.e
 | Voltage-limit profiles | Test lower voltage targets after alignment. Between stages you can continue, keep completed profiles or cancel the run. |
 | Tuning curves | Opt in on the confirmation screen. Each CCD needs 17 frequencies, four layouts and at least 136 sampling windows. This option is off by default. |
 
-Confirming **Start** permits actual hardware adjustments. To end a run, select **Stop and restore** and wait for readback. Avoid force-quitting the app.
+Confirming **Start** permits actual hardware adjustments. This branch reads FMax again before confirmation. A change after confirmation stops the run before the first write. To end a run, select **Stop and restore** and wait for readback. Avoid force-quitting the app.
 
 ## 3. Check recovery before using a result
 
 | Outcome | Recovery target |
 |---|---|
-| Valid result | Original CO and standard FMax for the CPU model |
+| Valid result on this branch | Original CO and original FMax by default. If the two frequencies differ you can opt in to catalog FMax for this run. |
+| Valid result in published local.3 | Original CO and standard FMax for the CPU model |
 | Cancellation, timeout, failure or invalid all-zero result | Original CO and original FMax |
 | Hard lock, power loss, forced termination or driver error | Restoration may be incomplete. Detect the environment again and compare actual readings. |
 
@@ -52,6 +53,7 @@ In **Apply result**, loading, renaming, switching and deleting profiles leave th
 - **Tuning curves** compare zero CO, aligned CO and aligned CO minus eight from the same complete run. Selecting a point previews it. Combined writes require the default Arca backend.
 - **Quality curves** compare complete runs in the same environment. A single run produces one line. Imported purple reference curves are kept separate from local statistics and profiles. Refresh to hide a reference or select it and click × to delete it.
 - **Tuning checkup** records trends, Boost and steady state. It keeps up to 20 reports and can start a workload without writing CO or FMax. See the [CPU catalog](Compatibility.md) for temperature reference coverage.
+- This branch checks for 2.5 GiB of available physical memory before starting. The workload helper checks again at allocation. A sample at or above the catalog temperature limit requests a stop. Models without a limit lack this safeguard. Temperatures may rise between samples.
 
 ## 5. Export and back up
 

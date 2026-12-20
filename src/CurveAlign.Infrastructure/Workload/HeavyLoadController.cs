@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,6 +20,7 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
     internal const int ExpectedParentLeaseMilliseconds = 3_000;
     internal const ulong ExpectedSharedBytes = 64UL * 1024 * 1024;
     internal const ulong MinimumAllocatedBytes = 128UL * 1024 * 1024;
+    public const ulong MinimumAvailableBytes = MinimumAllocatedBytes * 20;
     internal const ulong MaximumAllocatedBytes = 512UL * 1024 * 1024;
     private const ulong BytesPerWorker = 2UL * 1024 * 1024;
     private const int MaximumProtocolLineBytes = 16 * 1024;
@@ -771,6 +773,26 @@ public sealed class HeavyLoadController : IHeavyWorkloadController
         return error.Length == 0
             ? $"The heavy Workload Helper exited with code {exitCode}."
             : $"The heavy Workload Helper exited with code {exitCode}: {error}";
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public uint Length, Load;
+        public ulong TotalPhysical, AvailablePhysical, TotalPageFile, AvailablePageFile;
+        public ulong TotalVirtual, AvailableVirtual, AvailableExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+
+    public static ulong AvailablePhysicalBytes()
+    {
+        var status = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        if (!GlobalMemoryStatusEx(ref status))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return status.AvailablePhysical;
     }
 
     internal static ulong CalculateExpectedAllocatedBytes(

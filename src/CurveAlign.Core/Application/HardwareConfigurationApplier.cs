@@ -11,7 +11,8 @@ public static class HardwareConfigurationApplier
         IReadOnlyDictionary<int, int> targetOffsets,
         IFrequencyLimitBackend? frequencyBackend,
         int? targetFmaxMhz,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<HardwareConfigurationApplyResult, CancellationToken, Task>? persistVerified = null)
     {
         ArgumentNullException.ThrowIfNull(curveBackend);
         ArgumentNullException.ThrowIfNull(targetOffsets);
@@ -32,7 +33,8 @@ public static class HardwareConfigurationApplier
                 nameof(targetOffsets));
         int? previousFmax = targetFmaxMhz is null
             ? null
-            : await frequencyBackend!.GetFmaxAsync(cancellationToken);
+            : HardwareSafety.ValidateFmax(await frequencyBackend!.GetFmaxAsync(cancellationToken));
+        var persisting = false;
         try
         {
             await curveBackend.SetOffsetsAsync(validatedTargetOffsets, cancellationToken);
@@ -46,11 +48,19 @@ public static class HardwareConfigurationApplier
                         $"FMax read-back verification failed: expected {targetFmaxMhz.Value}, " +
                         $"actual {actualFmax}.");
             }
-            return new HardwareConfigurationApplyResult(
+            var verified = new HardwareConfigurationApplyResult(
                 new Dictionary<int, int>(previousOffsets),
                 new Dictionary<int, int>(validatedTargetOffsets),
                 previousFmax,
                 targetFmaxMhz);
+            // Persistence is part of a combined preset transaction. Roll back using
+            // the observed hardware range, including positive pre-existing CO.
+            if (persistVerified is not null)
+            {
+                persisting = true;
+                await persistVerified(verified, cancellationToken);
+            }
+            return verified;
         }
         catch (Exception operationError)
         {
@@ -89,10 +99,13 @@ public static class HardwareConfigurationApplier
                 1 => rollbackErrors[0],
                 _ => new AggregateException(rollbackErrors),
             };
+            var reason = persisting
+                ? "The verified configuration could not be saved."
+                : "The hardware configuration could not be applied.";
             throw new HardwareConfigurationApplyException(
-                rollbackError is null
-                    ? "The hardware configuration could not be applied. The previous values were restored."
-                    : "The hardware configuration failed and the previous values could not be fully restored.",
+                reason + (rollbackError is null
+                    ? " The previous values were restored."
+                    : " The previous values could not be fully restored."),
                 operationError,
                 rollbackError is null,
                 rollbackError);

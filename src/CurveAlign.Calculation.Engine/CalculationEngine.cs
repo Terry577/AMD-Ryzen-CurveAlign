@@ -36,7 +36,9 @@ public sealed partial class CalculationEngine
             Ranking = normalized.Cpu.Cores.ToList(),
             InitialOffsets = normalized.InitialHardware.Offsets.ToDictionary(),
             EffectiveFmaxMhz = effectiveFmax,
-            RestoreFmaxMhz = restoreFmax,
+            RestoreFmaxMhz = normalized.RestoreInitialFmaxOnSuccess
+                ? normalized.InitialHardware.FmaxMhz
+                : restoreFmax,
             Stage = EngineStage.ZeroOffsetBaseline,
             Sequence = 0,
             Revision = 0,

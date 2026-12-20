@@ -77,6 +77,7 @@ internal sealed class TuningCheckupViewModel : ObservableObject, IAsyncDisposabl
     private int _minimumSteadyActiveWorkers = int.MaxValue;
     private int _steadyWorkersHealthy = 1;
     private int _telemetryFaulted;
+    private int _thermalStop;
     private int _sessionTemperaturePeakMilliCelsius = int.MinValue;
     private int _sessionPowerPeakMilliwatts;
     private bool _isInitializing;
@@ -461,6 +462,17 @@ internal sealed class TuningCheckupViewModel : ObservableObject, IAsyncDisposabl
         var context = _context ?? throw new InvalidOperationException("Checkup context is unavailable.");
         if (!IsTelemetryAvailable)
             throw new InvalidOperationException("System telemetry must be restarted.");
+        // Report insufficient memory before baseline observation and per-core probes.
+        // The helper independently enforces the same limit at allocation time.
+        var available = HeavyLoadController.AvailablePhysicalBytes();
+        if (available < HeavyLoadController.MinimumAvailableBytes)
+        {
+            var gib = available / (1024d * 1024 * 1024);
+            StatusText = Zh(
+                $"可用物理内存约 {gib:F2} GiB，体检至少需要 2.5 GiB。请释放内存后重试。",
+                $"About {gib:F2} GiB of physical memory is available. Free at least 2.5 GiB in total before starting the checkup.");
+            return;
+        }
         IsTestRunning = true;
         HasResult = false;
         CoreBoost.Clear();
@@ -481,6 +493,7 @@ internal sealed class TuningCheckupViewModel : ObservableObject, IAsyncDisposabl
                         "A checkup cancellation epoch already exists.");
                 }
                 _testCancellation = testCancellation;
+                Volatile.Write(ref _thermalStop, 0);
             }
             token = testCancellation.Token;
             var startedAt = DateTimeOffset.UtcNow;
@@ -808,7 +821,10 @@ internal sealed class TuningCheckupViewModel : ObservableObject, IAsyncDisposabl
             SetPhase(!telemetryFailed
                 ? TuningCheckupPhase.Canceled
                 : TuningCheckupPhase.Failed);
-            StatusText = !telemetryFailed
+            StatusText = Volatile.Read(ref _thermalStop) != 0
+                ? Zh("已达到型号温度上限，体检已停止。请检查散热，待温度下降后再试。",
+                    "The checkup stopped at the model temperature limit. Check cooling and let the CPU cool before retrying.")
+                : !telemetryFailed
                 ? Zh("体检已停止，未生成报告。", "Checkup stopped; no report was created.")
                 : Zh(
                     "遥测已断开，负载已清理。请重新启动遥测后重新开始体检。",
@@ -816,16 +832,22 @@ internal sealed class TuningCheckupViewModel : ObservableObject, IAsyncDisposabl
         }
         finally
         {
-            await StopActiveWorkloadsAsync();
-            lock (_testCancellationGate)
+            try
             {
-                if (ReferenceEquals(_testCancellation, testCancellation))
-                    _testCancellation = null;
+                await StopActiveWorkloadsAsync();
             }
-            testCancellation?.Dispose();
-            IsTestRunning = false;
-            if (IsTelemetryAvailable && (TuningCheckupPhase)_phase is not TuningCheckupPhase.Completed)
-                SetPhase(TuningCheckupPhase.Idle);
+            finally
+            {
+                lock (_testCancellationGate)
+                {
+                    if (ReferenceEquals(_testCancellation, testCancellation))
+                        _testCancellation = null;
+                }
+                testCancellation?.Dispose();
+                IsTestRunning = false;
+                if (IsTelemetryAvailable && (TuningCheckupPhase)_phase is not TuningCheckupPhase.Completed)
+                    SetPhase(TuningCheckupPhase.Idle);
+            }
         }
     }
 
@@ -881,6 +903,17 @@ internal sealed class TuningCheckupViewModel : ObservableObject, IAsyncDisposabl
             while (true)
             {
                 var sample = await provider.ReadAsync(cancellationToken);
+                if (AtTemperatureLimit(sample.CpuTemperatureCelsius, _profile?.MaximumOperatingTemperatureCelsius))
+                {
+                    lock (_testCancellationGate)
+                    {
+                        if (_testCancellation is { IsCancellationRequested: false } active)
+                        {
+                            Volatile.Write(ref _thermalStop, 1);
+                            active.Cancel();
+                        }
+                    }
+                }
                 var context = _context ?? throw new InvalidOperationException("Checkup context disappeared.");
                 var physical = TuningCheckupAnalysis.AggregatePhysicalCores(
                     sample,
@@ -1819,6 +1852,9 @@ internal sealed class TuningCheckupViewModel : ObservableObject, IAsyncDisposabl
         OpenTuningCurvesRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    internal static bool AtTemperatureLimit(double celsius, int? modelLimit) =>
+        modelLimit is > 0 && celsius >= modelLimit.Value;
+
     private void StopTest() => CancelActiveTest();
 
     private void CancelActiveTest()
@@ -1963,7 +1999,9 @@ internal sealed class TuningCheckupViewModel : ObservableObject, IAsyncDisposabl
         CancelActiveTest();
         Task activeRun;
         lock (_activeRunGate)
-            activeRun = _activeRunTask;
+            // Completed command errors have their own handler. Closing should only
+            // drain an in-flight run and report errors from the actual cleanup.
+            activeRun = _activeRunTask.IsCompleted ? Task.CompletedTask : _activeRunTask;
         Exception? cleanupError = null;
         try
         {
