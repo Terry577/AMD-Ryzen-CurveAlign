@@ -12,7 +12,7 @@ import zipfile
 
 from prepare_inputs import ROOT, SPEC, digest
 
-VERSION = "1.0.0-local.5"
+VERSION = "1.0.0"
 SOURCE = f"CurveAlign-{VERSION}-source.zip"
 CLI = "third_party/ryzen-smu-cli"
 PROJECTS = {
@@ -35,7 +35,7 @@ ALLOWED.update({"SQLitePCLRaw." + part: "Apache-2.0" for part in
                 ["bundle_e_sqlite3", "core", "lib.e_sqlite3", "provider.e_sqlite3"]})
 ALLOWED["HidSharp"] = "Apache-2.0"
 FORBIDDEN = {".exe", ".sys", ".dll", ".zip", ".tar", ".gz", ".lib", ".so", ".pdb", ".bin", ".msi",
-             ".snk", ".key", ".pem", ".pfx", ".rpm", ".nupkg", ".sqlite3", ".db", ".bundle", ".7z"}
+             ".snk", ".key", ".pem", ".pfx", ".p12", ".rpm", ".nupkg", ".sqlite3", ".db", ".bundle", ".7z"}
 
 
 def require(condition, message):
