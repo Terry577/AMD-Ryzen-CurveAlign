@@ -2,7 +2,7 @@
 
 [简体中文](Verification.md) · [Run log (中文)](Windows-checklist.md) · [Release checklist](Release.md)
 
-**The published [v1.0.0-local.4 preview](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4) has partial hardware coverage.** The physical tests used one single-CCD Ryzen system running Windows 11 x64 with Arca and PawnIO. The development build has separate automated checks. Neither the screenshots nor the simulated devices establish hardware stability.
+**The published [v1.0.0-local.4 preview](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4) has partial hardware coverage.** The physical tests used one single-CCD Ryzen system running Windows 11 x64 with Arca and PawnIO. The local.5 preview has only been tested with automated checks. Neither the screenshots nor the simulated devices establish hardware stability.
 
 ## What ran on the test PC
 
@@ -16,7 +16,7 @@
 
 The [detailed log](Windows-checklist.md) identifies each run and records failed attempts. Raw traces and machine-specific measurements stay on the test PC.
 
-## Checks on the development branch
+## Automated checks for v1.0.0-local.5
 
 The hosted Windows job builds both configurations, runs the Arca tests, exercises the recovery paths against in-memory devices and a temporary SQLite database, renders 27 WPF views per language and verifies the Windows archive and corresponding source.
 
@@ -26,4 +26,6 @@ The hosted Windows job builds both configurations, runs the Arca tests, exercise
 
 ## Hardware coverage still needed
 
-Test the actual development build before distributing it as a hardware-tested release. Outstanding paths include dual CCDs, the optional Legacy backend, manual profile application and linked startup snapshots, login and reboot, cold startup without a physical network link, real multi-monitor scaling and migration of existing user data. Leave untested paths marked as such. See the [user guide](Guide.en.md) for recovery and backup behavior.
+Follow the [user guide](Guide.en.md) to verify the local.5 download and back up the previous installation. Leave startup apply disabled. Check topology, sensors, initial CO and FMax, and catalog FMax before testing. Stop if readings look wrong. For controlled runs, record readbacks after cancellation and successful completion separately from the local.4 results.
+
+Outstanding paths include dual CCDs, the optional Legacy backend, manual profile application and linked startup snapshots, login and reboot, cold startup without a physical network link, real multi-monitor scaling and migration of existing user data. Leave untested paths marked as such.

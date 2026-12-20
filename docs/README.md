@@ -1,6 +1,6 @@
 # CurveAlign 文档 / Documentation
 
-[中文首页](../README.md) · [English home](../README.en.md) · [预发布版本 / Preview](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4)
+[中文首页](../README.md) · [English home](../README.en.md) · [预发布版本 / Preview](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.5)
 
 | 用途 | 简体中文 | English |
 |---|---|---|
