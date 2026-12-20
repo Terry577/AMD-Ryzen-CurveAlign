@@ -2,15 +2,18 @@
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
 
-## Unreleased · Controlled Windows tests
+## 1.0.0-local.4　2026-12-20
 
+### Controlled Windows tests
+
+- Fix intermittent telemetry timeouts when switching to the logical processor running a pinned boost probe. Raise scheduling priority only for a synchronous snapshot and restore it on exit. Keep the original acquisition deadline and workload.
 - Restore the original checkup protocol. Temperature informs trends, headroom and reports without stopping the workload. Keep the helper's allocation check and remove the extra memory preflight.
 - Anchor the helper's 500 ms heartbeat to elapsed run time to prevent cumulative polling drift. Skip missed periods and keep the existing workload and stability criteria.
 - Restore the original FMax policy and remove the extra option. Valid results target catalog FMax. Cancellation, failure and invalid results target pre-run FMax.
 - Check combined Arca restoration with a separate process. Bound retries on cancellation and failed restoration. Support rollback to existing positive CO after a preset save error while continuing to reject positive targets.
 - Explain how to export a saved session again after report I/O errors.
 
-## Unreleased · Windows read-only testing
+### Windows read-only testing
 
 - Use PawnIO for Arca CPU access. Remove the InpOut DLL that could install an automatic kernel service during detection. Reject driver payloads during packaging and extraction. Leave existing services under administrator control.
 - Separate catalog FMax from the detection snapshot in compact view. Correct the AM5 label on Granite Ridge desktops without changing the underlying package ID or tuning parameters.

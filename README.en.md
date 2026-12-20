@@ -2,14 +2,14 @@
 
 Per-core voltage alignment and Curve Optimizer (CO) tuning for AMD Ryzen.
 
-**[Download the Windows x64 preview](https://github.com/Terry577/CurveAlign/releases/download/v1.0.0-local.3/CurveAlign-1.0.0-local.3-win-x64.zip)** · [v1.0.0-local.3 and SHA-256](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.3) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
+**[Download the Windows x64 preview](https://github.com/Terry577/CurveAlign/releases/download/v1.0.0-local.4/CurveAlign-1.0.0-local.4-win-x64.zip)** · [v1.0.0-local.4 and SHA-256](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
 
 [简体中文](README.md) · [Changelog](CHANGELOG.en.md) · [User guide](docs/Guide.en.md) · [CPU catalog](docs/Compatibility.md) · [Architecture (中文)](docs/Architecture.md) · [Contributing](docs/CONTRIBUTING.md)
 
 > [!WARNING]
-> **Driver notice**　Once PawnIO is available, CPU detection in the published local.3 ZIP can silently install an automatic InpOut driver service. Use a build from this branch for testing. It removes the dependency and leaves existing services untouched. The published ZIP is unchanged.
+> **Driver notice**　Once PawnIO is available, CPU detection in the published local.3 ZIP can silently install an automatic InpOut driver service. Use local.4, which removes this dependency and leaves existing services untouched.
 >
-> **Physical validation of this unsigned preview is incomplete.** Starting a calculation temporarily changes CO and FMax. Unstable settings can cause freezes, resets or data loss. Back up your work and start with **Detect environment** on a dedicated test PC. A hard lock or power loss can prevent recovery. Always validate stability independently.
+> **Physical testing of this unsigned preview covers single-CCD systems with Arca only.** Starting a calculation temporarily changes CO and FMax. Unstable settings can cause freezes, resets or data loss. Back up your work and start with **Detect environment** on a dedicated test PC. A hard lock or power loss can prevent recovery. Always validate stability independently.
 
 ![CurveAlign detailed view showing the CO, measured voltage, reference voltage and difference for each core](docs/images/curvealign-en.png)
 
@@ -31,7 +31,7 @@ Cores on the same Ryzen CPU can need different CO offsets to reach similar volta
 ## First run
 
 1. **Prepare a test PC.** Install the [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and the official [PawnIO driver](https://pawnio.eu/). Close other tuning tools. If Windows blocks a driver, stop and leave security features enabled.
-2. **Extract the full ZIP.** Verify its SHA-256 against the [release](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.3). Choose a new directory writable only by administrators. Keep your previous installation and settings. Launch `CurveAlign.exe` as administrator.
+2. **Extract the full ZIP.** Verify its SHA-256 against the [release](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4). Choose a new directory writable only by administrators. Keep your previous installation and settings. Launch `CurveAlign.exe` as administrator.
 3. **Select Detect environment.** Check the CPU model, usable cores, CCD layout, voltage sensor and standard FMax. Stop if the model is unknown, a reading is missing or the layout is wrong. Leave **Startup apply** disabled for the first test.
 
 [User guide](docs/Guide.en.md) · [Windows test checklist (中文)](docs/Windows-checklist.md) · [Migration and rollback (中文)](docs/Migration.md)
@@ -66,10 +66,10 @@ Install the .NET 10 SDK pinned in `global.json` and Python 3.10+. Run these comm
 
 ```sh
 python scripts/build_windows.py --fetch
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.3-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-local.4-win-x64.zip
 ```
 
-The Windows package, corresponding source and checksums appear in `dist/`. Use the [matching tag](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.3) to rebuild the published preview. [Development and offline builds](docs/Development.md) · [Verification notes (中文)](docs/Verification.md) · [Source map](SOURCE-ACCESS.md)
+The Windows package, corresponding source and checksums appear in `dist/`. Use the [matching tag](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.4) to rebuild the published preview. [Development and offline builds](docs/Development.md) · [Verification notes (中文)](docs/Verification.md) · [Source map](SOURCE-ACCESS.md)
 
 ## History and license
 

@@ -2,14 +2,14 @@
 
 AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
 
-**[下载 Windows x64 预览版](https://github.com/Terry577/CurveAlign/releases/download/v1.0.0-local.3/CurveAlign-1.0.0-local.3-win-x64.zip)** · [v1.0.0-local.3 与 SHA-256](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.3) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
+**[下载 Windows x64 预览版](https://github.com/Terry577/CurveAlign/releases/download/v1.0.0-local.4/CurveAlign-1.0.0-local.4-win-x64.zip)** · [v1.0.0-local.4 与 SHA-256](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
 
 [English README](README.en.md) · [更新日志](CHANGELOG.md) · [使用指南](docs/Guide.md) · [处理器目录](docs/Compatibility.md) · [架构说明](docs/Architecture.md) · [参与开发](docs/CONTRIBUTING.md)
 
 > [!WARNING]
-> **驱动提示**　已发布的 local.3 在 PawnIO 就绪后首次检测 CPU 时可能静默安装并自动启动 InpOut 驱动。此分支已移除该依赖，请用分支源码构建测试包。已发布的 ZIP 未变更，分支不会自行卸载已有驱动。
+> **驱动提示**　旧版 local.3 在 PawnIO 就绪后首次检测 CPU 时可能静默安装并自动启动 InpOut 驱动。local.4 已移除该依赖，不会卸载已有驱动。
 >
-> **当前预览版未签名，尚未完成 Ryzen 实机验证。** 开始计算后，程序会临时写入 CO 和 FMax，可能导致死机、重启或数据丢失。请先备份，在专用测试机上从“检测环境”开始。硬锁或断电时可能无法恢复。计算完成后仍需独立验证稳定性。
+> **当前预览版未签名，实机测试仅覆盖单 CCD 的默认 Arca 路径。** 开始计算后，程序会临时写入 CO 和 FMax，可能导致死机、重启或数据丢失。请先备份，在专用测试机上从“检测环境”开始。硬锁或断电时可能无法恢复。计算完成后仍需独立验证稳定性。
 
 ![CurveAlign 详细界面，逐核查看测试 CO、测量电压、参考电压和电压差](docs/images/curvealign-zh.png)
 
@@ -31,7 +31,7 @@ AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
 ## 第一次使用
 
 1. **准备测试机。** 安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) 和[官方 PawnIO](https://pawnio.eu/)。关闭其他调校工具。驱动若被拦截，请停止测试，保留 Windows 安全保护。
-2. **解压运行。** 核对[发布页](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.3)的 SHA-256，将完整 ZIP 解压到仅管理员可修改的新目录。保留旧安装和配置，以管理员权限启动 `CurveAlign.exe`。
+2. **解压运行。** 核对[发布页](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4)的 SHA-256，将完整 ZIP 解压到仅管理员可修改的新目录。保留旧安装和配置，以管理员权限启动 `CurveAlign.exe`。
 3. **先检测环境。** 核对 CPU 型号、可用核心数、CCD 布局、电压传感器和标准 FMax。若型号未知、读数缺失或布局不符，请停在检测阶段。首次测试请勿启用开机应用。
 
 [使用指南](docs/Guide.md) · [Windows 实机验收清单](docs/Windows-checklist.md) · [旧版数据迁移与回退](docs/Migration.md)
@@ -66,10 +66,10 @@ flowchart LR
 
 ```sh
 python scripts/build_windows.py --fetch
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.3-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-local.4-win-x64.zip
 ```
 
-Windows 包、对应源码及校验值写入 `dist/`。复现已发布版本请使用[对应标签](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.3)。[开发与离线构建](docs/Development.md) · [验证记录](docs/Verification.md) · [组件与源码](SOURCE-ACCESS.md)
+Windows 包、对应源码及校验值写入 `dist/`。复现已发布版本请使用[对应标签](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.4)。[开发与离线构建](docs/Development.md) · [验证记录](docs/Verification.md) · [组件与源码](SOURCE-ACCESS.md)
 
 ## 项目沿革与许可
 

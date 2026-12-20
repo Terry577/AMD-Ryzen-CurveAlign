@@ -24,7 +24,7 @@ The framework-dependent, single-file WPF host directly uses Microsoft.Data.Sqlit
 
 ## Changes in this distribution · 2026-12-19
 
-CurveAlign adapts the Arca and ZenStates build projects to .NET 10 x64, supplies deterministic version metadata, updates dependency references and builds the helper as a framework-dependent program. The CPU-only ZenStates build excludes InpOut, direct memory and port access, ancillary memory-controller probes and the SMBus module. The power table retains raw memory clock values. Arca obtains effective CPU clocks from PawnIO counters. The diagnostic package label is corrected for Granite Ridge desktop processors. The xUnit project includes additional driver and package checks. All modified upstream files carry a dated note. PawnIO module code, signed resources and third-party copyright notices are unmodified.
+CurveAlign adapts the Arca and ZenStates build projects to .NET 10 x64, supplies deterministic version metadata, updates dependency references and builds the helper as a framework-dependent program. The CPU-only ZenStates build excludes InpOut, direct memory and port access, ancillary memory-controller probes and the SMBus module. The power table retains raw memory clock values. Arca obtains effective CPU clocks from PawnIO counters. On 2026-12-20 CurveAlign adjusted scheduling priority during synchronous telemetry capture to avoid delays on processors occupied by boost probes. The diagnostic package label is corrected for Granite Ridge desktop processors. The xUnit project includes additional driver and package checks. All modified upstream files carry a dated note. PawnIO module code, signed resources and third-party copyright notices are unmodified.
 
 ## Separate prerequisites and optional tools
 

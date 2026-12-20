@@ -3,18 +3,18 @@
 [Home](../README.en.md) · [简体中文](Guide.md) · [CPU catalog](Compatibility.md) · [Windows checklist (中文)](Windows-checklist.md)
 
 > [!WARNING]
-> v1.0.0-local.3 is an unsigned development preview awaiting validation on physical Ryzen hardware. Calculating and applying results can both write to the CPU. Use a dedicated test PC, back up your settings and leave **Startup apply** disabled for the first test.
+> v1.0.0-local.4 is an unsigned development preview. Physical tests cover the default Arca backend on a single-CCD system. Calculating and applying results can both write to the CPU. Use a dedicated test PC, back up your settings and leave **Startup apply** disabled for the first test.
 
 ## 1. Download and inspect
 
-1. Download `CurveAlign-1.0.0-local.3-win-x64.zip` and its `.sha256` file from the [release](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.3). Running the app requires no Python, SDK or separate source download.
+1. Download `CurveAlign-1.0.0-local.4-win-x64.zip` and its `.sha256` file from the [release](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4). Running the app requires no Python, SDK or separate source download.
 2. Open PowerShell in your download directory. Compare the two hashes below and stop if they differ. Verify the download source separately.
 3. Install the [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and [official PawnIO](https://pawnio.eu/). Verify the installer signatures. The app does not install drivers. If Windows blocks a driver, stop and keep security protections enabled.
 4. Close other tuning tools. Extract the entire ZIP to a new directory writable only by administrators. Keep your previous installation. Check the executable against `CurveAlign.exe.sha256` before running `CurveAlign.exe` as administrator.
 5. Choose **Detect environment**. Check the CPU model, usable cores, CCD layout, sensor and standard FMax. An unknown CPU blocks automatic calculation. If a previous run was interrupted, review recovery first.
 
 ```powershell
-$zip = "CurveAlign-1.0.0-local.3-win-x64.zip"
+$zip = "CurveAlign-1.0.0-local.4-win-x64.zip"
 (Get-FileHash -Algorithm SHA256 $zip).Hash
 Get-Content "$zip.sha256"
 ```

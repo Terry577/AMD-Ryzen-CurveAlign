@@ -688,6 +688,38 @@ internal sealed class ZenStatesRyzenController : IRyzenController
         }
 
         long acquisitionStartedTimestamp = Stopwatch.GetTimestamp();
+        // CurveAlign 2026-12-20. The pinned boost probe runs AboveNormal
+        // in an AboveNormal process.
+        // Let this synchronous snapshot briefly preempt it on each target.
+        using Process process = Process.GetCurrentProcess();
+        Thread thread = Thread.CurrentThread;
+        ProcessPriorityClass originalClass = process.PriorityClass;
+        ThreadPriority originalPriority = thread.Priority;
+        try
+        {
+            if (originalClass == ProcessPriorityClass.Normal)
+                process.PriorityClass = ProcessPriorityClass.AboveNormal;
+            thread.Priority = ThreadPriority.Highest;
+            return CaptureSystemTelemetry(targets, acquisitionStartedTimestamp);
+        }
+        finally
+        {
+            try
+            {
+                thread.Priority = originalPriority;
+            }
+            finally
+            {
+                if (originalClass == ProcessPriorityClass.Normal)
+                    process.PriorityClass = originalClass;
+            }
+        }
+    }
+
+    private OperationResult<SystemTelemetryRawSnapshot> CaptureSystemTelemetry(
+        IReadOnlyList<SystemTelemetryTarget> targets,
+        long acquisitionStartedTimestamp)
+    {
         OperationResult<double> vcore = GetVcore();
         if (!vcore.Success)
         {

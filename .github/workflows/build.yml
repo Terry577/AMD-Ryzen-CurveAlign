@@ -23,4 +23,4 @@ jobs:
       - run: dotnet restore third_party/ryzen-smu-cli.Tests --locked-mode
       - run: dotnet test third_party/ryzen-smu-cli.Tests -c Release --no-restore
       - run: python scripts/build_windows.py
-      - run: python scripts/check_offline.py dist/CurveAlign-1.0.0-local.3-win-x64.zip
+      - run: python scripts/check_offline.py dist/CurveAlign-1.0.0-local.4-win-x64.zip

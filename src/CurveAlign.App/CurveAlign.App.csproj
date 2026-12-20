@@ -11,8 +11,8 @@
     <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
     <AssemblyName>CurveAlign</AssemblyName>
     <RootNamespace>CurveAlign.App</RootNamespace>
-    <Version>1.0.0-local.3</Version>
-    <FileVersion>1.0.0.3</FileVersion>
+    <Version>1.0.0-local.4</Version>
+    <FileVersion>1.0.0.4</FileVersion>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <AssemblyTitle>CurveAlign</AssemblyTitle>
     <Product>CurveAlign</Product>

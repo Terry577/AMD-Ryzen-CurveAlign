@@ -12,7 +12,7 @@ import zipfile
 
 from prepare_inputs import ROOT, SPEC, digest
 
-VERSION = "1.0.0-local.3"
+VERSION = "1.0.0-local.4"
 SOURCE = f"CurveAlign-{VERSION}-source.zip"
 CLI = "third_party/ryzen-smu-cli"
 PROJECTS = {
