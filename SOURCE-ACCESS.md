@@ -1,6 +1,6 @@
 # 源码与重建 / Corresponding source
 
-完整发行包包含 `CurveAlign-1.0.0-local.5-source.zip`，与 Windows 包同名版本的源码包也可单独获取。解压后从根目录运行 `python scripts/build_windows.py --fetch`。需要 .NET SDK 10.0.405、Python 3.10+ 及还原依赖所需的联网或离线缓存。已填充缓存时可使用 `--offline`。下载者可以自行修改、重新构建及再分发适用许可证所覆盖的部分。第三方保留各自声明。
+完整发行包包含 `CurveAlign-1.0.0-source.zip`，与 Windows 包同名版本的源码包也可单独获取。解压后从根目录运行 `python scripts/build_windows.py --fetch`。需要 .NET SDK 10.0.405、Python 3.10+ 及还原依赖所需的联网或离线缓存。已填充缓存时可使用 `--offline`。下载者可以自行修改、重新构建及再分发适用许可证所覆盖的部分。第三方保留各自声明。
 
 The source ZIP beside the executable contains this application's preferred source, build scripts, lock files, both helpers, the Arca port, ZenStates-Core, the PawnIO module sources and their include files. It is also provided as a separate artifact at no extra cost. Keep these materials available to every recipient for the full life of the binary download. A checkout of the parent Arca tag alone omits its submodule.
 

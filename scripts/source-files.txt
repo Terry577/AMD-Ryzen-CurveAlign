@@ -46,6 +46,7 @@ scripts/Inspect/packages.lock.json
 scripts/WindowsSafety.cs
 scripts/build_windows.py
 scripts/check_offline.py
+scripts/check_signing.py
 scripts/check_windows_safety.py
 scripts/check_windows_ui.py
 scripts/distribution.py
@@ -54,6 +55,7 @@ scripts/inputs.json
 scripts/prepare_inputs.py
 scripts/prepare_legacy.py
 scripts/restore_backup.py
+scripts/sign_windows.py
 scripts/source-files.txt
 src/CurveAlign.App/App.xaml
 src/CurveAlign.App/App.xaml.cs

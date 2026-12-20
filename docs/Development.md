@@ -2,9 +2,9 @@
 
 [文档目录 / Docs](README.md) · [Architecture](Architecture.md) · [Contributing](CONTRIBUTING.md) · [Source access](../SOURCE-ACCESS.md)
 
-预览版 `v1.0.0-local.5` 提供独立的[源码和校验值](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.5)。请使用与构建版本相同的校验脚本。
+`v1.0.0` 提供独立的[源码和校验值](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0)。请使用与构建版本相同的校验脚本。
 
-To reproduce `v1.0.0-local.5`, use its [source archive and checksums](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.5) and run the verifier included with that version.
+To reproduce `v1.0.0`, use its [source archive and checksums](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0) and run the verifier included with that version.
 
 ## 目录 / Repository layout
 
@@ -32,7 +32,7 @@ Windows CI runs both suites on a hosted runner. It uses simulated hardware and a
 
 ## 构建 / Build
 
-使用 `global.json` 指定的 .NET 10 SDK（10.0.405）与 Python 3.10+，从源码根目录执行。macOS 或 Linux 可用 `python3`。常规构建覆盖七个项目，硬件辅助组件由分发脚本单独发布并打包。复现预发布版本请使用对应源码 ZIP 或 [v1.0.0-local.5](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.5) 标签。
+使用 `global.json` 指定的 .NET 10 SDK（10.0.405）与 Python 3.10+，从源码根目录执行。macOS 或 Linux 可用 `python3`。常规构建覆盖七个项目，硬件辅助组件由分发脚本单独发布并打包。复现发行版本请使用对应源码 ZIP 或 [v1.0.0](https://github.com/Terry577/CurveAlign/tree/v1.0.0) 标签。
 
 Use the .NET 10 SDK pinned in `global.json` and Python 3.10+ from the source root. Substitute `python3` where appropriate. The solution builds seven projects. Use the packaging script to assemble the hardware components and the full Windows distribution. To reproduce the preview, start from its source ZIP or matching tag.
 
@@ -45,7 +45,7 @@ python scripts/prepare_inputs.py --fetch
 dotnet restore third_party/ryzen-smu-cli.Tests --locked-mode
 dotnet test third_party/ryzen-smu-cli.Tests -c Release --no-restore
 python scripts/build_windows.py
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-win-x64.zip
 ```
 
 首次打包可直接执行 `python scripts/build_windows.py --fetch`，它会获取并核对锁定的输入。`dist/` 包含 Windows 包、源码包和两份 SHA-256。为离线重建准备好 SDK、NuGet 包缓存与 `.inputs/` 后，运行下列命令。联网依赖审计请另行执行。
@@ -54,7 +54,7 @@ For a first package, `python scripts/build_windows.py --fetch` acquires and veri
 
 ```sh
 python scripts/build_windows.py --offline
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-win-x64.zip
 ```
 
 `scripts/inputs.json` 记录外部输入。增删或移动文件时，先暂存已审查的文件，再运行 `python scripts/index_sources.py` 并检查、暂存 `scripts/source-files.txt`。分发包中的 `sensor-helper/` 和 `workload-helper/` 是运行时路径。

@@ -2,6 +2,11 @@
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
 
+## 1.0.0
+
+- Retain per-core calculations, pre-write checks, recovery and local history from local.5. See [verification notes](docs/Verification.en.md) for hardware coverage.
+- Add Windows release signing and verification. Refresh the executable, manifest and archive checksums after signing while preserving the corresponding source.
+
 ## 1.0.0-local.5　2026-12-20
 
 - Check live values before applying offsets, FMax, combined presets or startup settings. Stop before writing if values have changed. Recheck offsets after setting or restoring FMax in a combined configuration.

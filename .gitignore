@@ -26,6 +26,7 @@ reports/
 *.env
 *.key
 *.pfx
+*.p12
 *.pem
 *.snk
 
