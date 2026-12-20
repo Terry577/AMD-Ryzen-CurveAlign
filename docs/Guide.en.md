@@ -3,14 +3,14 @@
 [Home](../README.en.md) · [简体中文](Guide.md) · [CPU catalog](Compatibility.md) · [Windows test results](Verification.en.md)
 
 > [!WARNING]
-> v1.0.0 still needs testing on Ryzen hardware. Calculating and applying results can both write to the CPU. Use a dedicated test PC, back up your settings and leave **Startup apply** disabled for the first test.
+> `CurveAlign.exe` in version 1.0.0 is unsigned. Testing on Ryzen hardware is still pending. Calculating and applying results can both write to the CPU. Use a dedicated test PC, back up your settings and leave **Startup apply** disabled for the first test.
 
 ## 1. Download and inspect
 
 1. Download `CurveAlign-1.0.0-win-x64.zip` and its `.sha256` file from the [release](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0). Running the app requires no Python, SDK or separate source download.
-2. Open PowerShell in your download directory. Compare the two hashes below and stop if they differ. Verify the download source separately.
+2. Open PowerShell in your download directory. Compare the calculated SHA-256 with both the release page and the checksum file. Stop if any value differs.
 3. Install the [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and [official PawnIO](https://pawnio.eu/). Verify the installer signatures. The app does not install drivers. If Windows blocks a driver, stop and keep security protections enabled.
-4. Close other tuning tools. Extract the entire ZIP to a new directory writable only by administrators. Keep your previous installation. Check the executable against `CurveAlign.exe.sha256` and, for signed releases, check the publisher and signature status under **Properties → Digital Signatures**. Stop if verification fails. Run `CurveAlign.exe` as administrator.
+4. Close other tuning tools. Extract the entire ZIP to a new directory writable only by administrators. Keep your previous installation. Compare the executable’s SHA-256 with the release page and `CurveAlign.exe.sha256`. Stop if any value differs. Run `CurveAlign.exe` as administrator.
 5. Choose **Detect**. Check the CPU model, usable cores, CCD layout, sensor and standard FMax. An unknown CPU blocks automatic calculation. If a previous run was interrupted, review recovery first.
 
 ```powershell

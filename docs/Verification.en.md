@@ -18,7 +18,7 @@ The [detailed log](Windows-checklist.md) identifies each run and records failed 
 
 ## Version 1.0.0
 
-Version 1.0.0 keeps the hardware logic from local.5 and updates version information and packaging. The Windows tests use simulated devices and sample views. Signing checks cover publisher identity and file integrity. Physical validation of this version is pending.
+Version 1.0.0 keeps the hardware logic from local.5 and updates version information and packaging. The Windows tests use simulated devices and sample views. The 1.0.0 executable is unsigned. Verification tests use a signed Windows SDK tool and check that signature verification rejects the unsigned CurveAlign executable. Physical validation of this version is pending.
 
 ## Automated checks for v1.0.0-local.5
 

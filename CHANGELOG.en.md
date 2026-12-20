@@ -2,10 +2,10 @@
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
 
-## 1.0.0
+## 1.0.0　2026-12-21
 
 - Retain per-core calculations, pre-write checks, recovery and local history from local.5. See [verification notes](docs/Verification.en.md) for hardware coverage.
-- Add Windows release signing and verification. Refresh the executable, manifest and archive checksums after signing while preserving the corresponding source.
+- Ship the unsigned Windows x64 ZIP with matching source and SHA-256 checksums. Add optional Windows signing and verification tools for maintainers.
 
 ## 1.0.0-local.5　2026-12-20
 

@@ -19,7 +19,11 @@
 6. Keep the separately installed runtime and driver outside the archive. Verify the sensor and Arca modules independently. Follow the [PawnIO integration guidance](https://github.com/namazso/PawnIO.Modules/wiki/Using-PawnIO-Modules) and preserve the module sources and licenses.
 7. 确认标签、发布说明与四个附件对应同一个候选版本。发布后重新下载并验证。已发布版本有修复时请使用新版本号，保留原有校验值。
 
-## Windows 代码签名 / Authenticode
+## 可选的 Windows 代码签名 / Optional Authenticode signing
+
+v1.0.0 正式版使用常规构建产物，未签名。保留已发布的文件和 SHA-256。将来如需签名，请用新版本号。
+
+The 1.0.0 release uses the unsigned build. Preserve its files and hashes. Use a new version for any future signed release.
 
 `scripts/build_windows.py` 生成未签名构建，便于重建和比较。发布签名版时，先核对候选 ZIP 与已审查构建的 SHA-256，再在 Windows 上用 [Windows SDK SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) 签署外层 `CurveAlign.exe`。辅助组件随单文件一起封装，不单独签名。签名证明文件来源与完整性，实机验证范围见[验证记录](Verification.md)。
 
