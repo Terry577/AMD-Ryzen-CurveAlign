@@ -574,20 +574,23 @@ public sealed class CalculationHardwareExecutor
                             $"FMax restoration expected {fmaxMhz} but read " +
                             $"{actualFmax}.");
                     }
+                    await _curveBackend.VerifyOffsetsAsync(offsets, recovery.Token);
                 }
-                if (stopError is not null)
-                {
-                    throw new InvalidOperationException(
-                        "The hardware state was restored but the light workload " +
-                        "could not be confirmed stopped.",
-                        stopError);
-                }
-                return;
             }
             catch (Exception exception)
             {
                 lastError = exception;
+                continue;
             }
+
+            // A stop failure still blocks completion. Rewriting a verified CPU state
+            // cannot fix the workload and would duplicate the recovery write.
+            if (stopError is not null)
+                throw new InvalidOperationException(
+                    "The hardware state was restored but the light workload " +
+                    "could not be confirmed stopped.",
+                    stopError);
+            return;
         }
         if (stopError is not null && lastError is not null)
             lastError = new AggregateException(stopError, lastError);

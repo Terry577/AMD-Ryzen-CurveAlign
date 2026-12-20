@@ -28,6 +28,22 @@ public sealed partial class LocalHistory
             throw new InvalidOperationException("请先重新检测环境并核对中断记录。Run Detect environment to review the interrupted operation.");
     }
 
+    public static void BeginVerifiedChange(
+        string action, IReadOnlyDictionary<int, int>? expectedOffsets, int? expectedFmax,
+        IReadOnlyDictionary<int, int>? observedOffsets, int? observedFmax)
+    {
+        if (expectedFmax != observedFmax ||
+            (expectedOffsets is null) != (observedOffsets is null) ||
+            (expectedOffsets is not null && observedOffsets is not null &&
+             (expectedOffsets.Count != observedOffsets.Count ||
+              expectedOffsets.Any(p => !observedOffsets.TryGetValue(p.Key, out var value) || value != p.Value))))
+        {
+            throw new InvalidOperationException(
+                "硬件值已变化，请重新检测。Hardware values changed. Detect the environment again.");
+        }
+        BeginChange(action, observedOffsets, observedFmax);
+    }
+
     public static void BeginChange(string action, IReadOnlyDictionary<int, int>? offsets, int? fmax)
     {
         RequireClear();

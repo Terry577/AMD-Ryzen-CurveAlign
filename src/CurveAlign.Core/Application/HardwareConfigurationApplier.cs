@@ -12,7 +12,8 @@ public static class HardwareConfigurationApplier
         IFrequencyLimitBackend? frequencyBackend,
         int? targetFmaxMhz,
         CancellationToken cancellationToken,
-        Func<HardwareConfigurationApplyResult, CancellationToken, Task>? persistVerified = null)
+        Func<HardwareConfigurationApplyResult, CancellationToken, Task>? persistVerified = null,
+        Action<IReadOnlyDictionary<int, int>, int?>? beforeWrite = null)
     {
         ArgumentNullException.ThrowIfNull(curveBackend);
         ArgumentNullException.ThrowIfNull(targetOffsets);
@@ -34,6 +35,10 @@ public static class HardwareConfigurationApplier
         int? previousFmax = targetFmaxMhz is null
             ? null
             : HardwareSafety.ValidateFmax(await frequencyBackend!.GetFmaxAsync(cancellationToken));
+        // Reject stale previews and journal the validated baseline before any write.
+        // A preflight error must never enter the rollback path.
+        cancellationToken.ThrowIfCancellationRequested();
+        beforeWrite?.Invoke(previousOffsets, previousFmax);
         var persisting = false;
         try
         {
@@ -47,6 +52,7 @@ public static class HardwareConfigurationApplier
                     throw new InvalidOperationException(
                         $"FMax read-back verification failed: expected {targetFmaxMhz.Value}, " +
                         $"actual {actualFmax}.");
+                await curveBackend.VerifyOffsetsAsync(validatedTargetOffsets, cancellationToken);
             }
             var verified = new HardwareConfigurationApplyResult(
                 new Dictionary<int, int>(previousOffsets),
@@ -87,6 +93,7 @@ public static class HardwareConfigurationApplier
                         throw new InvalidOperationException(
                             $"FMax rollback verification failed: expected {previousFmax.Value}, " +
                             $"actual {restoredFmax}.");
+                    await curveBackend.VerifyOffsetsAsync(previousOffsets, CancellationToken.None);
                 }
                 catch (Exception exception)
                 {
@@ -115,11 +122,14 @@ public static class HardwareConfigurationApplier
     public static async Task<(int PreviousFmaxMhz, int AppliedFmaxMhz)> ApplyFmaxAsync(
         IFrequencyLimitBackend frequencyBackend,
         int targetFmaxMhz,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Action<int>? beforeWrite = null)
     {
         ArgumentNullException.ThrowIfNull(frequencyBackend);
         HardwareSafety.ValidateFmax(targetFmaxMhz);
-        var previous = await frequencyBackend.GetFmaxAsync(cancellationToken);
+        var previous = HardwareSafety.ValidateFmax(await frequencyBackend.GetFmaxAsync(cancellationToken));
+        cancellationToken.ThrowIfCancellationRequested();
+        beforeWrite?.Invoke(previous);
         try
         {
             await frequencyBackend.SetFmaxAsync(targetFmaxMhz, cancellationToken);

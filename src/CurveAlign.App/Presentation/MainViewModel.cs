@@ -1479,10 +1479,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         };
         ValidateApplicationConfigurationCompatibility(snapshot);
 
-        await _lastAppliedConfigurationStore.SaveAsync(
-            snapshot,
+        if (!_settings.ApplySavedConfigurationAtStartup)
+        {
+            await _lastAppliedConfigurationStore.SaveAsync(snapshot, cancellationToken);
+            return;
+        }
+        await _lastAppliedConfigurationStore.SaveWithBootUpdateAsync(
+            snapshot, token => UpdateBootSnapshotAsync(snapshot.Offsets, appliedFmaxMhz, token),
             cancellationToken);
-        await UpdateBootSnapshotAsync(snapshot.Offsets, appliedFmaxMhz, cancellationToken);
     }
 
     internal async Task<HardwareConfigurationSnapshot> ReadHardwareConfigurationAsync(
@@ -1545,13 +1549,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
                 await backend.ValidateTopologyAsync(cancellationToken);
-                LocalHistory.BeginChange("offsets", current, null);
                 result = await HardwareConfigurationApplier.ApplyAsync(
                     backend,
                     configuration.Offsets,
                     frequencyBackend: null,
                     targetFmaxMhz: null,
-                    cancellationToken);
+                    cancellationToken,
+                    beforeWrite: (co, mhz) => LocalHistory.BeginVerifiedChange("offsets", current, null, co, mhz));
                 LocalHistory.FinishChange();
                 onHardwareVerified?.Invoke();
                 await WriteApplicationAuditAsync(
@@ -1648,11 +1652,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
                 await backend.ValidateTopologyAsync(cancellationToken);
-                LocalHistory.BeginChange("fmax", null, current);
                 result = await HardwareConfigurationApplier.ApplyFmaxAsync(
                     backend,
                     fmaxMhz,
-                    cancellationToken);
+                    cancellationToken,
+                    mhz => LocalHistory.BeginVerifiedChange("fmax", null, current, null, mhz));
                 LocalHistory.FinishChange();
                 onHardwareVerified?.Invoke();
                 await WriteApplicationAuditAsync(
@@ -1810,14 +1814,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
                 await backend.ValidateTopologyAsync(cancellationToken);
-                LocalHistory.BeginChange("preset", currentOffsets, currentFmax);
                 result = await HardwareConfigurationApplier.ApplyAsync(
                     backend,
                     configuration.Offsets,
                     backend,
                     fmaxMhz,
                     cancellationToken,
-                    (verified, token) => SaveLastAppliedCombinedAsync(configuration, verified, token));
+                    (verified, token) => SaveLastAppliedCombinedAsync(configuration, verified, token),
+                    (co, mhz) => LocalHistory.BeginVerifiedChange("preset", currentOffsets, currentFmax, co, mhz));
                 LocalHistory.FinishChange();
                 onHardwareVerified?.Invoke();
             }

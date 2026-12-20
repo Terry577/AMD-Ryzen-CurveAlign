@@ -120,13 +120,13 @@ internal static class BootConfigurationRunner
             if (includeFmax != configuration.ApplyFmax)
                 throw new InvalidDataException("The saved FMax choice has changed.");
             var originalFmax = includeFmax ? await frequencyBackend.GetFmaxAsync(cancellationToken) : (int?)null;
-            LocalHistory.BeginChange("startup", liveOffsets, originalFmax);
             var result = await HardwareConfigurationApplier.ApplyAsync(
                 backend,
                 configuration.Offsets,
                 includeFmax ? frequencyBackend : null,
                 includeFmax ? configuration.FmaxMhz : null,
-                cancellationToken);
+                cancellationToken,
+                beforeWrite: (co, mhz) => LocalHistory.BeginVerifiedChange("startup", liveOffsets, originalFmax, co, mhz));
             LocalHistory.FinishChange();
             await audit.WriteAsync(
                 "windows_boot_apply",

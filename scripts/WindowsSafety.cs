@@ -44,10 +44,35 @@ static async Task RunTests()
     }
     catch (InvalidOperationException) { Console.WriteLine("PASS insufficient memory"); }
 
+    var store = new LastAppliedConfigurationStore(LocalPaths.LastApplied);
+    var saved = new AppliedConfiguration
+    {
+        CpuManufacturer = "AuthenticAMD", CpuModel = "Ryzen 7 9800X3D",
+        EnvironmentId = environment, PhysicalCoreCount = 2, LogicalProcessorCount = 4, CcdCount = 1,
+        Offsets = new Dictionary<int, int> { [0] = -2, [1] = 0 },
+        CoreToCcd = new Dictionary<int, int> { [0] = 0, [1] = 0 },
+        FmaxMhz = 5200, ApplyFmax = true,
+    };
+    foreach (var existing in new[] { false, true })
+    {
+        if (existing) await store.SaveAsync(saved, CancellationToken.None);
+        try
+        {
+            await store.SaveWithBootUpdateAsync(saved with { FmaxMhz = 5225 },
+                _ => throw new IOException("Synthetic boot save failure."), CancellationToken.None);
+            throw new Exception("Boot save failure ignored.");
+        }
+        catch (IOException)
+        {
+            var actual = await store.LoadAsync(CancellationToken.None);
+            Expect(existing ? actual?.FmaxMhz == 5200 : actual is null, "undo linked cache update " + existing);
+        }
+    }
+
     foreach (var scenario in new[] {
         "original", "standard", "split", "sweep", "dual", "ranking", "keep", "cancel-prompt", "timeout",
         "cancel-window", "sensor", "drift", "stale", "retry", "cancel-terminal", "cancel-standard",
-        "invalid", "preset", "unverified"
+        "invalid", "preset", "stop-failure", "unverified"
     })
     {
         var dual = scenario == "dual";
@@ -55,7 +80,7 @@ static async Task RunTests()
         var search = scenario is "keep" or "cancel-prompt" or "timeout";
         var model = dual ? "Ryzen 9 9950X" : "Ryzen 7 9800X3D";
         var catalogFmax = StandardFmaxLookup.Resolve(model).FmaxMhz!.Value;
-        var atCatalog = scenario is "original" or "cancel-terminal" or "unverified";
+        var atCatalog = scenario is "original" or "cancel-terminal" or "stop-failure" or "unverified";
         var cores = Enumerable.Range(0, dual ? 4 : 2)
             .Select(i => new CalculationCore(i, i / 2, [2 * i, 2 * i + 1], 1 + i % 2, i == 0, i == 1))
             .ToArray();
@@ -75,6 +100,27 @@ static async Task RunTests()
             var change = new Dictionary<int, int> { [0] = -5, [1] = -6 };
             try
             {
+                await HardwareConfigurationApplier.ApplyAsync(ports, change, ports, 5225, cancel.Token,
+                    beforeWrite: (co, mhz) => LocalHistory.BeginVerifiedChange(
+                        "preset", change, initial.FmaxMhz, co, mhz));
+                throw new Exception("Changed offsets accepted.");
+            }
+            catch (InvalidOperationException)
+            {
+                Expect(ports.Writes == 0 && !LocalHistory.RequiresReview, "CO drift before confirmation");
+            }
+            try
+            {
+                await HardwareConfigurationApplier.ApplyFmaxAsync(ports, 5225, cancel.Token,
+                    mhz => LocalHistory.BeginVerifiedChange("fmax", null, 5250, null, mhz));
+                throw new Exception("Changed FMax accepted.");
+            }
+            catch (InvalidOperationException)
+            {
+                Expect(ports.Writes == 0 && !LocalHistory.RequiresReview, "FMax drift before confirmation");
+            }
+            try
+            {
                 await HardwareConfigurationApplier.ApplyAsync(ports, initial.Offsets, ports, 5225, cancel.Token);
                 throw new Exception("A positive target escaped validation.");
             }
@@ -90,6 +136,17 @@ static async Task RunTests()
                 Expect(ex.RollbackSucceeded && ex.InnerException is IOException && ports.Writes == 4 &&
                     ports.Offsets[0] == 3 && ports.Offsets[1] == -4 && ports.Fmax == initial.FmaxMhz,
                     "failed preset save restores positive baseline and FMax");
+            }
+            ports.DriftAfterFmax = true;
+            try
+            {
+                await HardwareConfigurationApplier.ApplyAsync(ports, change, ports, 5225, cancel.Token);
+                throw new Exception("CO drift during FMax write accepted.");
+            }
+            catch (HardwareConfigurationApplyException ex)
+            {
+                Expect(ex.RollbackSucceeded && ports.Offsets[0] == 3 && ports.Fmax == initial.FmaxMhz,
+                    "CO verified again after FMax");
             }
             continue;
         }
@@ -128,6 +185,14 @@ static async Task RunTests()
         {
             Expect(failure is ArgumentException && ports.Writes == 0 && !LocalHistory.RequiresReview,
                 "pre-run drift rejected before writes");
+            continue;
+        }
+        if (scenario == "stop-failure")
+        {
+            Expect(failure is CalculationRecoveryException && LocalHistory.RequiresReview &&
+                ports.FinalReads == 1 && ports.Offsets[0] == 3 && ports.Fmax == initial.FmaxMhz,
+                "stop error blocks completion without rewriting a verified state");
+            LocalHistory.ArchiveAfterReview();
             continue;
         }
         if (scenario == "unverified")
@@ -233,6 +298,7 @@ sealed class MemoryPorts(CalculationStartRequest start, string scenario, Cancell
 {
     private int _core;
     private long _time;
+    public bool DriftAfterFmax { get; set; }
     public int Writes { get; private set; }
     public int FinalReads { get; private set; }
     public Dictionary<int, int> Offsets { get; private set; } = start.InitialHardware.Offsets.ToDictionary();
@@ -260,6 +326,11 @@ sealed class MemoryPorts(CalculationStartRequest start, string scenario, Cancell
     {
         ct.ThrowIfCancellationRequested();
         Fmax = mhz;
+        if (DriftAfterFmax)
+        {
+            Offsets[0]++;
+            DriftAfterFmax = false;
+        }
         Writes++;
         return Task.CompletedTask;
     }
@@ -305,6 +376,8 @@ sealed class MemoryPorts(CalculationStartRequest start, string scenario, Cancell
     public Task StopAsync(CancellationToken ct)
     {
         IsRunning = false;
+        if (scenario == "stop-failure" && Writes > 0)
+            throw new InvalidOperationException("Synthetic workload stop failure.");
         return Task.CompletedTask;
     }
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
