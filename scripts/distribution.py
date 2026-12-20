@@ -137,7 +137,7 @@ def record_packages(area, files, ledger, notices, build_root):
         owned.add(exe + ".exe")
     else:
         owned.update({"CurveAlign.Core.dll", "CurveAlign.Calculation.Engine.dll",
-                      "CurveAlign.Infrastructure.dll", "en/CurveAlign.resources.dll"})
+                      "CurveAlign.Infrastructure.dll"})
     if area == CLI:
         owned.add("ZenStates-Core.dll")
     for key, info in deps["targets"][target].items():

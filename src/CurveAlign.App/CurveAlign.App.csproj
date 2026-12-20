@@ -25,7 +25,8 @@
     <Resource Include="Assets\logo.png" Link="Assets\logo.png" />
     <Resource Include="Assets\logo.ico" Link="Assets\logo.ico" />
     <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CurveAlign.CHANGELOG.md" />
-    <EmbeddedResource Include="..\..\CHANGELOG.en.md" LogicalName="CurveAlign.CHANGELOG.en.md" />
+    <!-- Settings reads both changelogs directly from the main assembly. -->
+    <EmbeddedResource Include="..\..\CHANGELOG.en.md" LogicalName="CurveAlign.CHANGELOG.en.md" WithCulture="false" />
     <EmbeddedResource Include="../../LICENSE" LogicalName="CurveAlign.LICENSE" />
     <EmbeddedResource Include="../../THIRD_PARTY_NOTICES.md" LogicalName="CurveAlign.Notices" />
     <EmbeddedResource Include="../../SOURCE-ACCESS.md" LogicalName="CurveAlign.SourceAccess" />

@@ -67,6 +67,15 @@ def build(stage, offline, fetch):
     require({p.name for p in desktop.iterdir()} == {"CurveAlign.exe"}, "Unexpected desktop layout")
     exe = (desktop / "CurveAlign.exe").read_bytes()
     groups = check_offline.package_check(exe)
+    # Check the same manifest names Settings reads from the bundled desktop assembly.
+    inspection = stage / "desktop-resources"
+    inspection.mkdir()
+    (inspection / "CurveAlign.dll").write_bytes(groups["desktop"]["CurveAlign.dll"])
+    desktop_resources = json.loads(dotnet(root, "scripts/Inspect/bin/Release/net10.0/Inspect.dll",
+                                          inspection, capture=True))["CurveAlign.dll"]
+    for document in ("CHANGELOG.md", "CHANGELOG.en.md"):
+        require(desktop_resources.get("CurveAlign." + document) == digest(source[document]),
+                f"Missing or stale embedded changelog: {document}")
     for members in groups.values():
         for name, data in members.items():
             if name.startswith(("CurveAlign", "ryzen-smu-cli", "ZenStates-Core")):
