@@ -24,8 +24,6 @@ public sealed partial class MainViewModel
         IReadOnlyList<int> ranking,
         SensorOption selectedSensor,
         CalculationMode mode,
-        int confirmedFmax,
-        bool useStandardFmaxOnSuccess,
         CancellationToken cancellationToken)
     {
         LocalHistory.RequireClear();
@@ -51,15 +49,12 @@ public sealed partial class MainViewModel
             await resources.CurveBackend.GetOffsetsAsync(cancellationToken));
         var initialFmax = await resources.FrequencyBackend.GetFmaxAsync(
             cancellationToken);
-        if (initialFmax != confirmedFmax)
-            throw new InvalidOperationException(L.Format("fmax_changed", confirmedFmax, initialFmax));
         var startedAt = DateTimeOffset.UtcNow;
         var request = new CalculationStartRequest(
             Guid.NewGuid().ToString("D"), mode,
             CreateCpu(resources.Cpu, resources.Topology, resources.CcdTopology, ranking),
             new CalculationHardwareState(initialOffsets, initialFmax),
-            CreateSettings(settings), settings.MeasureCurveSweep,
-            RestoreInitialFmaxOnSuccess: !useStandardFmaxOnSuccess);
+            CreateSettings(settings), settings.MeasureCurveSweep);
         if (StandardFmaxLookup.Resolve(resources.Cpu.Model).FmaxMhz != catalogStandardFmax)
             throw new InvalidOperationException("Local CPU profile changed before execution.");
         var executor = new CalculationHardwareExecutor(
@@ -335,7 +330,6 @@ public sealed partial class MainViewModel
                     ["reconstructed"] = true,
                     ["recorded_settings"] = archive.Request.Settings,
                     ["measure_curve_sweep"] = archive.Request.MeasureCurveSweep,
-                    ["restore_initial_fmax_on_success"] = archive.Request.RestoreInitialFmaxOnSuccess,
                     ["algorithm"] = result.AlgorithmVersion,
                     ["catalog"] = archive.Session.Catalog,
                 }, CancellationToken.None);
@@ -435,7 +429,7 @@ public sealed partial class MainViewModel
             RestoredOffsets = new Dictionary<int, int>(execution.RestoredOffsets),
             RestoreTargetFmaxMhz = execution.RestoredFmaxMhz,
             RestoredFmaxMhz = execution.RestoredFmaxMhz,
-            FmaxRestoreSource = request.RestoreInitialFmaxOnSuccess ? "pre_run" : "local_catalog",
+            FmaxRestoreSource = "local_catalog",
             CcdCount = request.Cpu.CcdCount,
             CcdResults = ccdResults,
             ZeroOffsetBaselines = zeroBaselines,

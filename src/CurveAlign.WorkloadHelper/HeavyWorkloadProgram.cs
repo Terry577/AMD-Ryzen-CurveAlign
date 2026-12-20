@@ -124,7 +124,7 @@ internal static class HeavyWorkloadProgram
                 HeavyWorkloadProfile.ActiveWorkersForStage(targets.Count, 1));
             startGate.Set();
             var runTimer = Stopwatch.StartNew();
-            var lastHeartbeat = Stopwatch.GetTimestamp();
+            long lastHeartbeatSlot = 0;
             var lastParentPing = Stopwatch.GetTimestamp();
             var currentStage = 1;
             WriteJson(new HeavyReadyMessage(
@@ -198,9 +198,10 @@ internal static class HeavyWorkloadProgram
                         targets.Count);
                 }
 
-                if (Stopwatch.GetElapsedTime(lastHeartbeat) >=
-                    TimeSpan.FromMilliseconds(
-                        HeavyWorkloadProfile.HeartbeatMilliseconds))
+                // Anchor to the run clock so polling delays do not accumulate.
+                // A late poll reports only the current slot, never missed heartbeats.
+                var heartbeatSlot = elapsedMilliseconds / HeavyWorkloadProfile.HeartbeatMilliseconds;
+                if (heartbeatSlot > lastHeartbeatSlot)
                 {
                     var warmingUp = elapsedMilliseconds <
                         HeavyWorkloadProfile.WarmupMilliseconds;
@@ -219,7 +220,7 @@ internal static class HeavyWorkloadProgram
                             0,
                             elapsedMilliseconds -
                             HeavyWorkloadProfile.WarmupMilliseconds)));
-                    lastHeartbeat = Stopwatch.GetTimestamp();
+                    lastHeartbeatSlot = heartbeatSlot;
                 }
 
                 var completed = await Task.WhenAny(

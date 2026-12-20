@@ -519,18 +519,8 @@ public sealed class Localizer
                 "CurveAlign 已经在运行 请先关闭现有窗口",
                 "CurveAlign is already running. Close the existing window first"),
             ["start_warning"] = (
-                "计算会临时改动 CO 和 FMax，不写入 BIOS。结束时尝试恢复原值。请先保存工作，死机或断电可能导致恢复失败。",
-                "This run temporarily changes CO and FMax. CurveAlign will try to restore both. Save your work first. A crash or power loss can prevent recovery."),
-            ["fmax_initial"] = ("本次启动前 FMax 为 {0} MHz。", "Pre-run FMax is {0} MHz."),
-            ["fmax_standard_choice"] = (
-                "仅当本次结果有效时，改用型号标准 FMax {0} MHz 收尾。",
-                "Finish at the catalog FMax of {0} MHz only if this run produces a valid result."),
-            ["fmax_changed"] = (
-                "确认后 FMax 从 {0} 变为 {1} MHz，已在写入前停止。请重新检测。",
-                "FMax changed from {0} to {1} MHz after confirmation. Stopped before writing. Run detection again."),
-            ["sweep_preview"] = (
-                "追加扫频（{0} 个窗口，采样约 {1} 分钟，另需等待稳定和切换频率）。跳过仍保留对齐和已有曲线。",
-                "Add a sweep ({0} windows, ~{1} min plus settling and switching). Skipping it keeps alignment and prior curves."),
+                "本轮只通过 SMU 临时应用 Curve Optimizer 和 FMax，不写入 BIOS/NVRAM\n收尾时尝试恢复运行前的逐核 CO。有效完成时恢复标准 FMax，停止、失败或结果无效时恢复运行前 FMax。\n系统冻结或断电后无法保证恢复  请先保存所有工作",
+                "This run applies Curve Optimizer and FMax temporarily through SMU and does not write BIOS/NVRAM\nCurveAlign attempts to restore every original CO. Valid runs restore standard FMax. Stopped, failed or invalid runs restore the original FMax.\nRecovery is not guaranteed after a hard lock or power loss"),
             ["phrase_prompt"] = (
                 "请完整输入 I UNDERSTAND",
                 "Enter I UNDERSTAND exactly"),

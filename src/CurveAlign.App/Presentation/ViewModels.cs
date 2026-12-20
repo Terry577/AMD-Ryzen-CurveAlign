@@ -101,15 +101,11 @@ public sealed class CoreResultRow : ObservableObject
     }
 }
 
-public sealed record CalculationChoice(bool MeasureCurves, bool UseStandardFmaxOnSuccess);
-
 public interface IUserInteraction
 {
     Task<bool> ConfirmAsync(string message, string title, CancellationToken cancellationToken = default);
     Task<bool?> NextProfileAsync(string message, string title, CancellationToken token);
-    Task<CalculationChoice?> ConfirmCalculationAsync(
-        string message, string title, bool measure, string description,
-        int initialFmaxMhz, int standardFmaxMhz);
+    Task<bool?> ConfirmCalculationAsync(string message, string title, bool measure, string description);
     Task<bool> RequirePhraseAsync(string prompt, string phrase, string title);
     Task ShowInformationAsync(string message, string title);
     Task ShowErrorAsync(string message, string title);

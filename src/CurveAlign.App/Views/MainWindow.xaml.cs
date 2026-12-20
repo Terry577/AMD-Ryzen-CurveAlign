@@ -287,10 +287,11 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
 
     internal ConfirmationWindow OpenConfirmationForScreenshot()
     {
-        var window = CalculationConfirmation(
+        var window = new ConfirmationWindow(
             _viewModel.L["start_warning"],
             _viewModel.L["run_confirm_title"],
-            false, _viewModel.L.Format("sweep_preview", 272, 14), 5400, 5500);
+            _viewModel.L.Language)
+        { Owner = this };
         window.Show();
         return window;
     }
@@ -490,32 +491,14 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
             return accepted ? !dialog.FinishSearch : null;
         });
 
-    private ConfirmationWindow CalculationConfirmation(string message, string title, bool measure,
-        string description, int initialFmaxMhz, int standardFmaxMhz)
-    {
-        var dialog = new ConfirmationWindow(
-            message + Environment.NewLine + _viewModel.L.Format("fmax_initial", initialFmaxMhz),
-            title, _viewModel.L.Language) { Owner = this };
-        if (initialFmaxMhz != standardFmaxMhz)
+    public Task<bool?> ConfirmCalculationAsync(string message, string title, bool measure, string description) =>
+        OnUiThreadAsync<bool?>(() =>
         {
-            dialog.StandardFmaxDescription.Text =
-                _viewModel.L.Format("fmax_standard_choice", standardFmaxMhz);
-            dialog.StandardFmaxOption.Visibility = Visibility.Visible;
-        }
-        dialog.SweepDescription.Text = description;
-        dialog.SweepOption.IsChecked = measure;
-        dialog.SweepOption.Visibility = Visibility.Visible;
-        return dialog;
-    }
-
-    public Task<CalculationChoice?> ConfirmCalculationAsync(
-        string message, string title, bool measure, string description, int initialFmaxMhz, int standardFmaxMhz) =>
-        OnUiThreadAsync<CalculationChoice?>(() =>
-        {
-            var dialog = CalculationConfirmation(message, title, measure, description, initialFmaxMhz, standardFmaxMhz);
-            return dialog.ShowDialog() == true
-                ? new CalculationChoice(dialog.SweepOption.IsChecked == true, dialog.StandardFmaxOption.IsChecked == true)
-                : null;
+            var dialog = new ConfirmationWindow(message, title, _viewModel.L.Language) { Owner = this };
+            dialog.SweepDescription.Text = description;
+            dialog.SweepOption.IsChecked = measure;
+            dialog.SweepOption.Visibility = Visibility.Visible;
+            return dialog.ShowDialog() == true ? dialog.SweepOption.IsChecked == true : null;
         });
 
     public Task<bool> ConfirmAsync(string message, string title, CancellationToken cancellationToken = default) =>

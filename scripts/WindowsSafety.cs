@@ -34,7 +34,7 @@ static async Task RunTests()
     LocalPaths.Prepare();
     var environment = new string('A', 64);
     var topology = new string('B', 64);
-    var minimum = HeavyLoadController.MinimumAvailableBytes;
+    const ulong minimum = 2560UL * 1024 * 1024;
     Expect(HeavyLoadController.CalculateExpectedAllocatedBytes(minimum, 8) == 128UL * 1024 * 1024,
         "minimum memory accepted");
     try
@@ -43,10 +43,6 @@ static async Task RunTests()
         throw new Exception("Insufficient memory accepted.");
     }
     catch (InvalidOperationException) { Console.WriteLine("PASS insufficient memory"); }
-    Expect(!TuningCheckupViewModel.AtTemperatureLimit(89.99, 90) &&
-            TuningCheckupViewModel.AtTemperatureLimit(90, 90) &&
-            TuningCheckupViewModel.AtTemperatureLimit(91, 90) &&
-            !TuningCheckupViewModel.AtTemperatureLimit(85, null), "temperature boundary and missing model");
 
     foreach (var scenario in new[] {
         "original", "standard", "split", "sweep", "dual", "ranking", "keep", "cancel-prompt", "timeout",
@@ -57,18 +53,21 @@ static async Task RunTests()
         var dual = scenario == "dual";
         var sweep = scenario is "sweep" or "dual";
         var search = scenario is "keep" or "cancel-prompt" or "timeout";
-        var standard = scenario is "standard" or "invalid" or "cancel-standard";
+        var model = dual ? "Ryzen 9 9950X" : "Ryzen 7 9800X3D";
+        var catalogFmax = StandardFmaxLookup.Resolve(model).FmaxMhz!.Value;
+        var atCatalog = scenario is "original" or "cancel-terminal" or "unverified";
         var cores = Enumerable.Range(0, dual ? 4 : 2)
             .Select(i => new CalculationCore(i, i / 2, [2 * i, 2 * i + 1], 1 + i % 2, i == 0, i == 1))
             .ToArray();
         var initial = new CalculationHardwareState(
-            cores.ToDictionary(c => c.PhysicalCoreId, c => c.PhysicalCoreId == 0 ? 3 : -4), 5200);
-        var cpu = new CalculationCpu(dual ? "Ryzen 9 9950X" : "Ryzen 7 9800X3D",
+            cores.ToDictionary(c => c.PhysicalCoreId, c => c.PhysicalCoreId == 0 ? 3 : -4),
+            atCatalog ? catalogFmax : 5200);
+        var cpu = new CalculationCpu(model,
             dual ? 2 : 1, cores.Length, cores.Length * 2, cores);
         var req = new CalculationStartRequest(Guid.NewGuid().ToString(),
             search ? CalculationMode.VoltageLimit : CalculationMode.Alignment, cpu, initial,
             new(-40, 3000, 500, 100, 1500, 15, 10000, scenario == "ranking", true),
-            sweep, RestoreInitialFmaxOnSuccess: !standard);
+            sweep);
         using var cancel = new CancellationTokenSource();
         var ports = new MemoryPorts(req, scenario, cancel);
         if (scenario == "preset")
@@ -144,13 +143,13 @@ static async Task RunTests()
             LocalHistory.ArchiveAfterReview();
             continue;
         }
-        var expectedFmax = scenario == "standard" ? 5225 : initial.FmaxMhz;
+        var expectedFmax = result is { Result.ResultCode: null } ? catalogFmax : initial.FmaxMhz;
         Expect(ports.Offsets.OrderBy(p => p.Key).SequenceEqual(initial.Offsets.OrderBy(p => p.Key)) &&
             ports.Fmax == expectedFmax && !LocalHistory.RequiresReview, scenario + " restored");
         if (scenario is "cancel-terminal" or "cancel-standard")
         {
             Expect(failure is OperationCanceledException &&
-                ports.FinalReads == (standard ? 2 : 1), scenario + " cancellation during restore");
+                ports.FinalReads == (atCatalog ? 1 : 2), scenario + " cancellation during restore");
             continue;
         }
         if (scenario is "cancel-prompt" or "timeout" or "cancel-window" or "sensor" or "drift")
@@ -177,12 +176,11 @@ static async Task RunTests()
         {
             Expect(result?.Result.ResultCode == CalculationEngine.AllZeroAlignmentResultCode &&
                 archive.Session.Status == "invalid" && archive.Session.LinkedProfiles == 0,
-                "invalid results restore original hardware despite opt-in");
+                "invalid results restore original hardware");
             continue;
         }
         Expect(result is { Result.ResultCode: null } && result.RestoredFmaxMhz == expectedFmax &&
-            archive.Session.RestoredFmaxMhz == expectedFmax &&
-            archive.Request.RestoreInitialFmaxOnSuccess == !standard, scenario + " recorded target");
+            archive.Session.RestoredFmaxMhz == expectedFmax, scenario + " recorded target");
         if (scenario != "split")
             Expect(ports.FinalReads == (scenario == "retry" ? 2 : 1), scenario + " final read count");
         if (scenario is "standard" or "original")
@@ -190,8 +188,8 @@ static async Task RunTests()
             var session = MainViewModel.ConvertResult(result!, req,
                 new CpuInfo("AuthenticAMD", cpu.Model, cpu.PhysicalCoreCount, cpu.LogicalProcessorCount, true),
                 new SensorOption("test", "", "", "", null));
-            Expect(session.FmaxRestoreSource == (standard ? "local_catalog" : "pre_run") &&
-                session.RestoredFmaxMhz == expectedFmax && session.RestoredOriginalHardwareState == !standard,
+            Expect(session.FmaxRestoreSource == "local_catalog" &&
+                session.RestoredFmaxMhz == expectedFmax && session.RestoredOriginalHardwareState == atCatalog,
                 scenario + " report target");
             var blocked = Path.Combine(isolated, "obstruction");
             File.WriteAllText(blocked, "fixture");
@@ -219,7 +217,7 @@ static async Task RunTests()
             Expect(archive.Session.Checkpoints == 68 && steps == 136 * cpu.CcdCount,
                 scenario + " windows and checkpoints");
             var rebuilt = LocalHistory.Tuning(cpu.Model, environment, topology, cpu.PhysicalCoreCount,
-                cpu.CcdCount, StandardFmaxLookup.Resolve(cpu.Model).FmaxMhz!.Value);
+                cpu.CcdCount, catalogFmax);
             Expect(rebuilt.CurveSet?.Aligned.Points.Count == 17, scenario + " curve rebuild");
             var wrong = LocalHistory.Tuning(cpu.Model, environment, topology, cpu.PhysicalCoreCount,
                 cpu.CcdCount, initial.FmaxMhz);

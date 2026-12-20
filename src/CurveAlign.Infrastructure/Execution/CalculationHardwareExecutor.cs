@@ -165,7 +165,7 @@ public sealed class CalculationHardwareExecutor
                     case CompleteDecision complete:
                         ValidateTerminalRestore(complete.RestoreOffsets, complete.RestoreFmaxMhz,
                             topology, preRunOffsets);
-                        var target = complete.Result.ResultCode is null && !request.RestoreInitialFmaxOnSuccess
+                        var target = complete.Result.ResultCode is null
                             ? StandardFmaxLookup.Resolve(request.Cpu.Model).FmaxMhz
                             : preRunFmax;
                         if (target != complete.RestoreFmaxMhz)

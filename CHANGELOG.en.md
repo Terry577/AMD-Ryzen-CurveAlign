@@ -4,10 +4,11 @@ Browse [earlier releases, development logs and commits](HISTORY.md) for the desk
 
 ## Unreleased · Controlled Windows tests
 
-- Show measured FMax before a calculation and default to restoring both pre-run CO and FMax. Keep catalog FMax as an opt-in for valid results on this run. Reject a changed FMax after confirmation. Record the restore target and source in reports.
+- Restore the original checkup protocol. Temperature informs trends, headroom and reports without stopping the workload. Keep the helper's allocation check and remove the extra memory preflight.
+- Anchor the helper's 500 ms heartbeat to elapsed run time to prevent cumulative polling drift. Skip missed periods and keep the existing workload and stability criteria.
+- Restore the original FMax policy and remove the extra option. Valid results target catalog FMax. Cancellation, failure and invalid results target pre-run FMax.
 - Check combined Arca restoration with a separate process. Bound retries on cancellation and failed restoration. Support rollback to existing positive CO after a preset save error while continuing to reject positive targets.
-- Keep history curves visible when pre-run FMax differs from the catalog. Explain how to export a saved session again after report I/O errors.
-- Check available memory before a checkup and request a stop when a sample reaches a known model temperature limit. Release the running state even if cleanup fails. Add isolated Windows executor regression tests.
+- Explain how to export a saved session again after report I/O errors.
 
 ## Unreleased · Windows read-only testing
 

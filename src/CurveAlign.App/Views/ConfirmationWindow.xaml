@@ -53,11 +53,6 @@
         <StackPanel>
         <TextBlock x:Name="MessageText"
                    Style="{StaticResource DialogBodyText}" />
-        <CheckBox x:Name="StandardFmaxOption" Visibility="Collapsed" IsChecked="False"
-                  Margin="0,12,0,0" VerticalContentAlignment="Center">
-          <TextBlock x:Name="StandardFmaxDescription" TextWrapping="Wrap"
-                     Style="{StaticResource DialogBodyText}" />
-        </CheckBox>
         <CheckBox x:Name="SweepOption" Visibility="Collapsed" Margin="0,14,0,0" VerticalContentAlignment="Center">
           <TextBlock x:Name="SweepDescription" TextWrapping="Wrap" Style="{StaticResource DialogBodyText}" />
         </CheckBox>

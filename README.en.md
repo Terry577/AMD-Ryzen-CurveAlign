@@ -42,7 +42,7 @@ Cores on the same Ryzen CPU can need different CO offsets to reach similar volta
 2. Compare measurements in rank order within each CCD. Select a reference core using the voltage tolerance and keep that reference voltage fixed for the run.
 3. Try candidate offsets one core at a time. Check the hardware readback and sample quality. Select the result when the voltage falls within tolerance, crosses the reference or the offset reaches the floor.
 4. Optionally test lower voltage targets or collect tuning curves at 17 frequencies.
-5. **This branch defaults to the original CO and FMax.** Confirm the measured pre-run FMax. If it differs from the catalog value, you can opt in to the catalog FMax for a valid result on this run only. Cancellation, timeout, failure and invalid results still target the original values. Check the final readback. Published local.3 uses the catalog FMax on success.
+5. **A valid run** attempts to restore the original CO and the CPU model's standard FMax. If you **cancel** or the run **fails or returns an invalid result**, the app tries to restore the original CO and original FMax. Check the recovery status before deciding whether to apply a result.
 
 ## Architecture
 

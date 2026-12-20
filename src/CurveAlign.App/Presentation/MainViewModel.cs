@@ -2646,8 +2646,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         await using var hardwareActivity =
             await BeginHardwareOperationAsync(CancellationToken.None);
         SensorOption selectedSensor;
-        CalculationChoice choice;
-        int confirmedFmax;
+        bool measureCurves;
         bool rankingWasEmpty;
         IReadOnlyList<int> ranking;
         IsInitializing = true;
@@ -2704,18 +2703,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     L["phrase_title"]))
                 return;
             var windows = 136 * ccdTopology.CcdCount;
-            // Both calculation backends use Arca for FMax. Never rely on the startup snapshot.
-            var preview = new RyzenSmuCliBackend(ArcaSmuPath, hardwareWritesEnabled: false,
-                dotnetRoot: _dotnetRoot);
-            confirmedFmax = await preview.GetFmaxAsync(CancellationToken.None);
             var collected = CollectSettings();
             var minutes = Math.Ceiling(windows * collected.SampleWindowSeconds / 60d);
-            var decision = await _interaction.ConfirmCalculationAsync(L["start_warning"], L["run_confirm_title"],
-                collected.MeasureCurveSweep, L.Format("sweep_preview", windows, minutes),
-                confirmedFmax, SelectedFmaxMhz);
-            if (decision is null)
+            var choice = await _interaction.ConfirmCalculationAsync(L["start_warning"], L["run_confirm_title"],
+                collected.MeasureCurveSweep, L.Language == UiLanguage.ZhCn
+                    ? $"本次追加曲线测量（{windows} 个窗口，仅采样约 {minutes} 分钟，另需等待稳定和切换频率）。取消勾选仍保留对齐和已有曲线。"
+                    : $"Measure curves for this run ({windows} windows, ~{minutes} min of sampling plus settling and switching). Uncheck to skip the sweep and keep existing curves.");
+            if (choice is not bool selection)
                 return;
-            choice = decision;
+            measureCurves = selection;
         }
         finally
         {
@@ -2740,7 +2736,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _logger = new SessionLogger(LogsRoot);
             var effectiveSettings = CollectSettings();
             await _settingsStore.SaveAsync(effectiveSettings, CancellationToken.None);
-            effectiveSettings = effectiveSettings with { MeasureCurveSweep = choice.MeasureCurves };
+            effectiveSettings = effectiveSettings with { MeasureCurveSweep = measureCurves };
             await _logger.WriteAsync("info", "alignment_session_prepared");
             var mode =
                 effectiveSettings.EnableVoltageLimitTest
@@ -2751,15 +2747,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 ranking,
                 selectedSensor,
                 mode,
-                confirmedFmax,
-                choice.UseStandardFmaxOnSuccess,
                 _sessionCancellation.Token);
             ApplyCompletedSession(result);
             var fmaxSuffix = result.RestoredFmaxMhz is int verified
                 ? L.Format("fmax_restored_suffix", verified)
                 : "";
             var payload = ConfigurationPayload(effectiveSettings, rankingWasEmpty);
-            payload["restore_initial_fmax_on_success"] = !choice.UseStandardFmaxOnSuccess;
             ReportPaths paths;
             try
             {
