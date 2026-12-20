@@ -13,6 +13,7 @@ public partial class SiliconQualityCurveWindow : SmoothWindow, IDisposable
     public SiliconQualityCurveWindow(MainViewModel host)
     {
         InitializeComponent();
+        WindowLayout.Fit(this, Width, Height, MinWidth, MinHeight);
         _viewModel = new SiliconQualityCurveViewModel(host);
         DataContext = _viewModel;
     }

@@ -21,7 +21,9 @@ docs/Guide.en.md
 docs/Guide.md
 docs/Migration.md
 docs/README.md
+docs/Release.md
 docs/SECURITY.md
+docs/Verification.en.md
 docs/Verification.md
 docs/Windows-checklist.md
 docs/images/curvealign-en.png
@@ -41,8 +43,11 @@ notices/Microsoft-MIT.txt
 scripts/Inspect/Inspect.csproj
 scripts/Inspect/Program.cs
 scripts/Inspect/packages.lock.json
+scripts/WindowsSafety.cs
 scripts/build_windows.py
 scripts/check_offline.py
+scripts/check_windows_safety.py
+scripts/check_windows_ui.py
 scripts/distribution.py
 scripts/index_sources.py
 scripts/inputs.json
@@ -116,6 +121,7 @@ src/CurveAlign.App/Views/TuningCheckupButtonView.xaml.cs
 src/CurveAlign.App/Views/TuningCheckupSparkline.cs
 src/CurveAlign.App/Views/TuningCheckupWindow.xaml
 src/CurveAlign.App/Views/TuningCheckupWindow.xaml.cs
+src/CurveAlign.App/Views/WindowLayout.cs
 src/CurveAlign.App/app.manifest
 src/CurveAlign.App/packages.lock.json
 src/CurveAlign.Calculation.Engine/CalculationActionDeadlinePolicy.cs

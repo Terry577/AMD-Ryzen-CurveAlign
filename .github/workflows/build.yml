@@ -5,22 +5,27 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: python scripts/check_offline.py
       - run: dotnet restore CurveAlign.sln --locked-mode
       - run: dotnet build CurveAlign.sln -c Debug --no-restore
       - run: dotnet build CurveAlign.sln -c Release --no-restore
+      - name: Check recovery and persistence with simulated devices
+        run: python scripts/check_windows_safety.py
+      - name: Check bilingual WPF views with sample data
+        run: python scripts/check_windows_ui.py
       - run: python scripts/prepare_inputs.py --fetch
       - run: dotnet restore third_party/ryzen-smu-cli.Tests --locked-mode
       - run: dotnet test third_party/ryzen-smu-cli.Tests -c Release --no-restore
       - run: python scripts/build_windows.py
-      - run: python scripts/check_offline.py dist/CurveAlign-1.0.0-local.3-win-x64.zip
+      - run: python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip

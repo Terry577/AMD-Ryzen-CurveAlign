@@ -22,6 +22,7 @@ public sealed class HardwareInfoStore
     public async Task<HardwareInfoSnapshot?> LoadAsync(
         CancellationToken cancellationToken)
     {
+        MachineOnlyFileAcl.RejectReparsePoints(_path);
         if (!File.Exists(_path))
             return null;
         try
@@ -50,6 +51,7 @@ public sealed class HardwareInfoStore
         CancellationToken cancellationToken)
     {
         snapshot.Validate();
+        MachineOnlyFileAcl.RejectReparsePoints(_path);
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         var temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
         try
@@ -70,6 +72,8 @@ public sealed class HardwareInfoStore
                 await stream.WriteAsync("\n"u8.ToArray(), cancellationToken);
                 await stream.FlushAsync(cancellationToken);
             }
+            MachineOnlyFileAcl.RejectReparsePoints(temporary);
+            MachineOnlyFileAcl.RejectReparsePoints(_path);
             File.Move(temporary, _path, overwrite: true);
         }
         finally

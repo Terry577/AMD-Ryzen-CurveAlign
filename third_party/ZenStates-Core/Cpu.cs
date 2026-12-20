@@ -1,14 +1,12 @@
+// CurveAlign 2026-12-19: CPU-only PawnIO initialization. No direct port, memory or SMBus access.
 using OpenHardwareMonitor.Hardware;
 using System;
-using System.Diagnostics;
 
 #if !NET20
 using System.Globalization;
 #endif
 using System.Reflection;
 using System.Text.RegularExpressions;
-using ZenStates.Core.DRAM;
-using ZenStates.Core.Drivers;
 using ZenStates.Core.SMUCommands;
 
 namespace ZenStates.Core
@@ -18,7 +16,6 @@ namespace ZenStates.Core
         private readonly CpuInitSettings _settings;
         private readonly AmdFamily17 _pawnAmd;
         private readonly RyzenSmu _pawnRyzenSmu;
-        private readonly SmbusDriverBase _smbusPiix4;
         private bool disposedValue;
         private const string InitializationExceptionText = "CPU module initialization failed.";
 
@@ -146,19 +143,15 @@ namespace ZenStates.Core
             public uint stepping;
             public CpuTopology topology;
             public SVI2 svi2;
-            public AOD aod;
-            public Apob apob;
         }
 
-        public readonly IODriver io = new IODriver();
-        private readonly AMD_MMIO mmio;
         public readonly CPUInfo info;
         public readonly SystemInfo systemInfo;
         public readonly SMU smu;
         public readonly PowerTable powerTable;
-        public readonly MemoryConfig memoryConfig;
 
-        public IODriver.LibStatus Status { get; }
+        public enum LibStatus { INITIALIZE_ERROR, OK, PARTIALLY_OK }
+        public LibStatus Status { get; }
         public Exception LastError { get; }
 
         /**
@@ -348,14 +341,11 @@ namespace ZenStates.Core
             {
                 _pawnAmd = new AmdFamily17();
                 _pawnRyzenSmu = new RyzenSmu();
-                _smbusPiix4 = SmbusProvider.Instance;
             }
             catch (Exception ex)
             {
                 throw new ApplicationException("Error initializing PawnIO AMD module.", ex);
             }
-
-            mmio = new AMD_MMIO(io);
 
             if (Opcode.Cpuid(0x00000001, 0, out uint eax, out uint ebx, out uint ecx, out uint edx))
             {
@@ -406,22 +396,14 @@ namespace ZenStates.Core
             catch (Exception ex)
             {
                 LastError = ex;
-                Status = IODriver.LibStatus.PARTIALLY_OK;
+                Status = LibStatus.PARTIALLY_OK;
             }
-
-            try
-            {
-                memoryConfig = new MemoryConfig(this);
-            }
-            catch { }
 
             try
             {
                 info.patchLevel = GetPatchLevel();
                 info.svi2 = GetSVI2Info(info.codeName);
-                info.aod = new AOD(io, this);
-                info.apob = new Apob(info.codeName);
-                systemInfo = new SystemInfo(info, smu, GetAgesaVersion());
+                systemInfo = new SystemInfo(info, smu, string.Empty);
                 powerTable = new PowerTable(_pawnRyzenSmu, info.codeName);
 
                 if (!SendTestMessage())
@@ -429,12 +411,12 @@ namespace ZenStates.Core
 
                 powerTable.Refresh();
 
-                Status = IODriver.LibStatus.OK;
+                Status = LibStatus.OK;
             }
             catch (Exception ex)
             {
                 LastError = ex;
-                Status = IODriver.LibStatus.PARTIALLY_OK;
+                Status = LibStatus.PARTIALLY_OK;
             }
         }
 
@@ -470,27 +452,6 @@ namespace ZenStates.Core
             using (new PciBusLock())
             {
                 return ReadDwordExNoLock(addr, ref data, maxRetries);
-            }
-        }
-
-        public bool IoReadDwordEx(uint addr, ref uint data, int maxRetries = 10)
-        {
-            if (!Mutexes.WaitPciBus(5000))
-                return false;
-
-            try
-            {
-                io.DlPortWritePortUlong(0x0CF8, addr);
-                data = unchecked((uint)(io.DlPortReadPortUlong(0x0CFC)));
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-            finally
-            {
-                Mutexes.ReleasePciBus();
             }
         }
 
@@ -986,12 +947,6 @@ namespace ZenStates.Core
 
         public uint GetSmuVersion() => _pawnRyzenSmu.GetSmuVersion();
 
-        public double? GetBclk() => mmio.GetBclk();
-
-        public AMD_MMIO.ClkGen GetStrapStatus() => mmio.GetStrapStatus();
-
-        public bool SetBclk(double blck) => mmio.SetBclk(blck);
-
         public SMU.Status TransferTableToDram() => new TransferTableToDram(smu).Execute().status;
 
         public struct TableVersionResult
@@ -1453,35 +1408,16 @@ namespace ZenStates.Core
             }
         }
 
-        private string GetAgesaVersion()
-        {
-            try
-            {
-                var data = io.ReadMemory(new IntPtr(0xE0000), (int)(0xFFFFF - 0xE0000));
-                return AgesaUtils.ParseVersion(data);
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Could not find AGESA version: {ex.Message}");
-            }
-
-            return string.Empty;
-        }
-
-        public MemoryConfig GetMemoryConfig() => memoryConfig;
-
         protected virtual void Dispose(bool disposing)
         {
             if (!disposedValue)
             {
                 if (disposing)
                 {
-                    io.Dispose();
                     Mutexes.Close();
                     Opcode.Close();
                     _pawnAmd?.Close();
                     _pawnRyzenSmu?.Dispose();
-                    _smbusPiix4?.Dispose();
                 }
 
                 disposedValue = true;

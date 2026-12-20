@@ -99,20 +99,14 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         _isDetailedView = detailed;
         CompactView.Visibility = detailed ? Visibility.Collapsed : Visibility.Visible;
         DetailedView.Visibility = detailed ? Visibility.Visible : Visibility.Collapsed;
-        var workArea = SystemParameters.WorkArea;
         if (detailed)
         {
-            MinWidth = 960;
-            MinHeight = 640;
-            Width = Math.Min(DetailedWidth, Math.Max(960, workArea.Width - 24));
-            Height = Math.Min(DetailedHeight, Math.Max(640, workArea.Height - 24));
+            WindowLayout.Fit(this, DetailedWidth, DetailedHeight, 960, 640, preserveCenter: true);
+            WindowLayout.Scale(this, DetailedWidth, DetailedHeight);
         }
         else
         {
-            MinWidth = 560;
-            MinHeight = 380;
-            Width = Math.Min(CompactWidth, Math.Max(560, workArea.Width - 24));
-            Height = Math.Min(CompactHeight, Math.Max(380, workArea.Height - 24));
+            WindowLayout.Fit(this, CompactWidth, CompactHeight, 560, 380, preserveCenter: true);
         }
     }
 
@@ -123,6 +117,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         SetDetailedView(true);
         Width = MinWidth;
         Height = MinHeight;
+        WindowLayout.Scale(this, DetailedWidth, DetailedHeight);
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
@@ -327,13 +322,13 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
                     Cpu = "AMD Ryzen 7 9800X3D 8-Core Processor",
                     Cpuid = "B40F40 (GraniteRidge)",
                     Model = "44",
-                    Package = "FPX",
+                    Package = "AM5",
                     Configuration = "1 CCD / 1 CCX / 8 physical cores",
-                    MotherboardVendor = "Micro-Star International Co., Ltd.",
-                    MotherboardModel = "MPG X870I EDGE TI EVO WIFI (MS-7E50)",
-                    Bios = "1.A32",
-                    Firmware = "0B404035",
-                    Smu = "98.83.0",
+                    MotherboardVendor = "Example",
+                    MotherboardModel = "AM5 Demo Board",
+                    Bios = "DEMO",
+                    Firmware = "00000000",
+                    Smu = "0.0.0",
                 },
                 Topology = new HardwareTopologyDetails
                 {
@@ -389,7 +384,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
             "--screenshot-completion" => new NoticeWindow(
                 _viewModel.L.Format(
                     "session_cancelled",
-                    _viewModel.L["fmax_restored_suffix"]),
+                    _viewModel.L.Format("fmax_restored_suffix", 5400)),
                 "CurveAlign",
                 _viewModel.L.Language,
                 NoticeKind.Information),

@@ -345,7 +345,7 @@ public sealed partial class MainViewModel
         }
     }
 
-    private static AlignmentSessionResult ConvertResult(
+    internal static AlignmentSessionResult ConvertResult(
         CalculationExecutionResult execution,
         CalculationStartRequest request,
         CpuInfo cpu,

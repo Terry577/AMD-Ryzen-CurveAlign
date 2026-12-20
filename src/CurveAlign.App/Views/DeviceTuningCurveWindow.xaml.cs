@@ -14,6 +14,7 @@ public partial class DeviceTuningCurveWindow : SmoothWindow, IAsyncDisposable
     public DeviceTuningCurveWindow(MainViewModel host)
     {
         InitializeComponent();
+        WindowLayout.Fit(this, Width, Height, MinWidth, MinHeight);
         _viewModel = new DeviceTuningCurveViewModel(host);
         DataContext = _viewModel;
         LoadControlsHost.Content =

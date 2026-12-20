@@ -39,7 +39,7 @@ def build(stage, offline, fetch):
         path.write_bytes(data)
     inputs = root / ".inputs"
     inputs.mkdir()
-    for name in ("inpoutx64.dll", "RyzenSMU.bin", "SmbusPIIX4.bin", "AMDFamily17.bin"):
+    for name in ("RyzenSMU.bin", "AMDFamily17.bin"):
         shutil.copyfile(CACHE / name, inputs / name)
     restore = ["--locked-mode"]
     if offline:

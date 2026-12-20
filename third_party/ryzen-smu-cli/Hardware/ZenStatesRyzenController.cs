@@ -178,7 +178,7 @@ internal sealed class ZenStatesRyzenController : IRyzenController
                 : _cpu.info.cpuid.ToString("X"),
             FormatCodeName(),
             _cpu.info.model.ToString("X"),
-            _cpu.info.packageType.ToString(),
+            FormatPackage(CpuFamily, CpuModel, CpuPackage),
             CcdCount,
             checked((int)_cpu.info.topology.ccxs),
             ResolveInformationPhysicalCoreCount(
@@ -226,6 +226,13 @@ internal sealed class ZenStatesRyzenController : IRyzenController
         _cpu.powerTable is { TableSize: > 0 } powerTable
             ? checked((uint)powerTable.TableSize)
             : _cpu.RyzenSmu.PmTableSize;
+
+    // CurveAlign 2026-12-19: package IDs are family/model specific. Correct only
+    // Granite Ridge's display name, leaving the raw ID for all hardware decisions.
+    internal static string FormatPackage(uint family, uint model, uint package) =>
+        (family, model, package) == (0x1Au, 0x44u, 0u)
+            ? "AM5"
+            : ((Cpu.PackageType)package).ToString();
 
     private string FormatCodeName()
     {
@@ -681,6 +688,38 @@ internal sealed class ZenStatesRyzenController : IRyzenController
         }
 
         long acquisitionStartedTimestamp = Stopwatch.GetTimestamp();
+        // CurveAlign 2026-12-20. The pinned boost probe runs AboveNormal
+        // in an AboveNormal process.
+        // Let this synchronous snapshot briefly preempt it on each target.
+        using Process process = Process.GetCurrentProcess();
+        Thread thread = Thread.CurrentThread;
+        ProcessPriorityClass originalClass = process.PriorityClass;
+        ThreadPriority originalPriority = thread.Priority;
+        try
+        {
+            if (originalClass == ProcessPriorityClass.Normal)
+                process.PriorityClass = ProcessPriorityClass.AboveNormal;
+            thread.Priority = ThreadPriority.Highest;
+            return CaptureSystemTelemetry(targets, acquisitionStartedTimestamp);
+        }
+        finally
+        {
+            try
+            {
+                thread.Priority = originalPriority;
+            }
+            finally
+            {
+                if (originalClass == ProcessPriorityClass.Normal)
+                    process.PriorityClass = originalClass;
+            }
+        }
+    }
+
+    private OperationResult<SystemTelemetryRawSnapshot> CaptureSystemTelemetry(
+        IReadOnlyList<SystemTelemetryTarget> targets,
+        long acquisitionStartedTimestamp)
+    {
         OperationResult<double> vcore = GetVcore();
         if (!vcore.Success)
         {

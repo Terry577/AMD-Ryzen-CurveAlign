@@ -75,6 +75,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private bool _enableVoltageLimitTest;
     private int _minimumCoOffset = -40;
     private int _selectedFmaxMhz = 5225;
+    private int? _detectedFmaxMhz;
     private int _applicationDefaultFmaxMhz = 5225;
     private bool _applicationFmaxAvailable;
     private string? _detectedArcaBackendVersion;
@@ -138,7 +139,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         ValidateRankingCommand = new RelayCommand(ValidateRanking, () => IsIdle);
         StartCommand = new AsyncCommand(
             StartAlignmentAsync,
-            () => ProductionActionsAllowed && IsIdle,
+            () => ProductionActionsAllowed && IsIdle &&
+                  HardwareEnvironmentReady(requireComponents: true) &&
+                  SelectedSensor is not null && _hardwareCcdTopology is not null &&
+                  string.IsNullOrWhiteSpace(_automaticCalculationTopologyError),
             HandleCommandError);
         StopCommand = new RelayCommand(
             StopAlignment,
@@ -316,6 +320,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 CurrentSensorText = value?.SensorName ?? "—";
                 CurrentVoltageText = value?.VoltageText ?? "—";
+                StartCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -348,7 +353,15 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             MinimumCoOffset = SamplingProfiles.CoFloor(value);
         }
     }
-    public bool UseInternalWorkload { get => _useInternalWorkload; set => SetProperty(ref _useInternalWorkload, value); }
+    public bool UseInternalWorkload
+    {
+        get => _useInternalWorkload;
+        set
+        {
+            if (SetProperty(ref _useInternalWorkload, value))
+                RaiseCommandStates();
+        }
+    }
     public bool UseMeasuredRanking { get => _useMeasuredRanking; set => SetProperty(ref _useMeasuredRanking, value); }
     public bool EnableVoltageLimitTest { get => _enableVoltageLimitTest; set => SetProperty(ref _enableVoltageLimitTest, value); }
     public int MinimumCoOffset
@@ -367,8 +380,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         L.Language == UiLanguage.ZhCn
             ? $"间隔 {_settings.SampleIntervalMilliseconds} ms    等待 {_settings.SettleTimeSeconds:G} s    " +
               $"采样 {_settings.SampleWindowSeconds:G} s    容差 ±{_settings.VoltageToleranceV * 1000:G} mV"
-            : $"Interval {_settings.SampleIntervalMilliseconds} ms    Settle {_settings.SettleTimeSeconds:G} s    " +
-              $"Sample {_settings.SampleWindowSeconds:G} s    Tolerance ±{_settings.VoltageToleranceV * 1000:G} mV";
+            : $"Interval {_settings.SampleIntervalMilliseconds} ms   Settle {_settings.SettleTimeSeconds:G} s   " +
+              $"Sample {_settings.SampleWindowSeconds:G} s   Tolerance ±{_settings.VoltageToleranceV * 1000:G} mV";
     public string CoFloorSummary => MinimumCoOffset.ToString(CultureInfo.InvariantCulture);
     public string SearchSummary =>
         L.Format("mode_search", MinimumCoOffset);
@@ -384,6 +397,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public string MainFmaxText => FmaxAvailable
         ? $"{SelectedFmaxMhz.ToString(CultureInfo.CurrentCulture)} MHz"
         : "—";
+    public string DetectedFmaxText => _detectedFmaxMhz is int mhz
+        ? L.Format("fmax_at_detection", mhz)
+        : "";
+    private void SetDetectedFmax(int? mhz)
+    {
+        _detectedFmaxMhz = mhz;
+        RaisePropertyChanged(nameof(DetectedFmaxText));
+    }
     public bool FmaxAvailable
     {
         get => _fmaxAvailable;
@@ -537,11 +558,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         {
             try
             {
-                _settings = await _settingsStore.LoadAsync(CancellationToken.None);
-            }
-            catch (InvalidDataException) when (IsScreenshotMode)
-            {
-                _settings = new ProductSettings();
+                _settings = IsScreenshotMode
+                    ? new ProductSettings()
+                    : await _settingsStore.LoadAsync(CancellationToken.None);
             }
             catch (InvalidDataException)
             {
@@ -1460,10 +1479,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         };
         ValidateApplicationConfigurationCompatibility(snapshot);
 
-        await _lastAppliedConfigurationStore.SaveAsync(
-            snapshot,
+        if (!_settings.ApplySavedConfigurationAtStartup)
+        {
+            await _lastAppliedConfigurationStore.SaveAsync(snapshot, cancellationToken);
+            return;
+        }
+        await _lastAppliedConfigurationStore.SaveWithBootUpdateAsync(
+            snapshot, token => UpdateBootSnapshotAsync(snapshot.Offsets, appliedFmaxMhz, token),
             cancellationToken);
-        await UpdateBootSnapshotAsync(snapshot.Offsets, appliedFmaxMhz, cancellationToken);
     }
 
     internal async Task<HardwareConfigurationSnapshot> ReadHardwareConfigurationAsync(
@@ -1526,13 +1549,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
                 await backend.ValidateTopologyAsync(cancellationToken);
-                LocalHistory.BeginChange("offsets", current, null);
                 result = await HardwareConfigurationApplier.ApplyAsync(
                     backend,
                     configuration.Offsets,
                     frequencyBackend: null,
                     targetFmaxMhz: null,
-                    cancellationToken);
+                    cancellationToken,
+                    beforeWrite: (co, mhz) => LocalHistory.BeginVerifiedChange("offsets", current, null, co, mhz));
                 LocalHistory.FinishChange();
                 onHardwareVerified?.Invoke();
                 await WriteApplicationAuditAsync(
@@ -1629,11 +1652,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
                 await backend.ValidateTopologyAsync(cancellationToken);
-                LocalHistory.BeginChange("fmax", null, current);
                 result = await HardwareConfigurationApplier.ApplyFmaxAsync(
                     backend,
                     fmaxMhz,
-                    cancellationToken);
+                    cancellationToken,
+                    mhz => LocalHistory.BeginVerifiedChange("fmax", null, current, null, mhz));
                 LocalHistory.FinishChange();
                 onHardwareVerified?.Invoke();
                 await WriteApplicationAuditAsync(
@@ -1791,44 +1814,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 var backend = CreateApplicationBackend(hardwareWritesEnabled: true);
                 await backend.ValidateTopologyAsync(cancellationToken);
-                LocalHistory.BeginChange("preset", currentOffsets, currentFmax);
                 result = await HardwareConfigurationApplier.ApplyAsync(
                     backend,
                     configuration.Offsets,
                     backend,
                     fmaxMhz,
-                    cancellationToken);
-                try
-                {
-                    await SaveLastAppliedCombinedAsync(
-                        configuration,
-                        result,
-                        cancellationToken);
-                }
-                catch (Exception persistenceError)
-                {
-                    Exception? rollbackError = null;
-                    try
-                    {
-                        await HardwareConfigurationApplier.ApplyAsync(
-                            backend,
-                            result.PreviousOffsets,
-                            backend,
-                            result.PreviousFmaxMhz ?? currentFmax,
-                            CancellationToken.None);
-                    }
-                    catch (Exception exception)
-                    {
-                        rollbackError = exception;
-                    }
-                    throw new HardwareConfigurationApplyException(
-                        rollbackError is null
-                            ? "The verified tuning configuration could not be persisted. The previous hardware values were restored."
-                            : "The tuning configuration could not be persisted and the previous hardware values could not be fully restored.",
-                        persistenceError,
-                        rollbackError is null,
-                        rollbackError);
-                }
+                    cancellationToken,
+                    (verified, token) => SaveLastAppliedCombinedAsync(configuration, verified, token),
+                    (co, mhz) => LocalHistory.BeginVerifiedChange("preset", currentOffsets, currentFmax, co, mhz));
                 LocalHistory.FinishChange();
                 onHardwareVerified?.Invoke();
             }
@@ -2052,6 +2045,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var primaryBlockingFailureReported = false;
         _detectedLegacyBackendVersion = null;
         _system = WindowsSystemProbe.CollectSystemSnapshot();
+        // Windows inventory is display-only. SMU indices still require a successful probe.
+        ProcessorName = string.IsNullOrWhiteSpace(_system.CpuModel) ? "—" : _system.CpuModel;
+        CoreThreadText = "—";
+        CoreRows.Clear();
+        VisibleCoreRows.Clear();
         AdministratorText = _system.IsAdministrator ? L["yes"] : L["no"];
         SmuStatus = L["not_ready"];
         SetVoltageSourceStatus(ready: false);
@@ -2061,13 +2059,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             try
             {
                 _topology = WindowsSystemProbe.CollectTopology();
-                CoreRows.Clear();
-                VisibleCoreRows.Clear();
+                CoreThreadText = $"{_topology.PhysicalCores.Count} / {_topology.LogicalProcessorCount}";
             }
             catch (Exception exception)
             {
-                ProcessorName = "—";
-                CoreThreadText = "—";
                 _hardwareInfoError = exception.Message;
                 primaryBlockingFailureReported = true;
                 await LogLocalFailureAsync(
@@ -2078,14 +2073,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     exception);
             }
         }
-        else
-        {
-            ProcessorName = "—";
-            CoreThreadText = "—";
-            CoreRows.Clear();
-            VisibleCoreRows.Clear();
-        }
-
         if (_system.WindowsSupported &&
             _system.IsAdministrator &&
             _topology is not null)
@@ -2157,13 +2144,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 }
                 catch (Exception exception)
                 {
-                    SmuStatus = L["not_ready"];
                     var pawnIoMissing = exception.ToString().Contains(
                         "PawnIO",
                         StringComparison.OrdinalIgnoreCase) &&
                         exception.ToString().Contains(
                             "not installed",
                             StringComparison.OrdinalIgnoreCase);
+                    SmuStatus = L[pawnIoMissing ? "pawnio_missing" : "not_ready"];
                     _hardwareInfoError = pawnIoMissing
                         ? L.Language == UiLanguage.ZhCn
                             ? "未检测到 PawnIO。请另行获取官方安装程序，核对数字签名并完成安装。重新启动 CurveAlign 后再检测环境。"
@@ -2347,20 +2334,13 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
         cancellationToken.ThrowIfCancellationRequested();
         var profile = StandardFmaxLookup.Resolve(_hardwareCpu?.Model ?? ProcessorName);
-        if (profile.Matched && profile.FmaxMhz is int fmax)
-        {
-            SetStandardFmax(fmax);
-            return new StandardFmaxResolution(true, fmax, profile.CcdCount, profile.NominalCoreCount);
-        }
+        int? detected = null;
         try
         {
-            // A live FMax alone is insufficient for automatic calculation.
-            SetApplicationDefaultFmax(await arcaBackend.GetFmaxAsync(
-                cancellationToken));
+            detected = await arcaBackend.GetFmaxAsync(cancellationToken);
         }
         catch (BackendException exception)
         {
-            MarkFmaxCatalogUnavailable();
             await LogLocalFailureAsync(
                 "environment_detection",
                 "fmax",
@@ -2368,6 +2348,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 blocking: false,
                 exception);
         }
+        // The detection snapshot must never replace the catalog or a pre-write readback.
+        SetDetectedFmax(detected);
+        if (profile.Matched && profile.FmaxMhz is int fmax)
+        {
+            SetStandardFmax(fmax);
+            return new StandardFmaxResolution(true, fmax, profile.CcdCount, profile.NominalCoreCount);
+        }
+        if (detected is int fallback)
+            SetApplicationDefaultFmax(fallback);
+        else
+            MarkFmaxCatalogUnavailable();
         return null;
     }
 
@@ -2413,6 +2404,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     internal void MarkFmaxCatalogUnavailable()
     {
+        SetDetectedFmax(null);
         FmaxAvailable = false;
         _applicationFmaxAvailable = false;
     }
@@ -2560,6 +2552,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Sensors.Add(sensor);
         SelectedSensor = sensor;
         SetStandardFmax(5225);
+        SetDetectedFmax(5250);
     }
 
     internal void PrepareDualCcdForScreenshot(int ccdId)
@@ -2759,14 +2752,29 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 selectedSensor,
                 mode,
                 _sessionCancellation.Token);
-            var paths = await ReportWriter.WriteBundleAsync(
-                result,
-                output,
-                ConfigurationPayload(
-                    effectiveSettings,
-                    rankingWasEmpty),
-                CancellationToken.None);
             ApplyCompletedSession(result);
+            var fmaxSuffix = result.RestoredFmaxMhz is int verified
+                ? L.Format("fmax_restored_suffix", verified)
+                : "";
+            var payload = ConfigurationPayload(effectiveSettings, rankingWasEmpty);
+            ReportPaths paths;
+            try
+            {
+                paths = await ReportWriter.WriteBundleAsync(result, output, payload, CancellationToken.None);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Hardware and local history were already finalized by the executor.
+                _lastReportDirectory = null;
+                await _interaction.ShowInformationAsync(
+                    L.Format("report_export_failed", fmaxSuffix, error.Message), "CurveAlign");
+                await _logger.WriteAsync("error", "report_export_failed", new Dictionary<string, object?>
+                {
+                    ["exception_type"] = error.GetType().Name,
+                    ["restored_fmax_mhz"] = result.RestoredFmaxMhz,
+                });
+                return;
+            }
             await _logger.WriteAsync("info", "alignment_session_ended", new Dictionary<string, object?>
             {
                 ["status"] = result.Status,
@@ -2776,9 +2784,6 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 ["result_json"] = paths.Json,
             });
             var cancelled = result.Status == "cancelled";
-            var fmaxSuffix = result.OriginalFmaxMhz is null
-                ? ""
-                : L["fmax_restored_suffix"];
             await _interaction.ShowInformationAsync(
                 BuildSessionCompletionMessage(result, cancelled, fmaxSuffix, L),
                 "CurveAlign");
@@ -3321,6 +3326,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             row.Status = L["matched"];
         }
         PhaseText = L["completed"];
+        Progress = 100;
         ResultStatusVisible = false;
     }
 
@@ -3493,7 +3499,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             return;
         try
         {
-            if (_logger is not null)
+            if (_logger is null)
+            {
+                // No calculation session exists during startup. Avoid recording raw helper
+                // output (paths, hardware details) in the preflight log.
+                var diagnostics = new ApplicationAuditWriter(Path.Combine(LogsRoot, "diagnostics.jsonl"));
+                await diagnostics.WriteAsync(code, false, new Dictionary<string, object?>
+                {
+                    ["stage"] = stage,
+                    ["component"] = subsystem,
+                }, CancellationToken.None);
+            }
+            else
                 await _logger.WriteAsync("error", code, new Dictionary<string, object?>
                 {
                     ["stage"] = stage,
@@ -3501,7 +3518,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     ["detail"] = detail ?? exception?.Message,
                 });
         }
-        catch (Exception error) when (error is IOException or ObjectDisposedException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or InvalidDataException or ObjectDisposedException or UnauthorizedAccessException)
         {
             Debug.WriteLine(error.Message);
         }

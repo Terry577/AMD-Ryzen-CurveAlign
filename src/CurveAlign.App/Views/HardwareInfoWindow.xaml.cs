@@ -23,6 +23,7 @@ public partial class HardwareInfoWindow : SmoothWindow, IDisposable
         _viewModel = viewModel;
         _initialSnapshot = initialSnapshot;
         InitializeComponent();
+        WindowLayout.Fit(this, Width, Height, MinWidth, MinHeight);
         DataContext = viewModel;
         ShowEmptyValues();
     }

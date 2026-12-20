@@ -12,7 +12,7 @@ import zipfile
 
 from prepare_inputs import ROOT, SPEC, digest
 
-VERSION = "1.0.0-local.3"
+VERSION = "1.0.0-local.5"
 SOURCE = f"CurveAlign-{VERSION}-source.zip"
 CLI = "third_party/ryzen-smu-cli"
 PROJECTS = {
@@ -139,8 +139,7 @@ def record_packages(area, files, ledger, notices, build_root):
         owned.update({"CurveAlign.Core.dll", "CurveAlign.Calculation.Engine.dll",
                       "CurveAlign.Infrastructure.dll", "en/CurveAlign.resources.dll"})
     if area == CLI:
-        owned.update({"ZenStates-Core.dll", "inpoutx64.dll"})
-        require(digest(files["inpoutx64.dll"]) == SPEC["inputs"]["inpoutx64.dll"]["sha256"], "InpOut mismatch")
+        owned.add("ZenStates-Core.dll")
     for key, info in deps["targets"][target].items():
         if deps["libraries"][key]["type"] != "package":
             continue

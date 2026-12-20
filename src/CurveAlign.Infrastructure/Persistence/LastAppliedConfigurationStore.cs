@@ -44,6 +44,7 @@ public sealed class LastAppliedConfigurationStore
     public async Task<AppliedConfiguration?> LoadAsync(
         CancellationToken cancellationToken)
     {
+        MachineOnlyFileAcl.RejectReparsePoints(_path);
         if (!File.Exists(_path))
             return null;
 
@@ -96,6 +97,37 @@ public sealed class LastAppliedConfigurationStore
         }
     }
 
+    // The boot snapshot commits last. A rejected boot change must not leave
+    // a new "last applied" record after the caller rolls hardware back.
+    public async Task SaveWithBootUpdateAsync(
+        AppliedConfiguration configuration, Func<CancellationToken, Task> updateBoot,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(updateBoot);
+        var previous = await LoadAsync(cancellationToken);
+        await SaveAsync(configuration, cancellationToken);
+        try
+        {
+            await updateBoot(cancellationToken);
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                if (previous is null)
+                    Delete();
+                else
+                    await SaveAsync(previous, CancellationToken.None);
+            }
+            catch (Exception restoreError)
+            {
+                throw new AggregateException("Could not restore the previous applied snapshot.",
+                    failure, restoreError);
+            }
+            throw;
+        }
+    }
+
     public async Task SaveAsync(
         AppliedConfiguration configuration,
         CancellationToken cancellationToken)
@@ -121,14 +153,15 @@ public sealed class LastAppliedConfigurationStore
             }
 
             var directory = Path.GetDirectoryName(_path)!;
+            MachineOnlyFileAcl.RejectReparsePoints(_path);
             Directory.CreateDirectory(directory);
             _applyAcl(directory);
-            var temporary = _path + ".tmp";
+            var temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
             try
             {
                 await using (var stream = new FileStream(
                                  temporary,
-                                 FileMode.Create,
+                                 FileMode.CreateNew,
                                  FileAccess.Write,
                                  FileShare.None,
                                  4096,
@@ -139,6 +172,7 @@ public sealed class LastAppliedConfigurationStore
                     await stream.FlushAsync(cancellationToken);
                 }
                 _applyAcl(temporary);
+                MachineOnlyFileAcl.RejectReparsePoints(_path);
                 // The temporary file already carries the final ACL. Keep the
                 // atomic move as the commit point: nothing may throw after the
                 // previous cache has been replaced.
@@ -171,6 +205,7 @@ public sealed class LastAppliedConfigurationStore
 
     public void Delete()
     {
+        MachineOnlyFileAcl.RejectReparsePoints(_path);
         if (File.Exists(_path))
             File.Delete(_path);
     }

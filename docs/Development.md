@@ -2,6 +2,10 @@
 
 [文档目录 / Docs](README.md) · [Architecture](Architecture.md) · [Contributing](CONTRIBUTING.md) · [Source access](../SOURCE-ACCESS.md)
 
+`main` 的构建版本是 `1.0.0-local.5`。已发布的 `v1.0.0-local.4` 有独立的[源码和校验值](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4)。请使用与构建版本相同的校验脚本。
+
+`main` builds `1.0.0-local.5`. For the released `v1.0.0-local.4`, use its source archive and the verifier included with that version.
+
 ## 目录 / Repository layout
 
 | 路径 / Path | 职责 / Responsibility |
@@ -16,9 +20,19 @@
 | `data/` · `scripts/` | 型号、输入清单、构建与校验 / Profiles, manifests, packaging and checks |
 | `third_party/` · `notices/` | 第三方源码、测试与声明 / Third-party sources, tests and notices |
 
+## Windows 回归测试 / Windows regression tests
+
+完成下方锁定还原与 Release 构建后，执行 `python scripts/check_windows_ui.py` 检查中英文截图。另在可信的 Windows 管理员终端执行 `python scripts/check_windows_safety.py` 检查隔离的本机数据库、计算与恢复。后者需要管理员权限来设置临时数据库的 ACL。两项均无需真实驱动或负载。
+
+After locked restore and a Release build, run `python scripts/check_windows_ui.py` for both languages. Run `python scripts/check_windows_safety.py` from a trusted Windows administrator shell for the disposable database ACLs, calculation and recovery tests. Both tests run without hardware drivers or workloads.
+
+Windows CI 在托管环境执行这两套测试。硬件端口由内存对象模拟，恢复记录和快照使用临时目录。CI 不执行 Ryzen 写入、驱动安装或计划任务注册。
+
+Windows CI runs both suites on a hosted runner. It uses simulated hardware and a temporary data directory. These tests do not install drivers, write to a Ryzen CPU or register scheduled tasks.
+
 ## 构建 / Build
 
-使用 `global.json` 指定的 .NET 10 SDK（10.0.405）与 Python 3.10+，从源码根目录执行。macOS 或 Linux 可用 `python3`。常规构建覆盖七个项目，硬件辅助组件由分发脚本单独发布并打包。复现预发布版本请使用对应源码 ZIP 或 [v1.0.0-local.3](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.3) 标签。
+使用 `global.json` 指定的 .NET 10 SDK（10.0.405）与 Python 3.10+，从源码根目录执行。macOS 或 Linux 可用 `python3`。常规构建覆盖七个项目，硬件辅助组件由分发脚本单独发布并打包。复现预发布版本请使用对应源码 ZIP 或 [v1.0.0-local.4](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.4) 标签。
 
 Use the .NET 10 SDK pinned in `global.json` and Python 3.10+ from the source root. Substitute `python3` where appropriate. The solution builds seven projects. Use the packaging script to assemble the hardware components and the full Windows distribution. To reproduce the preview, start from its source ZIP or matching tag.
 
@@ -31,7 +45,7 @@ python scripts/prepare_inputs.py --fetch
 dotnet restore third_party/ryzen-smu-cli.Tests --locked-mode
 dotnet test third_party/ryzen-smu-cli.Tests -c Release --no-restore
 python scripts/build_windows.py
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.3-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip
 ```
 
 首次打包可直接执行 `python scripts/build_windows.py --fetch`，它会获取并核对锁定的输入。`dist/` 包含 Windows 包、源码包和两份 SHA-256。为离线重建准备好 SDK、NuGet 包缓存与 `.inputs/` 后，运行下列命令。联网依赖审计请另行执行。
@@ -40,7 +54,7 @@ For a first package, `python scripts/build_windows.py --fetch` acquires and veri
 
 ```sh
 python scripts/build_windows.py --offline
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.3-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip
 ```
 
 `scripts/inputs.json` 记录外部输入。增删或移动文件时，先暂存已审查的文件，再运行 `python scripts/index_sources.py` 并检查、暂存 `scripts/source-files.txt`。分发包中的 `sensor-helper/` 和 `workload-helper/` 是运行时路径。

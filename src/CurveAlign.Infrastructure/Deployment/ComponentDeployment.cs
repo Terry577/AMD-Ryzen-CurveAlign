@@ -128,6 +128,9 @@ public static class ComponentDeployment
                 !file.Path.StartsWith("workload-helper/", StringComparison.Ordinal) &&
                 !file.Path.StartsWith("third_party/ryzen-smu-cli/", StringComparison.Ordinal))
                 throw new InvalidDataException("Unexpected component location.");
+            if (Path.GetFileName(file.Path).StartsWith("inpout", StringComparison.OrdinalIgnoreCase) ||
+                file.Path.EndsWith(".sys", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Driver payloads are not allowed in the component bundle.");
             if (!expectedPaths.Add(file.Path))
                 throw new InvalidDataException(
                     $"The component manifest contains a duplicate path: {file.Path}");
@@ -149,7 +152,7 @@ public static class ComponentDeployment
                      "sensor-helper/CurveAlign.SensorHelper.exe",
                      "workload-helper/CurveAlign.WorkloadHelper.exe",
                      "third_party/ryzen-smu-cli/ryzen-smu-cli.exe",
-                     "third_party/ryzen-smu-cli/inpoutx64.dll"
+                     "third_party/ryzen-smu-cli/ZenStates-Core.dll"
                  })
         {
             if (!expectedPaths.Contains(required))

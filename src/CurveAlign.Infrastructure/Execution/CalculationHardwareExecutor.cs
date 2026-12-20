@@ -126,6 +126,8 @@ public sealed class CalculationHardwareExecutor
         var dirty = false;
         var loaded = false;
         var restored = false;
+        var restoringOriginal = false;
+        var originalVerified = false;
         try
         {
             while (true)
@@ -168,7 +170,11 @@ public sealed class CalculationHardwareExecutor
                             : preRunFmax;
                         if (target != complete.RestoreFmaxMhz)
                             throw new InvalidDataException("Unexpected FMax restoration target.");
+                        restoringOriginal = complete.RestoreFmaxMhz == preRunFmax;
                         await RestoreExactStateAsync(preRunOffsets, complete.RestoreFmaxMhz);
+                        originalVerified = restoringOriginal;
+                        restoringOriginal = false;
+                        cancellationToken.ThrowIfCancellationRequested();
                         restored = true;
                         history.Complete(complete);
                         return new CalculationExecutionResult(sid, startedAt, complete.Result,
@@ -188,29 +194,40 @@ public sealed class CalculationHardwareExecutor
         {
             if (restored)
                 throw;
+            // The terminal restore already tried the exact pre-run state twice.
+            // Do not start a second retry loop or clear its pending marker.
+            if (restoringOriginal)
+                throw RecordRecoveryFailure(history, new InvalidOperationException(
+                    "The calculation could not finish restoring its original state."), error);
             try
             {
-                if (dirty)
+                if (dirty && !originalVerified)
                     await RestoreExactStateAsync(preRunOffsets, preRunFmax);
-                else
+                else if (!dirty)
                     await EnsureWorkloadStoppedAsync();
             }
             catch (Exception recovery)
             {
-                try
-                {
-                    history.RecoveryFailed(error, recovery);
-                }
-                catch (Exception storage)
-                {
-                    throw new CalculationRecoveryException(error, new AggregateException(recovery, storage));
-                }
-                throw new CalculationRecoveryException(error, recovery);
+                throw RecordRecoveryFailure(history, error, recovery);
             }
             history.Abort(error, error is OperationCanceledException && !cancellationToken.IsCancellationRequested
                 ? "deadline" : (error as CalculationAbortedException)?.ReasonCode);
             throw;
         }
+    }
+
+    private static CalculationRecoveryException RecordRecoveryFailure(
+        LocalHistory history, Exception operation, Exception recovery)
+    {
+        try
+        {
+            history.RecoveryFailed(operation, recovery);
+        }
+        catch (Exception storage)
+        {
+            recovery = new AggregateException(recovery, storage);
+        }
+        return new CalculationRecoveryException(operation, recovery);
     }
 
     private async Task<VoltageWindowEvidence> ExecuteMeasurementAsync(
@@ -519,11 +536,16 @@ public sealed class CalculationHardwareExecutor
             {
                 if (_combinedHardwareStateBackend is not null)
                 {
-                    var actual = await _combinedHardwareStateBackend
+                    var applied = await _combinedHardwareStateBackend
                         .ApplyAndReadHardwareStateAsync(
                             offsets,
                             fmaxMhz,
                             recovery.Token);
+                    EnsureOffsetsEqual(applied.Offsets, offsets, "combined restoration");
+                    if (applied.FmaxMhz != fmaxMhz)
+                        throw new InvalidOperationException("Combined FMax restoration readback failed.");
+                    // Require a new Arca invocation after the write process has exited.
+                    var actual = await _combinedHardwareStateBackend.ReadHardwareStateAsync(recovery.Token);
                     EnsureOffsetsEqual(actual.Offsets, offsets, "restoration");
                     ValidateFmax(actual.FmaxMhz);
                     if (actual.FmaxMhz != fmaxMhz)
@@ -552,20 +574,23 @@ public sealed class CalculationHardwareExecutor
                             $"FMax restoration expected {fmaxMhz} but read " +
                             $"{actualFmax}.");
                     }
+                    await _curveBackend.VerifyOffsetsAsync(offsets, recovery.Token);
                 }
-                if (stopError is not null)
-                {
-                    throw new InvalidOperationException(
-                        "The hardware state was restored but the light workload " +
-                        "could not be confirmed stopped.",
-                        stopError);
-                }
-                return;
             }
             catch (Exception exception)
             {
                 lastError = exception;
+                continue;
             }
+
+            // A stop failure still blocks completion. Rewriting a verified CPU state
+            // cannot fix the workload and would duplicate the recovery write.
+            if (stopError is not null)
+                throw new InvalidOperationException(
+                    "The hardware state was restored but the light workload " +
+                    "could not be confirmed stopped.",
+                    stopError);
+            return;
         }
         if (stopError is not null && lastError is not null)
             lastError = new AggregateException(stopError, lastError);

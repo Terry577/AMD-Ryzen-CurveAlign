@@ -12,6 +12,12 @@
 
 [历史索引](../HISTORY.md)收录了三条开发线的提交、技术资料和版本记录。没有导入历史密钥、生产数据库、用户记录、发行包和仓库讨论。第一方代码采用 GPL-3.0-only。第三方来源与修改见[源码说明](../SOURCE-ACCESS.md)与[第三方声明](../THIRD_PARTY_NOTICES.md)。
 
+## CPU 访问与检测
+
+Windows 测试分支的 Arca 从已安装的 PawnIO 使用 `AMDFamily17` 和 `RyzenSMU` 模块。保留上游源码，编译时排除 InpOut、直接端口访问、物理内存映射、附加内存参数和 SMBus 探测。主板和 BIOS 信息来自 SMBIOS。有效 CPU 频率使用 APERF、MPERF 和实测间隔。电压传感器辅助程序另用 LibreHardwareMonitor，保留自身模块清单。
+
+精简页的标准 FMax 来自本地型号目录。检测时的 FMax 由只读适配器单独读取，重新检测时清空上次快照。检测快照不覆盖标准值，也不能代替写入前读回。型号无匹配时，单独的 FMax 读数不能启用自动计算。
+
 ## 一次计算
 
 1. WPF 生成本机硬件上下文。目录匹配 CPU 后，结合紧凑核心编号、CCD 归属、线程映射、CO、实测 FMax 和采样偏好构造请求。

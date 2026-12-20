@@ -11,7 +11,9 @@
   <ItemGroup>
     <EmbeddedResource Include="$(CurveAlignInputs)/AMDFamily17.bin" LogicalName="ZenStates.Core.Resources.PawnIo.AMDFamily17.bin" />
     <EmbeddedResource Include="$(CurveAlignInputs)/RyzenSMU.bin" LogicalName="ZenStates.Core.Resources.PawnIo.RyzenSMU.bin" />
-    <EmbeddedResource Include="$(CurveAlignInputs)/SmbusPIIX4.bin" LogicalName="ZenStates.Core.Resources.PawnIo.SmbusPIIX4.bin" />
+    <!-- CurveAlign 2026-12-19. Keep upstream sources, exclude non-CPU probes and the native driver loader. -->
+    <Compile Remove="Drivers/**/*.cs;PawnIo/SmbusPIIX4.cs;AMD_MMIO.cs;ACPI.cs;AgesaUtils.cs" />
+    <Compile Remove="Aod/**/*.cs;Apob/**/*.cs;DRAM/**/*.cs;Dictionaries/DDR*Dictionary.cs" />
     <PackageReference Include="System.Management" Version="10.0.16" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.16" />
   </ItemGroup>

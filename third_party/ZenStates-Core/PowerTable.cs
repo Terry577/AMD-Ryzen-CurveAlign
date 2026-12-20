@@ -416,19 +416,11 @@ namespace ZenStates.Core
             if (pt == null)
                 return;
 
-            float bclkCorrection = 1.0f;
-            double? bclk = AMD_MMIO.Instance.GetBclk();
-
-            if (bclk != null)
-                bclkCorrection = (float)bclk / 100.0f;
-
-            // Compensate for lack of BCLK detection, based on configuredClockSpeed
-            /*if (ConfiguredClockSpeed > 0 && MemRatio > 0)
-                bclkCorrection = ConfiguredClockSpeed / (MemRatio * 200);*/
-
-            MCLK = GetDiscreteValue(pt, tableDef.offsetMclk) * bclkCorrection;
-            FCLK = GetDiscreteValue(pt, tableDef.offsetFclk) * bclkCorrection;
-            UCLK = GetDiscreteValue(pt, tableDef.offsetUclk) * bclkCorrection;
+            // CurveAlign 2026-12-19: retain raw table values. Arca computes effective
+            // CPU frequency independently from PawnIO APERF/MPERF counters.
+            MCLK = GetDiscreteValue(pt, tableDef.offsetMclk);
+            FCLK = GetDiscreteValue(pt, tableDef.offsetFclk);
+            UCLK = GetDiscreteValue(pt, tableDef.offsetUclk);
             VDDCR_SOC = GetDiscreteValue(pt, tableDef.offsetVddcrSoc);
             CLDO_VDDP = GetDiscreteValue(pt, tableDef.offsetCldoVddp);
             CLDO_VDDG_IOD = GetDiscreteValue(pt, tableDef.offsetCldoVddgIod);

@@ -4,7 +4,7 @@
 
 当前引擎内置 **35 个型号**。程序根据型号匹配标准 FMax，核对实际可用的核心和 CCD 布局。表中的频率是程序使用的参考值。请勿将它当作超频建议。型号未知、拓扑异常或传感器读数缺失时，请停在环境检测阶段。
 
-The engine recognizes **35 model names**. The nominal topology and standard FMax below come from the app's catalog. Physical Ryzen validation is pending. Stop at environment detection if the model, topology or sensor readings are unexpected.
+The engine recognizes **35 model names**. The nominal topology and standard FMax below come from the app's catalog. Physical validation remains limited to [selected tests](Windows-checklist.md) on one single-CCD system. Stop at environment detection if the model, topology or sensor readings are unexpected.
 
 版本 / Revision `2026-08-12.1` · [cpu-profiles.v1.json](https://github.com/Terry577/CurveAlign/blob/main/data/cpu-profiles.v1.json)
 

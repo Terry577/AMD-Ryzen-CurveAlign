@@ -3,23 +3,25 @@
 [返回首页](../README.md) · [English](Guide.en.md) · [处理器目录](Compatibility.md) · [Windows 验收清单](Windows-checklist.md)
 
 > [!WARNING]
-> v1.0.0-local.3 是未签名的开发预览版，尚未完成 Ryzen 实机验证。计算和应用配置都可能写入硬件。首次使用请在专用测试机上完成环境检测，保留原设置和回退途径，暂不开启开机应用。
+> v1.0.0-local.4 是未签名的开发预览版，实机测试仅覆盖单 CCD 的默认 Arca 路径。计算和应用配置都可能写入硬件。首次使用请在专用测试机上完成环境检测，保留原设置和回退途径，暂不开启开机应用。
 
 ## 1. 下载和检测
 
-1. 在 [GitHub 发布页](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.3)下载 `CurveAlign-1.0.0-local.3-win-x64.zip` 和同名的 `.sha256` 文件。运行程序无需 Python、SDK 或单独的源码包。
+1. 在 [GitHub 发布页](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4)下载 `CurveAlign-1.0.0-local.4-win-x64.zip` 和同名的 `.sha256` 文件。运行程序无需 Python、SDK 或单独的源码包。
 2. 在下载目录打开 PowerShell，核对两行摘要。若不一致，请停止。摘要只能核对文件内容，下载来源也需要可信。
 3. 安装 [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) 和[官方 PawnIO](https://pawnio.eu/)，核对安装程序来源和签名。CurveAlign 不会代为下载安装。驱动被系统拦截时，保持安全设置并停止测试。
 4. 关闭其他调校工具。将完整 ZIP 解压到仅管理员可修改的新目录，不覆盖旧安装。核对 `CurveAlign.exe.sha256` 后启动 `CurveAlign.exe`，确认管理员权限。
 5. 点击 **检测环境**。对照硬件核实型号、核心数、CCD 布局、传感器和标准 FMax。未知型号不能自动计算。若发现中断记录，请先按下方的恢复说明核对。
 
 ```powershell
-$zip = "CurveAlign-1.0.0-local.3-win-x64.zip"
+$zip = "CurveAlign-1.0.0-local.4-win-x64.zip"
 (Get-FileHash -Algorithm SHA256 $zip).Hash
 Get-Content "$zip.sha256"
 ```
 
 ## 2. 看懂一次测量
+
+**标准 FMax** 来自处理器目录。**检测时** 的数值来自上一次成功的硬件检测，精简界面直接显示，详细界面可悬停查看。两者可以不同。计算前会重新读取实际值。记录两者，方便在结果页核对恢复目标。
 
 **CO** 是每个核心的 Curve Optimizer 偏移量。**FMax** 是程序读取或设置的频率上限。双 CCD 处理器有两组核心，每组独立选择参考核心。
 
@@ -37,6 +39,8 @@ Get-Content "$zip.sha256"
 
 ## 3. 先看恢复状态，再看结果
 
+在测试记录中，测试人员核实正常完成时的标准 FMax 后，又单独把测试机恢复到原值。程序正常完成时只执行下表第一行的恢复。
+
 | 结束原因 | 程序尝试恢复的目标 |
 |---|---|
 | 计算完成，结果有效 | 原始 CO 和该型号的标准 FMax |
@@ -51,7 +55,7 @@ Get-Content "$zip.sha256"
 
 - **调校曲线** 显示同一完整测量中的全零、对齐、对齐后再减 8 三组曲线。选点只做预览，组合写入需要默认的 Arca 后端。
 - **体质曲线** 比较同一环境中的完整记录。只有一条记录时只绘一条线。导入的紫色参考线独立保存，刷新可隐藏，选中后点 × 可删除。参考线不参与本机统计或配置。
-- **调校体检** 检查实时趋势、Boost 和稳态，最多保存 20 份报告。体检可能启动负载，不写 CO 或 FMax。温度参考的覆盖范围见[处理器目录](Compatibility.md)。
+- **调校体检** 会启动实际负载，温度用于显示和分析，不会触发应用自动停止。体检检查实时趋势、Boost 和稳态，最多保存 20 份报告。体检不写 CO 或 FMax。温度参考的覆盖范围见[处理器目录](Compatibility.md)。
 
 ## 5. 查看、导出与备份
 

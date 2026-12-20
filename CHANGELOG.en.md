@@ -2,6 +2,32 @@
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
 
+## 1.0.0-local.5 · Unreleased
+
+- Check live values before applying offsets, FMax, combined presets or startup settings. Stop before writing if values have changed. Recheck offsets after setting or restoring FMax in a combined configuration.
+- Revert the last-applied cache if the linked startup snapshot fails to save. If a workload stop cannot be confirmed, keep the recovery marker without repeating an already verified write to the same target.
+- Exercise recovery and bilingual WPF views in Windows CI. Refresh the preview screenshots and document the hardware tests, builds and release checks.
+
+## 1.0.0-local.4　2026-12-20
+
+### Controlled Windows tests
+
+- Fix intermittent telemetry timeouts when switching to the logical processor running a pinned boost probe. Raise scheduling priority only for a synchronous snapshot and restore it on exit. Keep the original acquisition deadline and workload.
+- Restore the original checkup protocol. Temperature informs trends, headroom and reports without stopping the workload. Keep the helper's allocation check and remove the extra memory preflight.
+- Anchor the helper's 500 ms heartbeat to elapsed run time to prevent cumulative polling drift. Skip missed periods and keep the existing workload and stability criteria.
+- Restore the original FMax policy and remove the extra option. Valid results target catalog FMax. Cancellation, failure and invalid results target pre-run FMax.
+- Check combined Arca restoration with a separate process. Bound retries on cancellation and failed restoration. Support rollback to existing positive CO after a preset save error while continuing to reject positive targets.
+- Explain how to export a saved session again after report I/O errors.
+
+### Windows read-only testing
+
+- Use PawnIO for Arca CPU access. Remove the InpOut DLL that could install an automatic kernel service during detection. Reject driver payloads during packaging and extraction. Leave existing services under administrator control.
+- Separate catalog FMax from the detection snapshot in compact view. Correct the AM5 label on Granite Ridge desktops without changing the underlying package ID or tuning parameters.
+- Show the Windows processor inventory and a specific missing PawnIO message. Disable Start until hardware, sensor and automatic topology checks pass. Record blocking preflight codes locally.
+- Wait for checkup windows to close between captures. Use isolated fixture preferences and cover both languages, history, backup and the three licensing documents.
+- Keep result rows and progress visible in the minimum detailed layout. Adjust English labels and initial sizes on small desktops.
+- Reject reparse points for applied and startup snapshots, hardware cache and audit logs. Correct the bundled Arca message about the separate driver installer.
+
 ## 1.0.0-local.3　2026-12-19
 
 - Licensed CurveAlign code under GPL-3.0-only and moved to .NET 10 LTS. Install the x64 Desktop Runtime separately.

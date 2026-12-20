@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Build-time acquisition of two immutable inputs. Never executed by CurveAlign."""
+"""Build-time acquisition of the pinned PawnIO modules. Never executed by CurveAlign."""
 import argparse
 import hashlib
 import json
@@ -54,8 +54,6 @@ def acquire(name, url, sha, allow_download):
 
 def prepare(allow_download=False):
     CACHE.mkdir(exist_ok=True)
-    for name, entry in SPEC["inputs"].items():
-        acquire(name, entry["url"], entry["sha256"], allow_download)
     group = SPEC["modules"]["third_party/ryzen-smu-cli/ZenStates-Core.dll"]
     archive = acquire("PawnIO.Modules-0.2.4.zip", group["release"], group["archive_sha256"], allow_download)
     with zipfile.ZipFile(archive) as source:
@@ -68,7 +66,7 @@ def prepare(allow_download=False):
             if not output.exists():
                 store(output, data)
             verify(output.read_bytes(), sha, name)
-    print("Verified x64 InpOut and three signed-module release hashes.")
+    print("Verified both CPU module release hashes.")
 
 
 if __name__ == "__main__":
