@@ -66,7 +66,7 @@ flowchart LR
 
 ```sh
 python scripts/build_windows.py --fetch
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.4-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip
 ```
 
 Windows 包、对应源码及校验值写入 `dist/`。复现已发布版本请使用[对应标签](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.4)。[开发与离线构建](docs/Development.md) · [验证记录](docs/Verification.md) · [组件与源码](SOURCE-ACCESS.md)

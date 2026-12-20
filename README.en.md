@@ -66,7 +66,7 @@ Install the .NET 10 SDK pinned in `global.json` and Python 3.10+. Run these comm
 
 ```sh
 python scripts/build_windows.py --fetch
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.4-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip
 ```
 
 The Windows package, corresponding source and checksums appear in `dist/`. Use the [matching tag](https://github.com/Terry577/CurveAlign/tree/v1.0.0-local.4) to rebuild the published preview. [Development and offline builds](docs/Development.md) · [Verification notes (中文)](docs/Verification.md) · [Source map](SOURCE-ACCESS.md)

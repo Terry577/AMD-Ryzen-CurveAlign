@@ -37,7 +37,7 @@ python scripts/prepare_inputs.py --fetch
 dotnet restore third_party/ryzen-smu-cli.Tests --locked-mode
 dotnet test third_party/ryzen-smu-cli.Tests -c Release --no-restore
 python scripts/build_windows.py
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.4-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip
 ```
 
 首次打包可直接执行 `python scripts/build_windows.py --fetch`，它会获取并核对锁定的输入。`dist/` 包含 Windows 包、源码包和两份 SHA-256。为离线重建准备好 SDK、NuGet 包缓存与 `.inputs/` 后，运行下列命令。联网依赖审计请另行执行。
@@ -46,7 +46,7 @@ For a first package, `python scripts/build_windows.py --fetch` acquires and veri
 
 ```sh
 python scripts/build_windows.py --offline
-python scripts/check_offline.py dist/CurveAlign-1.0.0-local.4-win-x64.zip
+python scripts/check_offline.py dist/CurveAlign-1.0.0-local.5-win-x64.zip
 ```
 
 `scripts/inputs.json` 记录外部输入。增删或移动文件时，先暂存已审查的文件，再运行 `python scripts/index_sources.py` 并检查、暂存 `scripts/source-files.txt`。分发包中的 `sensor-helper/` 和 `workload-helper/` 是运行时路径。
