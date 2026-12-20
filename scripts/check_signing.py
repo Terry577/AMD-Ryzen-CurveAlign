@@ -54,26 +54,34 @@ class SigningChecks(unittest.TestCase):
             self.assertFalse(args.output.exists())
 
     @unittest.skipUnless(sys.platform == "win32", "Windows SDK required")
-    def test_windows_authenticode(self):
-        # A Microsoft-signed tool supplies a real positive fixture without test keys.
-        sdk = Path(os.environ["ProgramFiles(x86)"]) / "Windows Kits/10/bin"
-        tools = sorted(sdk.glob("10.*/x64/signtool.exe"))
-        if not tools:
-            self.skipTest("Windows SDK SignTool not installed")
-        tool = tools[-1]
-        powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-        command = "(Get-AuthenticodeSignature -LiteralPath $env:CHECK_SIGNED_TOOL).SignerCertificate.Thumbprint"
-        expected = subprocess.check_output([powershell, "-NoProfile", "-NonInteractive", "-Command", command],
-                                          env=dict(os.environ, CHECK_SIGNED_TOOL=str(tool)), text=True).strip()
-        self.assertRegex(expected, r"^[A-Fa-f0-9]{40}$")
-        signing.verify_signature(tool, tool, expected)
-        with self.assertRaises(subprocess.CalledProcessError):
-            signing.verify_signature(tool, tool, "0" * 40)
+    def test_unsigned_candidate(self):
+        tool = sdk_sign_tool()
         with tempfile.TemporaryDirectory() as tmp:
             unsigned = Path(tmp) / signing.EXE
             unsigned.write_bytes(self.exe)
             with self.assertRaises(subprocess.CalledProcessError):
-                signing.verify_signature(unsigned, tool, expected)
+                signing.verify_signature(unsigned, tool, "0" * 40)
+
+
+def sdk_sign_tool():
+    sdk = Path(os.environ["ProgramFiles(x86)"]) / "Windows Kits/10/bin"
+    tools = sorted(sdk.glob("10.*/x64/signtool.exe"))
+    if not tools:
+        raise unittest.SkipTest("Windows SDK SignTool not installed")
+    return tools[-1]
+
+
+@unittest.skipUnless(sys.platform == "win32", "Windows SDK required")
+class WindowsTrustChecks(unittest.TestCase):
+    def test_windows_authenticode(self):
+        # A Microsoft-signed tool supplies a real positive fixture without test keys.
+        tool = sdk_sign_tool()
+        command = "(Get-AuthenticodeSignature -LiteralPath $env:CURVEALIGN_VERIFY_FILE).SignerCertificate.Thumbprint"
+        expected = signing.powershell_signature(command, tool, capture=True).stdout.decode("ascii").strip()
+        self.assertRegex(expected, r"^[A-Fa-f0-9]{40}$")
+        signing.verify_signature(tool, tool, expected)
+        with self.assertRaises(subprocess.CalledProcessError):
+            signing.verify_signature(tool, tool, "0" * 40)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Check Windows SDK Authenticode verification
+        run: python scripts/check_signing.py -v WindowsTrustChecks
       - run: python scripts/check_offline.py
       - run: dotnet restore CurveAlign.sln --locked-mode
       - run: dotnet build CurveAlign.sln -c Debug --no-restore
@@ -30,4 +32,4 @@ jobs:
       - run: python scripts/build_windows.py
       - run: python scripts/check_offline.py dist/CurveAlign-1.0.0-win-x64.zip
       - name: Check signing failures and archive integrity without credentials
-        run: python scripts/check_signing.py
+        run: python scripts/check_signing.py -v SigningChecks

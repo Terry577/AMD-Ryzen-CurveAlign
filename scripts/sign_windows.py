@@ -27,11 +27,21 @@ Write-Output $s.SignerCertificate.Subject
 """
 
 
+def powershell_signature(command, path, thumbprint="", *, capture=False):
+    # A Python child of pwsh 7 inherits its module paths. Use only the matching
+    # system modules in the Windows PowerShell process that checks the signature.
+    home = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0"
+    env = dict(os.environ, PSMODULEPATH=str(home / "Modules"),
+               CURVEALIGN_VERIFY_FILE=str(path), CURVEALIGN_VERIFY_CERT=thumbprint)
+    preamble = (r"Import-Module -Name ($PSHOME + '\Modules\Microsoft.PowerShell.Security"
+                r"\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop" + "\n")
+    return subprocess.run([home / "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                           preamble + command], env=env, check=True, stdout=subprocess.PIPE if capture else None)
+
+
 def verify_signature(path, tool, thumbprint):
     subprocess.run([tool, "verify", "/pa", "/all", "/tw", path], check=True)
-    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-    env = dict(os.environ, CURVEALIGN_VERIFY_FILE=str(path), CURVEALIGN_VERIFY_CERT=thumbprint)
-    subprocess.run([powershell, "-NoProfile", "-NonInteractive", "-Command", VERIFY], env=env, check=True)
+    powershell_signature(VERIFY, path, thumbprint)
 
 
 def sign(path, args):
