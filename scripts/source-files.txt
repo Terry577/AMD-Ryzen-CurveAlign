@@ -21,7 +21,9 @@ docs/Guide.en.md
 docs/Guide.md
 docs/Migration.md
 docs/README.md
+docs/Release.md
 docs/SECURITY.md
+docs/Verification.en.md
 docs/Verification.md
 docs/Windows-checklist.md
 docs/images/curvealign-en.png

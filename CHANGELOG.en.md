@@ -2,6 +2,12 @@
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
 
+## 1.0.0-local.5 · Unreleased
+
+- Check live values before applying offsets, FMax, combined presets or startup settings. Stop before writing if values have changed. Recheck offsets after setting or restoring FMax in a combined configuration.
+- Revert the last-applied cache if the linked startup snapshot fails to save. If a workload stop cannot be confirmed, keep the recovery marker without repeating an already verified write to the same target.
+- Exercise recovery and bilingual WPF views in Windows CI. Refresh the preview screenshots and document the hardware tests, builds and release checks.
+
 ## 1.0.0-local.4　2026-12-20
 
 ### Controlled Windows tests

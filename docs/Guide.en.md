@@ -1,6 +1,6 @@
 # CurveAlign user guide
 
-[Home](../README.en.md) · [简体中文](Guide.md) · [CPU catalog](Compatibility.md) · [Windows checklist (中文)](Windows-checklist.md)
+[Home](../README.en.md) · [简体中文](Guide.md) · [CPU catalog](Compatibility.md) · [Windows test results](Verification.en.md)
 
 > [!WARNING]
 > v1.0.0-local.4 is an unsigned development preview. Physical tests cover the default Arca backend on a single-CCD system. Calculating and applying results can both write to the CPU. Use a dedicated test PC, back up your settings and leave **Startup apply** disabled for the first test.
@@ -11,7 +11,7 @@
 2. Open PowerShell in your download directory. Compare the two hashes below and stop if they differ. Verify the download source separately.
 3. Install the [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and [official PawnIO](https://pawnio.eu/). Verify the installer signatures. The app does not install drivers. If Windows blocks a driver, stop and keep security protections enabled.
 4. Close other tuning tools. Extract the entire ZIP to a new directory writable only by administrators. Keep your previous installation. Check the executable against `CurveAlign.exe.sha256` before running `CurveAlign.exe` as administrator.
-5. Choose **Detect environment**. Check the CPU model, usable cores, CCD layout, sensor and standard FMax. An unknown CPU blocks automatic calculation. If a previous run was interrupted, review recovery first.
+5. Choose **Detect**. Check the CPU model, usable cores, CCD layout, sensor and standard FMax. An unknown CPU blocks automatic calculation. If a previous run was interrupted, review recovery first.
 
 ```powershell
 $zip = "CurveAlign-1.0.0-local.4-win-x64.zip"
@@ -20,6 +20,8 @@ Get-Content "$zip.sha256"
 ```
 
 ## 2. Read a measurement
+
+**Std. FMax** comes from the CPU catalog. **Detected** is a snapshot of the most recent successful hardware detection. The compact view shows both values. In the detailed view, hover over standard FMax to see the detected value. They may differ. The app reads the hardware again before a run.
 
 **CO** is the Curve Optimizer offset for a core. **FMax** is the frequency ceiling the app reads or sets. Each group of cores on a dual-CCD CPU has its own reference.
 
@@ -37,6 +39,8 @@ Confirming **Start** permits actual hardware adjustments. To end a run, select *
 
 ## 3. Check recovery before using a result
 
+The Windows tester separately restored the initial FMax after verifying the standard value at the end of a valid run. The app itself stops at the recovery target listed below.
+
 | Outcome | Recovery target |
 |---|---|
 | Valid result | Original CO and standard FMax for the CPU model |
@@ -51,7 +55,7 @@ In **Apply result**, loading, renaming, switching and deleting profiles leave th
 
 - **Tuning curves** compare zero CO, aligned CO and aligned CO minus eight from the same complete run. Selecting a point previews it. Combined writes require the default Arca backend.
 - **Quality curves** compare complete runs in the same environment. A single run produces one line. Imported purple reference curves are kept separate from local statistics and profiles. Refresh to hide a reference or select it and click × to delete it.
-- **Tuning checkup** records trends, Boost and steady state. It keeps up to 20 reports and can start a workload without writing CO or FMax. See the [CPU catalog](Compatibility.md) for temperature reference coverage.
+- **Tuning checkup** records trends, Boost and steady state. It displays temperature for analysis and has no automatic temperature cutoff. It keeps up to 20 reports and can start a workload without writing CO or FMax. See the [CPU catalog](Compatibility.md) for temperature reference coverage.
 
 ## 5. Export and back up
 

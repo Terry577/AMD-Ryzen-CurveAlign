@@ -3,11 +3,12 @@
 import argparse
 import json
 from pathlib import Path
+import posixpath
 import re
 import struct
 import zlib
 
-from distribution import (CLI, DOCS, NOTICE_FILES, PROJECTS, SOURCE, check_framework,
+from distribution import (CLI, DOCS, NOTICE_FILES, PROJECTS, SOURCE, VERSION, check_framework,
                           digest, require, safe, source_inventory, unpack, validate_resources)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,6 +39,10 @@ def check_data(data, name):
 
 
 def source_check():
+    project = (ROOT / "src/CurveAlign.App/CurveAlign.App.csproj").read_text(encoding="utf-8")
+    product = (ROOT / "src/CurveAlign.Core/ProductInfo.cs").read_text(encoding="utf-8")
+    require(f"<Version>{VERSION}</Version>" in project and
+            f'const string Version = "{VERSION}";' in product, "Desktop and distribution versions differ")
     count = 0
     for directory in ("src", "data"):
         for file in sorted((ROOT / directory).rglob("*")):
@@ -163,6 +168,25 @@ def verify_release(data):
     documents.update(name for name in source if name.startswith("docs/"))
     for path in sorted(documents):
         require(archive[path] == source[path], f"Documentation or notice mismatch: {path}")
+    # Ancillary scripts and upstream licenses have different locations in the ZIP.
+    for dest, origin in {
+        "restore_backup.py": "scripts/restore_backup.py",
+        "scripts/prepare_legacy.py": "scripts/prepare_legacy.py",
+        "data/legacy-inputs.json": "data/legacy-inputs.json",
+        "scripts/inputs.json": "scripts/inputs.json",
+        "notices/third_party/Arca.LICENSE": "third_party/Arca.LICENSE",
+        "notices/third_party/ZenStates-Core/LICENSE": "third_party/ZenStates-Core/LICENSE",
+    }.items():
+        require(archive.get(dest) == source[origin], f"Missing or different release file: {dest}")
+    for path in sorted(documents):
+        if not path.endswith(".md"):
+            continue
+        text = source[path].decode("utf-8-sig")
+        for link in re.findall(r"\]\(([^)]+)\)", text):
+            if link.startswith(("https://", "http://", "mailto:", "#")):
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), link.split("#")[0]))
+            require(target in source and target in archive, f"Broken documentation link: {path} -> {link}")
     for k in archive:
         if k != "CurveAlign.exe" and k != SOURCE:
             require(not k.lower().endswith((".dll", ".bin", ".exe", ".sys", ".zip", ".gz", ".msi"))

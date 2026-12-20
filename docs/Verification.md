@@ -1,8 +1,15 @@
 # 当前验证记录
 
-本地开发预览，更新于 2026-12-20。记录区分静态检查、样例回放与真实硬件操作。
+[English](Verification.en.md) · [实机记录](Windows-checklist.md) · [发布前检查](Release.md)
 
-## Windows 受控测试与故障回放
+**实机证据对应 v1.0.0-local.4 及其测试构建。** 默认 Arca 路径在一台单 CCD 电脑上完成受控测试。双 CCD、Legacy、开机应用和物理断网冷启动仍需实测。下方保留不成功的测试和补测记录。
+
+## 1.0.0-local.5 开发版
+
+- 增加确认后读数漂移、FMax 写入后 CO 漂移、停止负载失败及联动快照保存失败的隔离用例。写入前的复核覆盖偏移、频率、组合预设和开机应用。故障注入通过内存适配器完成。
+- CI 运行 WPF 中英文示例、隔离数据库与恢复测试、Arca 单元测试、分发包复核。本版尚未在实体 Ryzen 上验证。
+
+## v1.0.0-local.4 Windows 受控测试与故障回放
 
 ### 逐核轻载下的遥测超时
 
@@ -34,7 +41,7 @@ CA11 在轻载探测时遇到单帧遥测超时，按原规则结束。CA12 复�
 - 单、双 CCD 分别核对每 CCD 136 个扫频窗口、每会话 68 个检查点和三条曲线的频率网格。有效结果以标准 FMax 为目标，取消、计算失败和无效结果以运行前读数为目标。覆盖组合与分开调用、手动与测量排名、极限搜索保留、取消和全零无效结果。
 - 注入对话框超时异常，核对十分钟期限及会话状态。覆盖传感器丢失、配置漂移、恢复期间取消、复读失配、重复失败保留中断记录、预设持久化失败和报告路径冲突。超时模拟没有等待十分钟。未调用真实开机任务或写入硬件。
 
-## .NET 10 · macOS arm64 跨平台验证
+## v1.0.0-local.3 归档记录 · macOS arm64
 
 - SDK 10.0.405。Debug 和 Release 均编译七项目解决方案。Arca、ZenStates-Core 和原 CLI 测试独立构建。13 项原有测试通过。
 - 程序采用框架依赖模式。发布审核包括 12 个单文件条目、28 个内嵌文件、16 个实际 NuGet 版本的 19 项交付资产和两组 15 个嵌入模块。检查源包、缓存与已知哈希。没有捆绑 .NET 运行库、旧兼容后端或 PawnIO 安装程序。
@@ -44,7 +51,7 @@ CA11 在轻载探测时遇到单帧遥测超时，按原规则结束。CA12 复�
 
 2026-12-19，已安装签名版 PawnIO。在 InpOut 已停止的条件下，独立构建的 Arca 与 WPF 启动、逐核 CO、FMax、电压和温度读取通过。实机数据流也通过应用内解析器。精简界面分别核对目录标准值与检测快照，二者允许不同。见 [Windows 分项记录](Windows-checklist.md)。
 
-- Windows 分支包包含 12 个宿主条目和 27 个内嵌文件。ZenStates 使用两个 CPU 模块，传感器辅助程序保留 12 个模块。静态检查拒绝 InpOut 文件及 ZenStates 内残留的加载器标识。
+- v1.0.0-local.4 包含 12 个宿主条目和 27 个内嵌文件。ZenStates 使用两个 CPU 模块，传感器辅助程序保留 12 个模块。静态检查拒绝 InpOut 文件及 ZenStates 内残留的加载器标识。
 - `dotnet test third_party/ryzen-smu-cli.Tests -c Release` 共 19 项。覆盖旧驱动加载器未编入、桌面插槽显示范围以及原有参数和模拟硬件行为。
 - 对照 `Win32_Processor.SocketDesignation` 与 [AMD 的 Granite Ridge 产品资料](https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-7-9800x3d.html)。仅修正 Family 1Ah、Model 44h、封装编号 0 的显示名称。保留移动版与其他型号原先的分支。
 
@@ -52,11 +59,11 @@ CA11 在轻载探测时遇到单帧遥测超时，按原规则结束。CA12 复�
 
 两种语言的首页截图来自 WPF 的内置示例数据。截图时将渲染区域设为 1380 × 834，只截取主窗口。截图过程没有读写 Ryzen 硬件。
 
-预览版对应代码在 Windows 上连续截图时，生成常规体检窗口后再打开窄版窗口会触发 `Only one Tuning Checkup session may be active.`。首次 Closing 需要异步释放体检会话，Close 返回时会话仍可能占用。Windows 测试分支在打开下一个示例前等待 Closed，保留单会话检查，等待上限 15 秒。
+v1.0.0-local.3 在 Windows 上连续截图时，生成常规体检窗口后再打开窄版窗口会触发 `Only one Tuning Checkup session may be active.`。首次 Closing 需要异步释放体检会话，Close 返回时会话仍可能占用。v1.0.0-local.4 在打开下一个示例前等待 Closed，保留单会话检查，等待上限 15 秒。
 
 在交互式 Windows 桌面关闭其他 CurveAlign 实例，构建 Release 后执行 `python scripts/check_windows_ui.py`。脚本分别以简体中文和英文检查 27 个 PNG 输出、许可页切换和首页语言差异。手工检查可运行 `dotnet src/CurveAlign.App/bin/Release/net10.0-windows/win-x64/CurveAlign.dll --screenshot-suite dist/ui-en en-US`，中文改用独立目录和 `zh-CN`。截图使用默认示例设置，不读取已保存的偏好。图中的电压、负载和开机状态均为示例。
 
-Windows 第一轮覆盖范围见[验收记录](Windows-checklist.md)。分支修改未更新原预发布附件。
+各轮测试范围见[验收记录](Windows-checklist.md)。两个预发布版本的标签和附件各自保留。
 
 ## 迁移阶段的既有验证记录
 
@@ -79,7 +86,7 @@ Windows 第一轮覆盖范围见[验收记录](Windows-checklist.md)。分支修
 - 第三方传感器库包含网卡统计类型。主程序仅请求 CPU 和主板传感器，显式关闭网络监测。部分支持库和 .NET 运行时本身包含通用网络能力。静态审查不替代进程树流量记录。
 - Windows 验收时，先在无网络环境完成首次启动、检测、计算、报告和恢复。再在隔离网络用系统事件或进程跟踪工具按进程树记录 DNS、连接和子进程。区分系统证书验证、驱动行为与应用主动请求，并保存时间点和程序哈希。发现未知地址、登录要求、远端开关或依赖联网的操作即停止验收。
 
-## 需要 Windows 测试机的项目
+## 需要 Windows 测试机的验收范围
 
 | 次序 | 场景 | 通过条件 |
 |---|---|---|

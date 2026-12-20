@@ -13,7 +13,7 @@ AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
 
 ![CurveAlign 详细界面，逐核查看测试 CO、测量电压、参考电压和电压差](docs/images/curvealign-zh.png)
 
-*图中为程序自带的示例数据。以核心 2 为例，测量值比参考值低 6.6 mV。*
+*截图来自 v1.0.0-local.4 的内置示例。以核心 2 为例，测量值比参考值低 6.6 mV。*
 
 ## 一分钟了解
 
@@ -25,7 +25,7 @@ AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
 | 试探更低的目标电压 | **负压极限测试**。逐档搜索，可在档位之间停下并保留已完成的结果。 |
 | 比较调校前后的变化 | **调校曲线**。在计算确认页勾选额外测量，对比全零、对齐和对齐后再减 8 的电压曲线。 |
 | 比较同一颗 CPU 的历次表现 | **体质曲线**。查看最近一次、历史均压最低和最高的完整曲线，也可导入参考曲线。 |
-| 观察温度、Boost 和持续负载 | **调校体检**。记录趋势和稳态表现。体检会施加负载，不写入 CO 或 FMax。 |
+| 观察温度、Boost 和持续负载 | **调校体检**。记录温度、Boost 和稳态表现。体检会施加负载，不写入 CO 或 FMax，也不按温度自动停止。 |
 | 复用或调整某次结果 | **应用结果**。逐核编辑 CO，核对 FMax 和配置差异，再确认写入。开机应用需单独启用。 |
 
 ## 第一次使用
@@ -34,7 +34,7 @@ AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
 2. **解压运行。** 核对[发布页](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4)的 SHA-256，将完整 ZIP 解压到仅管理员可修改的新目录。保留旧安装和配置，以管理员权限启动 `CurveAlign.exe`。
 3. **先检测环境。** 核对 CPU 型号、可用核心数、CCD 布局、电压传感器和标准 FMax。若型号未知、读数缺失或布局不符，请停在检测阶段。首次测试请勿启用开机应用。
 
-[使用指南](docs/Guide.md) · [Windows 实机验收清单](docs/Windows-checklist.md) · [旧版数据迁移与回退](docs/Migration.md)
+[使用指南](docs/Guide.md) · [实测结果](docs/Verification.md) · [Windows 实机验收清单](docs/Windows-checklist.md) · [旧版数据迁移与回退](docs/Migration.md)
 
 ## 工作原理
 
@@ -61,6 +61,8 @@ flowchart LR
 在 **软件设置 → 历史** 查看每一步的读回、采样和恢复记录，或导出报告。默认数据目录为 `%ProgramData%\CurveAlign\Local`。日志和备份可能包含硬件信息，备份 ZIP 未整体加密，请私下保存。
 
 ## 从源码构建
+
+主分支为 **1.0.0-local.5 开发版**，尚未发布。上方下载链接指向 **v1.0.0-local.4**。查看[两版差异](CHANGELOG.md)和[实机测试范围](docs/Verification.md)。
 
 使用 `global.json` 指定的 .NET 10 SDK 和 Python 3.10+，在仓库根目录运行以下命令。
 

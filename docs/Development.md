@@ -2,6 +2,10 @@
 
 [文档目录 / Docs](README.md) · [Architecture](Architecture.md) · [Contributing](CONTRIBUTING.md) · [Source access](../SOURCE-ACCESS.md)
 
+`main` 的构建版本是 `1.0.0-local.5`。已发布的 `v1.0.0-local.4` 有独立的[源码和校验值](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4)。请使用与构建版本相同的校验脚本。
+
+`main` builds `1.0.0-local.5`. For the released `v1.0.0-local.4`, use its source archive and the verifier included with that version.
+
 ## 目录 / Repository layout
 
 | 路径 / Path | 职责 / Responsibility |
@@ -21,6 +25,10 @@
 完成下方锁定还原与 Release 构建后，执行 `python scripts/check_windows_ui.py` 检查中英文截图。另在可信的 Windows 管理员终端执行 `python scripts/check_windows_safety.py` 检查隔离的本机数据库、计算与恢复。后者需要管理员权限来设置临时数据库的 ACL。两项均无需真实驱动或负载。
 
 After locked restore and a Release build, run `python scripts/check_windows_ui.py` for both languages. Run `python scripts/check_windows_safety.py` from a trusted Windows administrator shell for the disposable database ACLs, calculation and recovery tests. Both tests run without hardware drivers or workloads.
+
+Windows CI 在托管环境执行这两套测试。硬件端口由内存对象模拟，恢复记录和快照使用临时目录。CI 不执行 Ryzen 写入、驱动安装或计划任务注册。
+
+Windows CI runs both suites on a hosted runner. It uses simulated hardware and a temporary data directory. These tests do not install drivers, write to a Ryzen CPU or register scheduled tasks.
 
 ## 构建 / Build
 

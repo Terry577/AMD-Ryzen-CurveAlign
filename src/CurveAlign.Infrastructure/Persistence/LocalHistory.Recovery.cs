@@ -25,7 +25,7 @@ public sealed partial class LocalHistory
     public static void RequireClear()
     {
         if (RequiresReview)
-            throw new InvalidOperationException("请先重新检测环境并核对中断记录。Run Detect environment to review the interrupted operation.");
+            throw new InvalidOperationException("请先重新检测环境并核对中断记录。Select Detect to review the interrupted operation.");
     }
 
     public static void BeginVerifiedChange(
