@@ -4,6 +4,10 @@
 
 **实机证据对应 v1.0.0-local.4 及其测试构建。** 默认 Arca 路径在一台单 CCD 电脑上完成受控测试。双 CCD、Legacy、开机应用和物理断网冷启动仍需实测。下方保留不成功的测试和补测记录。
 
+## v1.0.1
+
+沿用 v1.0.0 的调校算法。新增隔离测试检查开机任务 XML 与快照中的程序路径，不向系统注册任务。`python scripts/check_windows_ui.py --packaged` 会校验 Windows ZIP，取出 `AMD-Ryzen-CurveAlign.exe`，以示例模式检查中英文界面。正式版未签名，尚待 Ryzen 实机验证。
+
 ## v1.0.0
 
 沿用 local.5 的硬件逻辑。本版调整版本信息和分发流程。Windows 自动化测试覆盖模拟设备和示例界面。v1.0.0 未签名。验签测试使用 Windows SDK 的已签名工具作为样本，另行确认未签名的 CurveAlign 会被验签工具拒绝。本版尚待 Ryzen 实测。
@@ -67,7 +71,7 @@ CA11 在轻载探测时遇到单帧遥测超时，按原规则结束。CA12 复�
 
 v1.0.0-local.3 在 Windows 上连续截图时，生成常规体检窗口后再打开窄版窗口会触发 `Only one Tuning Checkup session may be active.`。首次 Closing 需要异步释放体检会话，Close 返回时会话仍可能占用。v1.0.0-local.4 在打开下一个示例前等待 Closed，保留单会话检查，等待上限 15 秒。
 
-在交互式 Windows 桌面关闭其他 CurveAlign 实例，构建 Release 后执行 `python scripts/check_windows_ui.py`。脚本分别以简体中文和英文检查 27 个 PNG 输出、许可页切换和首页语言差异。手工检查可运行 `dotnet src/CurveAlign.App/bin/Release/net10.0-windows/win-x64/CurveAlign.dll --screenshot-suite dist/ui-en en-US`，中文改用独立目录和 `zh-CN`。截图使用默认示例设置，不读取已保存的偏好。图中的电压、负载和开机状态均为示例。
+在交互式 Windows 桌面关闭其他 CurveAlign 实例，构建 Release 后执行 `python scripts/check_windows_ui.py`。脚本分别以简体中文和英文检查 27 个 PNG 输出、许可页切换和首页语言差异。手工检查可运行 `dotnet src/CurveAlign.App/bin/Release/net10.0-windows/win-x64/AMD-Ryzen-CurveAlign.dll --screenshot-suite dist/ui-en en-US`，中文改用独立目录和 `zh-CN`。截图使用默认示例设置，不读取已保存的偏好。图中的电压、负载和开机状态均为示例。
 
 各轮测试范围见[验收记录](Windows-checklist.md)。两个预发布版本的标签和附件各自保留。
 

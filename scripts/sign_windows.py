@@ -10,10 +10,7 @@ import tempfile
 from urllib.parse import urlsplit
 
 import check_offline
-from distribution import ROOT, SOURCE, VERSION, digest, encode, require, unpack, zipped
-
-WINDOWS = f"CurveAlign-{VERSION}-win-x64.zip"
-EXE = "CurveAlign.exe"
+from distribution import EXE, ROOT, SOURCE, WINDOWS, digest, encode, require, unpack, zipped
 
 # Only constant PowerShell source enters -Command. File names and public identifiers are data.
 VERIFY = r"""

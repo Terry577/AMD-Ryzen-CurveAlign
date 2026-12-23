@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Exercise the WPF fixture suite on an interactive Windows desktop without hardware access."""
+import argparse
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "src/CurveAlign.App/bin/Release/net10.0-windows/win-x64/CurveAlign.dll"
+import check_offline
+from distribution import DLL, EXE, ROOT, WINDOWS, unpack
+
+APP = ROOT / "src/CurveAlign.App/bin/Release/net10.0-windows/win-x64" / DLL
 EXPECTED = set("""
     main main-compact main-detailed-min main-detailed main-live main-completed
     settings-general settings-about settings-changelog settings-history settings-backup
@@ -16,9 +19,9 @@ EXPECTED = set("""
 """.split())
 
 
-def check(directory, culture):
+def check(directory, culture, command):
     output = directory / culture
-    run = subprocess.run(["dotnet", str(APP), "--screenshot-suite", str(output), culture],
+    run = subprocess.run([*command, "--screenshot-suite", str(output), culture],
                          cwd=ROOT, timeout=120)
     error = directory / (culture + ".error.txt")
     if error.is_file():
@@ -37,8 +40,22 @@ def check(directory, culture):
 
 
 if __name__ == "__main__":
-    if sys.platform != "win32" or not APP.is_file():
-        sys.exit("Build the Release solution on Windows first.")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--packaged", action="store_true", help="Test the published single-file EXE")
+    args = parser.parse_args()
+    if sys.platform != "win32":
+        sys.exit("Run these checks on Windows.")
     with tempfile.TemporaryDirectory() as scratch:
-        if check(Path(scratch), "zh-CN") == check(Path(scratch), "en-US"):
+        directory = Path(scratch)
+        if args.packaged:
+            data = (ROOT / "dist" / WINDOWS).read_bytes()
+            check_offline.verify_release(data)
+            app = directory / EXE
+            app.write_bytes(unpack(data)[EXE])
+            command = [str(app)]
+        else:
+            if not APP.is_file():
+                sys.exit("Build the Release solution on Windows first.")
+            command = ["dotnet", str(APP)]
+        if check(directory, "zh-CN", command) == check(directory, "en-US", command):
             raise ValueError("No language change on the compact view")

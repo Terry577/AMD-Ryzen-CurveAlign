@@ -8,8 +8,8 @@ import subprocess
 import tempfile
 
 import check_offline
-from distribution import (DOCS, PROJECTS, ROOT, SOURCE, VERSION, digest, encode, record_packages,
-                          require, source_inventory, validate_resources, zipped)
+from distribution import (APP_ID, DLL, DOCS, EXE, PROJECTS, ROOT, SOURCE, WINDOWS, digest, encode,
+                          record_packages, require, source_inventory, validate_resources, zipped)
 from prepare_inputs import CACHE, SPEC, prepare
 
 
@@ -64,21 +64,21 @@ def build(stage, offline, fetch):
     desktop = stage / "desktop"
     publish(root, "src/CurveAlign.App", desktop, "-p:IncludeNativeLibrariesForSelfExtract=true",
             f"-p:ComponentBundlePath={bundle}")
-    require({p.name for p in desktop.iterdir()} == {"CurveAlign.exe"}, "Unexpected desktop layout")
-    exe = (desktop / "CurveAlign.exe").read_bytes()
+    require({p.name for p in desktop.iterdir()} == {EXE}, "Unexpected desktop layout")
+    exe = (desktop / EXE).read_bytes()
     groups = check_offline.package_check(exe)
     # Check the same manifest names Settings reads from the bundled desktop assembly.
     inspection = stage / "desktop-resources"
     inspection.mkdir()
-    (inspection / "CurveAlign.dll").write_bytes(groups["desktop"]["CurveAlign.dll"])
+    (inspection / DLL).write_bytes(groups["desktop"][DLL])
     desktop_resources = json.loads(dotnet(root, "scripts/Inspect/bin/Release/net10.0/Inspect.dll",
-                                          inspection, capture=True))["CurveAlign.dll"]
+                                          inspection, capture=True))[DLL]
     for document in ("CHANGELOG.md", "CHANGELOG.en.md"):
         require(desktop_resources.get("CurveAlign." + document) == digest(source[document]),
                 f"Missing or stale embedded changelog: {document}")
     for members in groups.values():
         for name, data in members.items():
-            if name.startswith(("CurveAlign", "ryzen-smu-cli", "ZenStates-Core")):
+            if name.startswith((APP_ID, "CurveAlign", "ryzen-smu-cli", "ZenStates-Core")):
                 for folder in (ROOT, root, Path.home()):
                     for encoding in ("utf-8", "utf-16le"):
                         require(str(folder).encode(encoding) not in data, f"Local build path in {name}")
@@ -88,8 +88,8 @@ def build(stage, offline, fetch):
     for name in ("scripts/prepare_legacy.py", "data/legacy-inputs.json", "scripts/inputs.json"):
         output[name] = source[name]
     output["restore_backup.py"] = source["scripts/restore_backup.py"]
-    output["CurveAlign.exe"] = exe
-    output["CurveAlign.exe.sha256"] = (digest(exe) + "  CurveAlign.exe\n").encode()
+    output[EXE] = exe
+    output[EXE + ".sha256"] = f"{digest(exe)}  {EXE}\n".encode()
     ledger = {}
     for area, members in groups.items():
         record_packages(area, members, ledger, output, root)
@@ -110,7 +110,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--fetch", action="store_true", help="Fetch missing pinned inputs during build")
     mode.add_argument("--offline", action="store_true", help="Use the populated local cache without NuGet feeds")
-    parser.add_argument("--output", type=Path, default=ROOT / f"dist/CurveAlign-{VERSION}-win-x64.zip")
+    parser.add_argument("--output", type=Path, default=ROOT / "dist" / WINDOWS)
     args = parser.parse_args()
     output = args.output.resolve()
     require(output.name != SOURCE and output.suffix == ".zip", "Expected a distinct .zip output")

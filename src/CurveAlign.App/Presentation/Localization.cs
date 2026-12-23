@@ -308,8 +308,8 @@ public sealed class Localizer
                 "实际状态：开机任务已注册",
                 "Actual status: startup task is registered"),
             ["application_startup_task_mismatch"] = (
-                "任务或启用状态不匹配，请检查计划任务和开机设置。",
-                "Task or startup setting mismatch. Check Windows Task Scheduler and startup settings."),
+                "开机任务与当前安装或设置不匹配。升级时请先在旧版关闭开机应用，再在新版重新启用。",
+                "The startup task does not match this installation or its settings. When upgrading, disable startup apply in the previous version before enabling it here."),
             ["application_startup_task_disabled"] = (
                 "实际状态：计划任务存在但已禁用",
                 "Actual status: scheduled task exists but is disabled"),

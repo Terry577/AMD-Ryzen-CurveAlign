@@ -12,11 +12,15 @@ import zipfile
 
 from prepare_inputs import ROOT, SPEC, digest
 
-VERSION = "1.0.0"
-SOURCE = f"CurveAlign-{VERSION}-source.zip"
+VERSION = "1.0.1"
+APP_ID = "AMD-Ryzen-CurveAlign"
+EXE = APP_ID + ".exe"
+DLL = APP_ID + ".dll"
+SOURCE = f"{APP_ID}-{VERSION}-source.zip"
+WINDOWS = f"{APP_ID}-{VERSION}-win-x64.zip"
 CLI = "third_party/ryzen-smu-cli"
 PROJECTS = {
-    "desktop": ("src/CurveAlign.App", "CurveAlign"),
+    "desktop": ("src/CurveAlign.App", APP_ID),
     "sensor-helper": ("src/CurveAlign.SensorHelper", "CurveAlign.SensorHelper"),
     "workload-helper": ("src/CurveAlign.WorkloadHelper", "CurveAlign.WorkloadHelper"),
     CLI: (CLI, "ryzen-smu-cli"),
@@ -122,7 +126,7 @@ def check_framework(files, exe):
     frameworks = runtime.get("frameworks") or [runtime["framework"]]
     require(runtime["tfm"] == "net10.0" and all(v["version"].startswith("10.") for v in frameworks)
             and {x["name"] for x in frameworks} == ({"Microsoft.NETCore.App", "Microsoft.WindowsDesktop.App"}
-                 if exe == "CurveAlign" else {"Microsoft.NETCore.App"}), f"Unexpected framework {exe}")
+                 if exe == APP_ID else {"Microsoft.NETCore.App"}), f"Unexpected framework {exe}")
 
 
 def record_packages(area, files, ledger, notices, build_root):

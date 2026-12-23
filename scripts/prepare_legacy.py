@@ -20,8 +20,8 @@ def check_path(path):
 
 
 def prepare(source, application):
-    if not (application / "CurveAlign.exe").is_file():
-        raise FileNotFoundError("Point --application at the extracted CurveAlign installation")
+    if not (application / "AMD-Ryzen-CurveAlign.exe").is_file():
+        raise FileNotFoundError("Point --application at the extracted AMD Ryzen CurveAlign installation")
     expected = json.loads((Path(__file__).resolve().parents[1] / "data/legacy-inputs.json").read_bytes())
     parent = application / "local-backends"
     check_path(parent)

@@ -2,6 +2,8 @@
 // Run only through scripts/check_windows_safety.py. No SMU, drivers or workload processes.
 using System.IO;
 using CurveAlign.App.Presentation;
+using CurveAlign.App.Startup;
+using CurveAlign.Core;
 using CurveAlign.Calculation.Engine;
 using CurveAlign.Core.Abstractions;
 using CurveAlign.Core.Domain;
@@ -31,6 +33,20 @@ static async Task RunTests()
 {
     var isolated = Path.Combine(AppContext.BaseDirectory, "synthetic", "CurveAlign", "Local");
     Expect(LocalPaths.Root == isolated && !Directory.Exists(isolated), "new isolated data directory");
+    // Check task XML and snapshot identity without registering a task or touching hardware.
+    var install = Path.Combine(isolated, "Test Install");
+    var program = WindowsStartupTaskManager.ExecutablePath(install);
+    var previous = Path.Combine(install, "CurveAlign.exe");
+    Expect(Path.GetFileName(program) == "AMD-Ryzen-CurveAlign.exe" &&
+        ProductInfo.Name == "CurveAlign", "renamed host with stable report identifier");
+    var task = WindowsStartupTaskManager.BuildTaskXml(program);
+    Expect(WindowsStartupTaskManager.ParseTaskXml(task, program).IsOperational, "new startup executable");
+    Expect(!WindowsStartupTaskManager.ParseTaskXml(
+        WindowsStartupTaskManager.BuildTaskXml(previous), program).IsOperational, "old startup task rejected");
+    Expect(WindowsStartupTaskManager.MatchesInstallation(program.ToUpperInvariant(), install) &&
+        !WindowsStartupTaskManager.MatchesInstallation(previous, install) &&
+        !WindowsStartupTaskManager.MatchesInstallation(program, isolated) &&
+        !WindowsStartupTaskManager.MatchesInstallation(null, install), "startup snapshot installation identity");
     LocalPaths.Prepare();
     var environment = new string('A', 64);
     var topology = new string('B', 64);

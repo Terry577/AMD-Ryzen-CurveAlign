@@ -3,18 +3,20 @@
 [返回首页](../README.md) · [English](Guide.en.md) · [处理器目录](Compatibility.md) · [Windows 验收清单](Windows-checklist.md)
 
 > [!WARNING]
-> v1.0.0 正式版的 `CurveAlign.exe` 未签名，尚待 Ryzen 实机验证。计算和应用配置都可能写入硬件。首次使用请在专用测试机上完成环境检测，保留原设置和回退途径，暂不开启开机应用。
+> v1.0.1 正式版的 `AMD-Ryzen-CurveAlign.exe` 未签名，尚待 Ryzen 实机验证。计算和应用配置都可能写入硬件。首次使用请在专用测试机上完成环境检测，保留原设置和回退途径，暂不开启开机应用。
 
 ## 1. 下载和检测
 
-1. 在 [GitHub 发布页](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0)下载 `CurveAlign-1.0.0-win-x64.zip` 和同名的 `.sha256` 文件。运行程序无需 Python、SDK 或单独的源码包。
+**从 v1.0.0 升级**　开机任务绑定主程序的完整路径。若已启用，请先在旧版关闭开机应用并确认任务已移除，再退出旧版。将新版解压到新目录，保留旧版以便回退。新版沿用本机配置和历史数据。核对 CPU、CO 与 FMax 后，再按需重新设置开机应用。若任务仍指向旧程序，先在原安装中处理，不要直接改任务路径。
+
+1. 在 [GitHub 发布页](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.1)下载 `AMD-Ryzen-CurveAlign-1.0.1-win-x64.zip` 和同名的 `.sha256` 文件。运行程序无需 Python、SDK 或单独的源码包。
 2. 在下载目录打开 PowerShell，把下方命令计算的 SHA-256 与发布页和校验文件中的值逐一对照。若有差异，请停止。
 3. 安装 [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) 和[官方 PawnIO](https://pawnio.eu/)，核对安装程序来源和签名。CurveAlign 不会代为下载安装。驱动被系统拦截时，保持安全设置并停止测试。
-4. 关闭其他调校工具。将完整 ZIP 解压到仅管理员可修改的新目录，不覆盖旧安装。将 `CurveAlign.exe` 的 SHA-256 与发布页及 `CurveAlign.exe.sha256` 对照。确认一致后，以管理员身份运行 `CurveAlign.exe`。
+4. 关闭其他调校工具。将完整 ZIP 解压到仅管理员可修改的新目录，不覆盖旧安装。将 `AMD-Ryzen-CurveAlign.exe` 的 SHA-256 与发布页及 `AMD-Ryzen-CurveAlign.exe.sha256` 对照。确认一致后，以管理员身份运行 `AMD-Ryzen-CurveAlign.exe`。
 5. 点击 **检测环境**。对照硬件核实型号、核心数、CCD 布局、传感器和标准 FMax。未知型号不能自动计算。若发现中断记录，请先按下方的恢复说明核对。
 
 ```powershell
-$zip = "CurveAlign-1.0.0-win-x64.zip"
+$zip = "AMD-Ryzen-CurveAlign-1.0.1-win-x64.zip"
 (Get-FileHash -Algorithm SHA256 $zip).Hash
 Get-Content "$zip.sha256"
 ```

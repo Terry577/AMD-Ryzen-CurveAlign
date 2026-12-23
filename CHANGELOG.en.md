@@ -2,9 +2,11 @@
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
 
-## Unreleased
+## 1.0.1　2026-12-23
 
-- Rename the project to AMD Ryzen CurveAlign. The `CurveAlign.exe` filename, configuration paths and report format stay the same. Existing local data and the v1.0.0 downloads are unchanged.
+- Adopt **AMD Ryzen CurveAlign** throughout the app. The executable is now `AMD-Ryzen-CurveAlign.exe`. The Windows ZIP, source ZIP and checksum files share the same prefix.
+- Keep local settings, history and report formats. Startup tasks and snapshots are checked against the full executable path. If you use startup apply, disable it in the old app before upgrading and enable it again when ready. See the [upgrade guide](docs/Guide.en.md).
+- Add startup path tests and exercise both languages using sample data in the packaged Windows executable.
 
 ## 1.0.0　2026-12-21
 

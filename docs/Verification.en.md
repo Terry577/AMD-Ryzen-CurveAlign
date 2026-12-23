@@ -16,6 +16,10 @@
 
 The [detailed log](Windows-checklist.md) identifies each run and records failed attempts. Raw traces and machine-specific measurements stay on the test PC.
 
+## Version 1.0.1
+
+The tuning algorithm is unchanged from 1.0.0. Isolated checks cover startup task XML and snapshot paths without registering a task. `python scripts/check_windows_ui.py --packaged` verifies the Windows ZIP and runs `AMD-Ryzen-CurveAlign.exe` with sample data in both languages. The release is unsigned and still needs Ryzen hardware testing.
+
 ## Version 1.0.0
 
 Version 1.0.0 keeps the hardware logic from local.5 and updates version information and packaging. The Windows tests use simulated devices and sample views. The 1.0.0 executable is unsigned. Verification tests use a signed Windows SDK tool and check that signature verification rejects the unsigned CurveAlign executable. Physical validation of this version is pending.

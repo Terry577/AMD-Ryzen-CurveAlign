@@ -1,6 +1,6 @@
 # AMD Ryzen CurveAlign 文档 / Documentation
 
-[中文首页](../README.md) · [English home](../README.en.md) · [版本下载 / Release](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0)
+[中文首页](../README.md) · [English home](../README.en.md) · [版本下载 / Release](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.1)
 
 | 用途 | 简体中文 | English |
 |---|---|---|

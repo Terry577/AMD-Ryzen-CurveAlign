@@ -35,9 +35,9 @@ class SigningChecks(unittest.TestCase):
         result = unpack(signing.repack(self.items, sample))
         self.assertEqual(result[SOURCE], self.items[SOURCE])
         self.assertEqual(result[signing.EXE], sample)
-        self.assertEqual(result["CurveAlign.exe.sha256"].decode().split(), [digest(sample), signing.EXE])
+        self.assertEqual(result[signing.EXE + ".sha256"].decode().split(), [digest(sample), signing.EXE])
         self.assertEqual({k for k in result if result[k] != self.items[k]},
-                         {signing.EXE, "CurveAlign.exe.sha256", "manifest.json"})
+                         {signing.EXE, signing.EXE + ".sha256", "manifest.json"})
 
     def test_verification_failure_stops_output(self):
         with tempfile.TemporaryDirectory() as folder:

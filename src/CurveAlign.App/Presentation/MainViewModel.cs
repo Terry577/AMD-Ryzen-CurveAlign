@@ -948,7 +948,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     internal Task<WindowsStartupTaskStatus> GetApplicationStartupTaskStatusAsync(
         CancellationToken cancellationToken) =>
         WindowsStartupTaskManager.GetStatusAsync(
-            Path.Combine(_applicationRoot, "CurveAlign.exe"),
+            WindowsStartupTaskManager.ExecutablePath(_applicationRoot),
             cancellationToken);
 
     private string LocalEnvironment() =>
@@ -1299,9 +1299,12 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             throw new InvalidOperationException(L["application_fmax_startup_requires_value"]);
         if (configuration?.FmaxMhz is int startupFmax)
             HardwareSafety.ValidateFmax(startupFmax);
-        var executable = Path.GetFullPath(Path.Combine(_applicationRoot, "CurveAlign.exe"));
+        var executable = WindowsStartupTaskManager.ExecutablePath(_applicationRoot);
         var boot = new LastAppliedConfigurationStore(LocalPaths.Boot);
         var oldStatus = await GetApplicationStartupTaskStatusAsync(cancellationToken);
+        // Fail before saving settings or snapshots for a different installation.
+        if (oldStatus.Exists && !oldStatus.IsOperational)
+            throw new InvalidOperationException(L["application_startup_task_mismatch"]);
         if (enabled)
         {
             LocalHistory.RequireClear();
@@ -1388,6 +1391,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var store = new LastAppliedConfigurationStore(LocalPaths.Boot);
         var old = await store.LoadAsync(token) ?? throw new InvalidDataException("Missing boot snapshot.");
         ValidateApplicationConfigurationCompatibility(old);
+        if (!WindowsStartupTaskManager.MatchesInstallation(old.BootExecutable, _applicationRoot))
+            throw new InvalidDataException(L["application_startup_task_mismatch"]);
         if (old.ApplyFmax != _settings.ApplyFmaxAtStartup || old.BootBackend != _settings.SmuBackend.ToString())
             throw new InvalidDataException("The boot settings have changed.");
         await store.SaveAsync(old with
@@ -2189,8 +2194,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 primaryBlockingFailureReported = true;
                 _hardwareInfoError = L.Language == UiLanguage.ZhCn
-                    ? "未找到内嵌 Arca SMU 组件。请校验 CurveAlign.exe 的 SHA-256，并检查内嵌组件解压目录的权限。"
-                    : "The embedded Arca SMU component is missing. Verify the CurveAlign.exe SHA-256 digest and check permissions on the component extraction folder.";
+                    ? $"未找到内嵌 Arca SMU 组件。请校验 {ProductInfo.ExecutableName} 的 SHA-256，并检查内嵌组件解压目录的权限。"
+                    : $"The embedded Arca SMU component is missing. Verify the {ProductInfo.ExecutableName} SHA-256 digest and check permissions on the component extraction folder.";
                 await LogLocalFailureAsync(
                     "environment_detection",
                     "components",

@@ -19,13 +19,17 @@
 6. Keep the separately installed runtime and driver outside the archive. Verify the sensor and Arca modules independently. Follow the [PawnIO integration guidance](https://github.com/namazso/PawnIO.Modules/wiki/Using-PawnIO-Modules) and preserve the module sources and licenses.
 7. 确认标签、发布说明与四个附件对应同一个候选版本。发布后重新下载并验证。已发布版本有修复时请使用新版本号，保留原有校验值。
 
+8. 对比主分支和标签的 Windows 工作流产物。下载 `windows-release`，核对四个文件、运行日志的摘要与标签提交，再解压 Windows ZIP 进行校验。若与本机跨平台构建有差异，逐项检查并记录。发布时保留已验证的 Windows 构建，不要混用不同构建的校验文件。
+
+On Windows, run `python scripts/check_windows_ui.py --packaged` after the package checks. Verify the release against the Windows job for its tag. The workflow retains the four files for five days. The release page provides the long-term downloads.
+
 ## 可选的 Windows 代码签名 / Optional Authenticode signing
 
-v1.0.0 正式版使用常规构建产物，未签名。保留已发布的文件和 SHA-256。将来如需签名，请用新版本号。
+v1.0.1 正式版使用常规构建产物，未签名。保留已发布的文件和 SHA-256。将来如需签名，请用新版本号。
 
-The 1.0.0 release uses the unsigned build. Preserve its files and hashes. Use a new version for any future signed release.
+The 1.0.1 release uses the unsigned build. Preserve its files and hashes. Use a new version for any future signed release.
 
-`scripts/build_windows.py` 生成未签名构建，便于重建和比较。发布签名版时，先核对候选 ZIP 与已审查构建的 SHA-256，再在 Windows 上用 [Windows SDK SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) 签署外层 `CurveAlign.exe`。辅助组件随单文件一起封装，不单独签名。签名证明文件来源与完整性，实机验证范围见[验证记录](Verification.md)。
+`scripts/build_windows.py` 生成未签名构建，便于重建和比较。发布签名版时，先核对候选 ZIP 与已审查构建的 SHA-256，再在 Windows 上用 [Windows SDK SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool) 签署外层 `AMD-Ryzen-CurveAlign.exe`。辅助组件随单文件一起封装，不单独签名。签名证明文件来源与完整性，实机验证范围见[验证记录](Verification.md)。
 
 The local build is unsigned. Use an approved code-signing certificate accessible through the Windows `My` store. Keep the private key on its original device or signing provider. Review the unsigned ZIP hash independently and confirm the certificate thumbprint before running the commands from a matching source checkout. Use `--machine-store` for a LocalMachine certificate. The thumbprint selects the certificate. Both the file digest and the RFC 3161 timestamp digest use SHA-256.
 
@@ -35,7 +39,7 @@ The local build is unsigned. Use an approved code-signing certificate accessible
 Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
     Where-Object { $_.HasPrivateKey } |
     Select-Object Subject, Thumbprint, NotAfter
-python scripts/sign_windows.py dist/CurveAlign-1.0.0-win-x64.zip --sha256 $reviewed --thumbprint $publisher --signtool $tool --timestamp-url $tsa
+python scripts/sign_windows.py dist/AMD-Ryzen-CurveAlign-1.0.1-win-x64.zip --sha256 $reviewed --thumbprint $publisher --signtool $tool --timestamp-url $tsa
 if ($LASTEXITCODE -ne 0) { throw "Signing failed" }
 ```
 
@@ -44,7 +48,7 @@ if ($LASTEXITCODE -ne 0) { throw "Signing failed" }
 For a signed release, use all four files from `dist/signed/`. The executable hash, manifest and Windows ZIP checksum change. The source ZIP stays byte-for-byte identical. Keep the unsigned archive separate. After downloading the signed ZIP, verify it with the published signed ZIP digest in `$published` and the expected publisher thumbprint from a trusted source. No signing key is needed for verification.
 
 ```powershell
-python scripts/sign_windows.py dist/signed/CurveAlign-1.0.0-win-x64.zip --verify-only --sha256 $published --thumbprint $publisher --signtool $tool
+python scripts/sign_windows.py dist/signed/AMD-Ryzen-CurveAlign-1.0.1-win-x64.zip --verify-only --sha256 $published --thumbprint $publisher --signtool $tool
 if ($LASTEXITCODE -ne 0) { throw "Signature verification failed" }
 ```
 

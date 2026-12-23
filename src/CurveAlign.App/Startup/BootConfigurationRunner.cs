@@ -27,7 +27,7 @@ internal static class BootConfigurationRunner
         {
             await WindowsStartupTaskManager.CheckLegacyTaskAsync(cancellationToken);
             var taskStatus = await WindowsStartupTaskManager.GetStatusAsync(
-                Path.Combine(applicationRoot, "CurveAlign.exe"),
+                WindowsStartupTaskManager.ExecutablePath(applicationRoot),
                 cancellationToken);
             if (!taskStatus.IsOperational)
                 throw new InvalidOperationException(
@@ -92,8 +92,7 @@ internal static class BootConfigurationRunner
                 liveOffsets.Keys);
 
             if (configuration.BootBackend != settings.SmuBackend.ToString() ||
-                !string.Equals(configuration.BootExecutable, Path.GetFullPath(Path.Combine(applicationRoot, "CurveAlign.exe")),
-                    StringComparison.OrdinalIgnoreCase) ||
+                !WindowsStartupTaskManager.MatchesInstallation(configuration.BootExecutable, applicationRoot) ||
                 cpu.LogicalProcessorCount != configuration.LogicalProcessorCount ||
                 !string.Equals(configuration.EnvironmentId, WindowsSystemProbe.ComputeEnvironmentIdentity(
                     system, cpu, new CoreCcdTopology(configuration.CoreToCcd)), StringComparison.OrdinalIgnoreCase))

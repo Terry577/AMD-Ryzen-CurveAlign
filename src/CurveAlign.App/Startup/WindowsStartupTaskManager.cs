@@ -3,11 +3,18 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Xml.Linq;
+using CurveAlign.Core;
 
 namespace CurveAlign.App.Startup;
 
 internal static class WindowsStartupTaskManager
 {
+    internal static string ExecutablePath(string applicationRoot) =>
+        Path.GetFullPath(Path.Combine(applicationRoot, ProductInfo.ExecutableName));
+
+    internal static bool MatchesInstallation(string? savedExecutable, string applicationRoot) =>
+        string.Equals(savedExecutable, ExecutablePath(applicationRoot), StringComparison.OrdinalIgnoreCase);
+
     internal const string TaskName = "CurveAlign Local Apply Saved Configuration";
     private const string LegacyTask = "CurveAlign Apply Saved Configuration";
 
@@ -61,7 +68,7 @@ internal static class WindowsStartupTaskManager
                 ".exe",
                 StringComparison.OrdinalIgnoreCase))
             throw new FileNotFoundException(
-                "CurveAlign.exe could not be registered for Windows startup.",
+                $"{ProductInfo.ExecutableName} could not be registered for Windows startup.",
                 executablePath);
 
         var existing = await GetStatusAsync(executablePath, cancellationToken);

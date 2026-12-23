@@ -2,14 +2,14 @@
 
 An independent tool for per-core voltage alignment and Curve Optimizer (CO) tuning on AMD Ryzen processors.
 
-**[Download for Windows x64](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/download/v1.0.0/CurveAlign-1.0.0-win-x64.zip)** · [v1.0.0 and SHA-256](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
+**[Download for Windows x64](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/download/v1.0.1/AMD-Ryzen-CurveAlign-1.0.1-win-x64.zip)** · [v1.0.1 and SHA-256](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.1) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
 
 [简体中文](README.md) · [Changelog](CHANGELOG.en.md) · [User guide](docs/Guide.en.md) · [CPU catalog](docs/Compatibility.md) · [Architecture (中文)](docs/Architecture.md) · [Contributing](docs/CONTRIBUTING.md)
 
 > [!WARNING]
 > **Driver notice**　Once PawnIO is available, CPU detection in the old local.3 preview can silently install an automatic InpOut driver service. Starting with local.4, CurveAlign no longer uses this driver and leaves existing services untouched.
 >
-> **The 1.0.0 release is unsigned and still needs testing on Ryzen hardware.** Check the SHA-256 on the release page before running it. Starting a calculation temporarily changes CO and FMax. Unstable settings can cause freezes, resets or data loss. Back up your work and start with **Detect** on a dedicated test PC. A hard lock or power loss can prevent recovery. Always validate stability independently.
+> **The 1.0.1 release is unsigned and still needs testing on Ryzen hardware.** Check the SHA-256 on the release page before running it. Starting a calculation temporarily changes CO and FMax. Unstable settings can cause freezes, resets or data loss. Back up your work and start with **Detect** on a dedicated test PC. A hard lock or power loss can prevent recovery. Always validate stability independently.
 
 ![CurveAlign detailed view showing the CO, measured voltage, reference voltage and difference for each core](docs/images/curvealign-en.png)
 
@@ -30,8 +30,10 @@ Cores on the same Ryzen CPU can need different CO offsets to reach similar volta
 
 ## First run
 
+**Upgrading from v1.0.0?** If you use startup apply, disable it in the previous version first. Close the old app, extract the new ZIP to a separate directory and check detection and settings before enabling it again. Local settings and history carry over.
+
 1. **Prepare a test PC.** Install the [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and the official [PawnIO driver](https://pawnio.eu/). Close other tuning tools. If Windows blocks a driver, stop and leave security features enabled.
-2. **Extract the full ZIP.** Verify its SHA-256 against the [release](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0). Choose a new directory writable only by administrators. Keep your previous installation and settings. Launch `CurveAlign.exe` as administrator.
+2. **Extract the full ZIP.** Verify its SHA-256 against the [release](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.1). Choose a new directory writable only by administrators. Keep your previous installation and settings. Launch `AMD-Ryzen-CurveAlign.exe` as administrator.
 3. **Select Detect.** Check the CPU model, usable cores, CCD layout, voltage sensor and standard FMax. Stop if the model is unknown, a reading is missing or the layout is wrong. Leave **Startup apply** disabled for the first test.
 
 [User guide](docs/Guide.en.md) · [Windows test results](docs/Verification.en.md) · [Migration and rollback (中文)](docs/Migration.md)
@@ -62,16 +64,16 @@ Use **Settings → History** to inspect readbacks, samples and recovery records 
 
 ## Build from source
 
-The current version is **v1.0.0**. See [what changed](CHANGELOG.en.md) and [which paths have been tested](docs/Verification.en.md).
+The current version is **v1.0.1**. See [what changed](CHANGELOG.en.md) and [which paths have been tested](docs/Verification.en.md).
 
 Install the .NET 10 SDK pinned in `global.json` and Python 3.10+. Run these commands from the repository root.
 
 ```sh
 python scripts/build_windows.py --fetch
-python scripts/check_offline.py dist/CurveAlign-1.0.0-win-x64.zip
+python scripts/check_offline.py dist/AMD-Ryzen-CurveAlign-1.0.1-win-x64.zip
 ```
 
-The Windows package, corresponding source and checksums appear in `dist/`. Use the [matching tag](https://github.com/Terry577/AMD-Ryzen-CurveAlign/tree/v1.0.0) to rebuild the release. Local builds are unsigned by default. [Development and offline builds](docs/Development.md) · [Verification notes](docs/Verification.en.md) · [Source map](SOURCE-ACCESS.md)
+The Windows package, corresponding source and checksums appear in `dist/`. Use the [matching tag](https://github.com/Terry577/AMD-Ryzen-CurveAlign/tree/v1.0.1) to rebuild the release. Local builds are unsigned by default. [Development and offline builds](docs/Development.md) · [Verification notes](docs/Verification.en.md) · [Source map](SOURCE-ACCESS.md)
 
 ## History and license
 

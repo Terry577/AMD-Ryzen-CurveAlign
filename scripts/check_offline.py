@@ -8,8 +8,9 @@ import re
 import struct
 import zlib
 
-from distribution import (CLI, DOCS, NOTICE_FILES, PROJECTS, SOURCE, VERSION, check_framework,
-                          digest, require, safe, source_inventory, unpack, validate_resources)
+from distribution import (APP_ID, CLI, DLL, DOCS, EXE, NOTICE_FILES, PROJECTS, SOURCE, VERSION,
+                          check_framework, digest, require, safe, source_inventory, unpack,
+                          validate_resources)
 
 ROOT = Path(__file__).resolve().parent.parent
 BUNDLE = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
@@ -43,6 +44,10 @@ def source_check():
     product = (ROOT / "src/CurveAlign.Core/ProductInfo.cs").read_text(encoding="utf-8")
     require(f"<Version>{VERSION}</Version>" in project and
             f'const string Version = "{VERSION}";' in product, "Desktop and distribution versions differ")
+    require(f"<AssemblyName>{APP_ID}</AssemblyName>" in project and
+            f'const string ExecutableName = "{EXE}";' in product and
+            f'"{EXE}"' in (ROOT / "scripts/prepare_legacy.py").read_text(encoding="utf-8"),
+            "Desktop, startup and compatibility installer names differ")
     count = 0
     for directory in ("src", "data"):
         for file in sorted((ROOT / directory).rglob("*")):
@@ -117,7 +122,7 @@ def bundle_files(data):
 
 def package_check(exe):
     desktop = dict(bundle_files(exe))
-    app = desktop["CurveAlign.dll"]
+    app = desktop[DLL]
     end = app.rfind(b"PK\x05\x06")
     require(end >= 0, "Missing embedded component ZIP")
     size, start = struct.unpack_from("<II", app, end + 12)
@@ -137,8 +142,8 @@ def package_check(exe):
     for area, (_, exe_name) in PROJECTS.items():
         check_framework(groups[area], exe_name)
         for name, data in groups[area].items():
-            if name.startswith("CurveAlign") and name.endswith(".dll"):
-                check_data(app[:offset] + app[end+22:] if name == "CurveAlign.dll" else data, name)
+            if name.startswith((APP_ID, "CurveAlign")) and name.endswith(".dll"):
+                check_data(app[:offset] + app[end+22:] if name == DLL else data, name)
             require(not name.lower().endswith(".sys") and not name.lower().startswith(("inpout", "winio", "winring", "mono")),
                     f"Excluded file {name}")
     zen = groups[CLI]["ZenStates-Core.dll"].lower()
@@ -157,8 +162,8 @@ def verify_release(data):
     archive = unpack(data)
     expected = json.loads(archive.pop("manifest.json"))
     require({k: digest(v) for k, v in archive.items()} == expected, "Distribution hash mismatch")
-    exe = archive["CurveAlign.exe"]
-    require(digest(exe) == archive["CurveAlign.exe.sha256"].decode().split()[0], "Executable hash mismatch")
+    exe = archive[EXE]
+    require(archive[EXE + ".sha256"].decode().split() == [digest(exe), EXE], "Executable hash or name mismatch")
     groups = package_check(exe)
     require(entry_hashes(groups) == json.loads(archive["files.json"]), "Wrong file inventory")
     validate_resources(json.loads(archive["resources.json"]))
@@ -188,7 +193,7 @@ def verify_release(data):
             target = posixpath.normpath(posixpath.join(posixpath.dirname(path), link.split("#")[0]))
             require(target in source and target in archive, f"Broken documentation link: {path} -> {link}")
     for k in archive:
-        if k != "CurveAlign.exe" and k != SOURCE:
+        if k != EXE and k != SOURCE:
             require(not k.lower().endswith((".dll", ".bin", ".exe", ".sys", ".zip", ".gz", ".msi"))
                     and not archive[k].startswith((b"MZ", b"PK\x03\x04")), f"Unexpected payload {k}")
     for key, package in json.loads(archive["dependencies.json"]).items():
