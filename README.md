@@ -77,4 +77,4 @@ python scripts/check_offline.py dist/CurveAlign-1.0.0-win-x64.zip
 
 [项目沿革](HISTORY.md)按开发线收录早期版本、开发日志和提交记录。当前版本的变化见[更新日志](CHANGELOG.md)。
 
-CurveAlign 自有代码采用 [GPL-3.0-only](LICENSE)，在适用法律允许的范围内不提供担保。[第三方声明](THIRD_PARTY_NOTICES.md) · [安全说明](docs/SECURITY.md) · [文档目录](docs/README.md)
+CurveAlign 自有代码采用 [GPLv3](LICENSE)，在适用法律允许的范围内不提供担保。[第三方声明](THIRD_PARTY_NOTICES.md) · [安全说明](docs/SECURITY.md) · [文档目录](docs/README.md)

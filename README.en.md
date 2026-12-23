@@ -7,7 +7,7 @@ Per-core voltage alignment and Curve Optimizer (CO) tuning for AMD Ryzen.
 [简体中文](README.md) · [Changelog](CHANGELOG.en.md) · [User guide](docs/Guide.en.md) · [CPU catalog](docs/Compatibility.md) · [Architecture (中文)](docs/Architecture.md) · [Contributing](docs/CONTRIBUTING.md)
 
 > [!WARNING]
-> **Driver notice**　Once PawnIO is available, CPU detection in the published local.3 ZIP can silently install an automatic InpOut driver service. Starting with local.4, CurveAlign no longer uses this driver and leaves existing services untouched.
+> **Driver notice**　Once PawnIO is available, CPU detection in the old local.3 preview can silently install an automatic InpOut driver service. Starting with local.4, CurveAlign no longer uses this driver and leaves existing services untouched.
 >
 > **The 1.0.0 release is unsigned and still needs testing on Ryzen hardware.** Check the SHA-256 on the release page before running it. Starting a calculation temporarily changes CO and FMax. Unstable settings can cause freezes, resets or data loss. Back up your work and start with **Detect** on a dedicated test PC. A hard lock or power loss can prevent recovery. Always validate stability independently.
 
@@ -77,4 +77,4 @@ The Windows package, corresponding source and checksums appear in `dist/`. Use t
 
 [Project history](HISTORY.md) groups early versions, development logs and commits by project. See the [changelog](CHANGELOG.en.md) for current releases.
 
-CurveAlign code is licensed under [GPL-3.0-only](LICENSE), without warranty to the extent permitted by law. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Security](docs/SECURITY.md) · [Documentation](docs/README.md)
+CurveAlign code is licensed under the [GNU GPLv3](LICENSE), without warranty to the extent permitted by law. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Security](docs/SECURITY.md) · [Documentation](docs/README.md)

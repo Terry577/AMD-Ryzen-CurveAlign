@@ -2,7 +2,7 @@
 
 [简体中文](Verification.md) · [Run log (中文)](Windows-checklist.md) · [Release checklist](Release.md)
 
-**The published [v1.0.0-local.4 preview](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0-local.4) has partial hardware coverage.** The physical tests used one single-CCD Ryzen system running Windows 11 x64 with Arca and PawnIO. The local.5 preview has only been tested with automated checks. Neither the screenshots nor the simulated devices establish hardware stability.
+**The [hardware tests](Windows-checklist.md) cover only part of the earlier v1.0.0-local.4 preview.** The physical tests used one single-CCD Ryzen system running Windows 11 x64 with Arca and PawnIO. The local.5 preview has only been tested with automated checks. Neither the screenshots nor the simulated devices establish hardware stability.
 
 ## What ran on the test PC
 
