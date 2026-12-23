@@ -1,4 +1,4 @@
-# Contributing to CurveAlign
+# Contributing to AMD Ryzen CurveAlign
 
 By submitting changes, confirm that you have permission to contribute them under the license of the affected files. CurveAlign code is GPL-3.0-only. Preserve third-party terms and sources. Keep the CLI boundary, local-only operation, manual confirmations, CPU limits, readback, recovery behavior and bilingual UI. Do not include user data, machine identifiers, release binaries, driver payloads, credentials or private archives.
 

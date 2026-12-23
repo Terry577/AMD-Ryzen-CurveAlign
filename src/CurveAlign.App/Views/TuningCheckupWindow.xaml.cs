@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.ComponentModel;
 using System.Windows;
+using CurveAlign.Core;
 using CurveAlign.App.Presentation;
 using Microsoft.Win32;
 
@@ -59,7 +60,7 @@ public partial class TuningCheckupWindow : SmoothWindow, IAsyncDisposable
             if (_closeStarted)
                 return;
             if (Owner is MainWindow mainWindow)
-                await mainWindow.ShowErrorAsync(exception.Message, "CurveAlign");
+                await mainWindow.ShowErrorAsync(exception.Message, ProductInfo.DisplayName);
         }
     }
 
@@ -93,7 +94,7 @@ public partial class TuningCheckupWindow : SmoothWindow, IAsyncDisposable
             return;
         var question = _host.L.Language == CurveAlign.Core.Domain.UiLanguage.ZhCn
             ? "删除所选体检记录？此操作无法撤销。" : "Permanently delete this checkup?";
-        if (new ConfirmationWindow($"{question}\\n{report.CompletedAtUtc.ToLocalTime():g}", "CurveAlign",
+        if (new ConfirmationWindow($"{question}\\n{report.CompletedAtUtc.ToLocalTime():g}", ProductInfo.DisplayName,
                 _host.L.Language) { Owner = this }.ShowDialog() != true)
             return;
         try
@@ -113,7 +114,7 @@ public partial class TuningCheckupWindow : SmoothWindow, IAsyncDisposable
         if (_viewModel.SelectedHistory?.Report is not { } report)
         {
             MessageBox.Show(this, _host.L.Language == CurveAlign.Core.Domain.UiLanguage.ZhCn
-                ? "请先选择一份体检记录。" : "Choose a checkup record first.", "CurveAlign");
+                ? "请先选择一份体检记录。" : "Choose a checkup record first.", ProductInfo.DisplayName);
             return;
         }
         var safe = report with { Identity = report.Identity with { EnvironmentId = "", TopologyHash = "" } };
@@ -139,7 +140,7 @@ public partial class TuningCheckupWindow : SmoothWindow, IAsyncDisposable
             catch (Exception exception)
             {
                 if (Owner is MainWindow mainWindow)
-                    await mainWindow.ShowErrorAsync(exception.Message, "CurveAlign");
+                    await mainWindow.ShowErrorAsync(exception.Message, ProductInfo.DisplayName);
             }
         }));
     }
@@ -161,7 +162,7 @@ public partial class TuningCheckupWindow : SmoothWindow, IAsyncDisposable
         catch (Exception exception)
         {
             if (Owner is MainWindow mainWindow)
-                await mainWindow.ShowErrorAsync(exception.Message, "CurveAlign");
+                await mainWindow.ShowErrorAsync(exception.Message, ProductInfo.DisplayName);
         }
         finally
         {

@@ -1,6 +1,10 @@
-# CurveAlign changelog
+# AMD Ryzen CurveAlign changelog
 
 Browse [earlier releases, development logs and commits](HISTORY.md) for the desktop, calculation service and compute node.
+
+## Unreleased
+
+- Rename the project to AMD Ryzen CurveAlign. The `CurveAlign.exe` filename, configuration paths and report format stay the same. Existing local data and the v1.0.0 downloads are unchanged.
 
 ## 1.0.0　2026-12-21
 

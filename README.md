@@ -1,8 +1,8 @@
-# CurveAlign
+# AMD Ryzen CurveAlign
 
-AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
+一款独立开发的 Windows 工具，用于 AMD Ryzen 处理器的逐核电压对齐与 Curve Optimizer（CO）调校。
 
-**[下载 Windows x64 版](https://github.com/Terry577/CurveAlign/releases/download/v1.0.0/CurveAlign-1.0.0-win-x64.zip)** · [v1.0.0 与 SHA-256](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
+**[下载 Windows x64 版](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/download/v1.0.0/CurveAlign-1.0.0-win-x64.zip)** · [v1.0.0 与 SHA-256](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
 
 [English README](README.en.md) · [更新日志](CHANGELOG.md) · [使用指南](docs/Guide.md) · [处理器目录](docs/Compatibility.md) · [架构说明](docs/Architecture.md) · [参与开发](docs/CONTRIBUTING.md)
 
@@ -31,7 +31,7 @@ AMD Ryzen 逐核电压对齐与 Curve Optimizer（CO）调校工具。
 ## 第一次使用
 
 1. **准备测试机。** 安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) 和[官方 PawnIO](https://pawnio.eu/)。关闭其他调校工具。驱动若被拦截，请停止测试，保留 Windows 安全保护。
-2. **解压运行。** 核对[发布页](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0)的 SHA-256，将完整 ZIP 解压到仅管理员可修改的新目录。保留旧安装和配置，以管理员权限启动 `CurveAlign.exe`。
+2. **解压运行。** 核对[发布页](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0)的 SHA-256，将完整 ZIP 解压到仅管理员可修改的新目录。保留旧安装和配置，以管理员权限启动 `CurveAlign.exe`。
 3. **先检测环境。** 核对 CPU 型号、可用核心数、CCD 布局、电压传感器和标准 FMax。若型号未知、读数缺失或布局不符，请停在检测阶段。首次测试请勿启用开机应用。
 
 [使用指南](docs/Guide.md) · [实测结果](docs/Verification.md) · [Windows 实机验收清单](docs/Windows-checklist.md) · [旧版数据迁移与回退](docs/Migration.md)
@@ -71,10 +71,12 @@ python scripts/build_windows.py --fetch
 python scripts/check_offline.py dist/CurveAlign-1.0.0-win-x64.zip
 ```
 
-本地构建默认不签名。Windows 包、对应源码及校验值写入 `dist/`。复现已发布版本请使用[对应标签](https://github.com/Terry577/CurveAlign/tree/v1.0.0)。[开发与离线构建](docs/Development.md) · [验证记录](docs/Verification.md) · [组件与源码](SOURCE-ACCESS.md)
+本地构建默认不签名。Windows 包、对应源码及校验值写入 `dist/`。复现已发布版本请使用[对应标签](https://github.com/Terry577/AMD-Ryzen-CurveAlign/tree/v1.0.0)。[开发与离线构建](docs/Development.md) · [验证记录](docs/Verification.md) · [组件与源码](SOURCE-ACCESS.md)
 
 ## 项目沿革与许可
 
 [项目沿革](HISTORY.md)按开发线收录早期版本、开发日志和提交记录。当前版本的变化见[更新日志](CHANGELOG.md)。
 
 CurveAlign 自有代码采用 [GPLv3](LICENSE)，在适用法律允许的范围内不提供担保。[第三方声明](THIRD_PARTY_NOTICES.md) · [安全说明](docs/SECURITY.md) · [文档目录](docs/README.md)
+
+AMD 和 Ryzen 是 Advanced Micro Devices, Inc. 的商标。本项目由 Terry577 独立开发，与 AMD 无隶属关系。

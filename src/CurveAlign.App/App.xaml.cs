@@ -152,7 +152,7 @@ public partial class App : Application
             var localizer = new Presentation.Localizer(language);
             _ = new NoticeWindow(
                 localizer["already_running"],
-                "CurveAlign",
+                ProductInfo.DisplayName,
                 language,
                 NoticeKind.Information).ShowDialog();
             Shutdown();
@@ -205,7 +205,7 @@ public partial class App : Application
                 : $"Embedded component initialization failed\n{exception.Message}";
             _ = new NoticeWindow(
                 message,
-                "CurveAlign",
+                ProductInfo.DisplayName,
                 language,
                 NoticeKind.Error).ShowDialog();
             Shutdown(2);

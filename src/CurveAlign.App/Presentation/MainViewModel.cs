@@ -1204,10 +1204,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var prompt = $"{totals}\n\n{summary}";
         if (pending.Count == 0)
         {
-            await _interaction.ShowInformationAsync(prompt, "CurveAlign");
+            await _interaction.ShowInformationAsync(prompt, ProductInfo.DisplayName);
             return null;
         }
-        if (!await _interaction.ConfirmAsync(prompt, "CurveAlign"))
+        if (!await _interaction.ConfirmAsync(prompt, ProductInfo.DisplayName))
             return null;
         if (LocalEnvironment() != template.EnvironmentId || !IsIdle)
             throw new InvalidOperationException(L["hardware_requirements"]);
@@ -2767,7 +2767,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 // Hardware and local history were already finalized by the executor.
                 _lastReportDirectory = null;
                 await _interaction.ShowInformationAsync(
-                    L.Format("report_export_failed", fmaxSuffix, error.Message), "CurveAlign");
+                    L.Format("report_export_failed", fmaxSuffix, error.Message), ProductInfo.DisplayName);
                 await _logger.WriteAsync("error", "report_export_failed", new Dictionary<string, object?>
                 {
                     ["exception_type"] = error.GetType().Name,
@@ -2786,7 +2786,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var cancelled = result.Status == "cancelled";
             await _interaction.ShowInformationAsync(
                 BuildSessionCompletionMessage(result, cancelled, fmaxSuffix, L),
-                "CurveAlign");
+                ProductInfo.DisplayName);
         }
         catch (Exception exception)
         {

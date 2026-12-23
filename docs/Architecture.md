@@ -6,9 +6,9 @@
 
 | 原项目 | 历史快照 | 迁入内容 |
 |---|---|---|
-| Terry577/AMD-Ryzen-CurveAlign-ARCA | [`c0f3e8690`](https://github.com/Terry577/CurveAlign/tree/c0f3e8690023538c5c1b57677c588c9a0744ce34) | 桌面共享代码、视图、执行器、报告、Arca、Legacy 及辅助进程 |
-| Terry577/CurveAlign-Cloud | [`6f66528af`](https://github.com/Terry577/CurveAlign/tree/6f66528afa20544a98ee17614c63d5df6c5580ec) | 唯一计算引擎、型号目录、原始参考温度和结果处理语义 |
-| Terry577/CurveAlign-Compute-Node | [`27bc5c2d9`](https://github.com/Terry577/CurveAlign/tree/27bc5c2d99771de19eefa0d918c77d5a898ef5cd) | 共用算法和会话行为核对。移除调度、回调、派单和节点运行环境 |
+| Terry577/AMD-Ryzen-CurveAlign-ARCA | [`c0f3e8690`](https://github.com/Terry577/AMD-Ryzen-CurveAlign/tree/c0f3e8690023538c5c1b57677c588c9a0744ce34) | 桌面共享代码、视图、执行器、报告、Arca、Legacy 及辅助进程 |
+| Terry577/CurveAlign-Cloud | [`6f66528af`](https://github.com/Terry577/AMD-Ryzen-CurveAlign/tree/6f66528afa20544a98ee17614c63d5df6c5580ec) | 唯一计算引擎、型号目录、原始参考温度和结果处理语义 |
+| Terry577/CurveAlign-Compute-Node | [`27bc5c2d9`](https://github.com/Terry577/AMD-Ryzen-CurveAlign/tree/27bc5c2d99771de19eefa0d918c77d5a898ef5cd) | 共用算法和会话行为核对。移除调度、回调、派单和节点运行环境 |
 
 [历史索引](../HISTORY.md)收录了三条开发线的提交、技术资料和版本记录。没有导入历史密钥、生产数据库、用户记录、发行包和仓库讨论。第一方代码采用 GPL-3.0-only。第三方来源与修改见[源码说明](../SOURCE-ACCESS.md)与[第三方声明](../THIRD_PARTY_NOTICES.md)。
 

@@ -1,4 +1,4 @@
-# CurveAlign 使用指南
+# AMD Ryzen CurveAlign 使用指南
 
 [返回首页](../README.md) · [English](Guide.en.md) · [处理器目录](Compatibility.md) · [Windows 验收清单](Windows-checklist.md)
 
@@ -7,7 +7,7 @@
 
 ## 1. 下载和检测
 
-1. 在 [GitHub 发布页](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0)下载 `CurveAlign-1.0.0-win-x64.zip` 和同名的 `.sha256` 文件。运行程序无需 Python、SDK 或单独的源码包。
+1. 在 [GitHub 发布页](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0)下载 `CurveAlign-1.0.0-win-x64.zip` 和同名的 `.sha256` 文件。运行程序无需 Python、SDK 或单独的源码包。
 2. 在下载目录打开 PowerShell，把下方命令计算的 SHA-256 与发布页和校验文件中的值逐一对照。若有差异，请停止。
 3. 安装 [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) 和[官方 PawnIO](https://pawnio.eu/)，核对安装程序来源和签名。CurveAlign 不会代为下载安装。驱动被系统拦截时，保持安全设置并停止测试。
 4. 关闭其他调校工具。将完整 ZIP 解压到仅管理员可修改的新目录，不覆盖旧安装。将 `CurveAlign.exe` 的 SHA-256 与发布页及 `CurveAlign.exe.sha256` 对照。确认一致后，以管理员身份运行 `CurveAlign.exe`。

@@ -27,7 +27,6 @@ public partial class SettingsWindow : SmoothWindow
         Title = viewModel.L.Language == UiLanguage.ZhCn ? "软件设置" : "Settings";
         SelectTag(LanguageCombo, viewModel.Settings.UiLanguage.ToString());
         VersionText.Text = $"{ProductInfo.Version}";
-        ProductNameText.Text = $"CurveAlign";
         var chinese = viewModel.L.Language == UiLanguage.ZhCn;
         const string arcaVersion = "0.5.0+curvealign.1";
         ArcaBackendItem.Content = chinese
@@ -151,7 +150,7 @@ public partial class SettingsWindow : SmoothWindow
         var dialog = new ConfirmationWindow(_viewModel.L.Language == UiLanguage.ZhCn
             ? $"永久删除 {item.LocalStart} 的 {item.Model} 计算、采样与 {item.Checkpoints} 个检查点？保留 {item.LinkedProfiles} 条关联配置、其他已存配置、开机设置与独立报告文件。"
             : $"Permanently delete the run, samples and {item.Checkpoints} checkpoints for {item.Model} at {item.LocalStart}? All saved profiles ({item.LinkedProfiles} linked), startup settings and separate report files remain.",
-            "CurveAlign", _viewModel.L.Language) { Owner = this };
+            ProductInfo.DisplayName, _viewModel.L.Language) { Owner = this };
         if (dialog.ShowDialog() != true)
             return;
         try
@@ -212,7 +211,7 @@ public partial class SettingsWindow : SmoothWindow
                 : "Review language, sampling, workload, limit search, backend and CO preferences. Verify ranking and sensor before saving.";
             if (new ConfirmationWindow(
                 $"{summary}\n\n{settings.UiLanguage} · {settings.SmuBackend} · {settings.VoltageSource}\n{settings.SamplingPreset} · CO {settings.MinimumCoOffset} · Limit {settings.EnableVoltageLimitTest}\n{string.Join(", ", settings.CoreRanking)}\n{settings.SelectedSensorName}",
-                "CurveAlign", _viewModel.L.Language)
+                ProductInfo.DisplayName, _viewModel.L.Language)
             { Owner = this }.ShowDialog() != true)
                 return;
             _imported = settings;
@@ -362,7 +361,7 @@ public partial class SettingsWindow : SmoothWindow
         tabs.SelectedIndex = selectedTab;
         return new SmoothWindow
         {
-            Title = chinese ? "CurveAlign · 许可、无担保声明与源码" : "CurveAlign · Licenses, warranty and source",
+            Title = ProductInfo.DisplayName + (chinese ? " · 许可、无担保声明与源码" : " · Licenses, warranty and source"),
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Width = Math.Min(840, SystemParameters.WorkArea.Width * 0.9),

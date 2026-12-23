@@ -16,7 +16,7 @@ public sealed class Localizer
             ["quality_import"] = ("载入参考", "Open reference"),
             ["quality_export"] = ("导出最近一次", "Export latest"),
             ["close"] = ("关闭", "Close"),
-            ["subtitle"] = ("AMD Ryzen 核心曲线电压对齐", "AMD Ryzen per-core voltage alignment"),
+            ["subtitle"] = ("逐核电压对齐与 CO 调校", "Per-core voltage alignment and CO tuning"),
             ["system_overview"] = ("系统概览", "System overview"),
             ["processor"] = ("处理器", "Processor"),
             ["cores_threads"] = ("核心 / 线程", "Cores / Threads"),

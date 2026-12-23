@@ -35,7 +35,6 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         bool isScreenshotMode = false)
     {
         InitializeComponent();
-        Title = "CurveAlign";
         _viewModel = new MainViewModel(
             this,
             componentRoot,
@@ -84,7 +83,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
             _initializationCompleted.TrySetException(exception);
             if (!_viewModel.IsScreenshotMode)
             {
-                await ShowErrorAsync(exception.Message, "CurveAlign");
+                await ShowErrorAsync(exception.Message, ProductInfo.DisplayName);
                 if (_viewModel.SettingsLoadFailed)
                     Close();
             }
@@ -142,7 +141,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
                     _viewModel.IsSmokeTestRunning
                         ? "smoke_close_wait"
                         : "run_close_wait"],
-                "CurveAlign");
+                ProductInfo.DisplayName);
         }
     }
 
@@ -233,7 +232,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         }
         catch (Exception exception)
         {
-            await ShowErrorAsync(exception.Message, "CurveAlign");
+            await ShowErrorAsync(exception.Message, ProductInfo.DisplayName);
         }
     }
 
@@ -260,7 +259,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
         }
         catch (Exception exception)
         {
-            await ShowErrorAsync(exception.Message, "CurveAlign");
+            await ShowErrorAsync(exception.Message, ProductInfo.DisplayName);
         }
     }
 
@@ -385,7 +384,7 @@ public partial class MainWindow : Window, IUserInteraction, IAsyncDisposable
                 _viewModel.L.Format(
                     "session_cancelled",
                     _viewModel.L.Format("fmax_restored_suffix", 5400)),
-                "CurveAlign",
+                ProductInfo.DisplayName,
                 _viewModel.L.Language,
                 NoticeKind.Information),
             "--screenshot-phrase" => new PhraseConfirmationWindow(

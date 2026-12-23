@@ -2,9 +2,9 @@
 
 [文档目录 / Docs](README.md) · [Architecture](Architecture.md) · [Contributing](CONTRIBUTING.md) · [Source access](../SOURCE-ACCESS.md)
 
-`v1.0.0` 提供独立的[源码和校验值](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0)。请使用与构建版本相同的校验脚本。
+`v1.0.0` 提供独立的[源码和校验值](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0)。请使用与构建版本相同的校验脚本。
 
-To reproduce `v1.0.0`, use its [source archive and checksums](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0) and run the verifier included with that version.
+To reproduce `v1.0.0`, use its [source archive and checksums](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0) and run the verifier included with that version.
 
 ## 目录 / Repository layout
 
@@ -32,7 +32,7 @@ Windows CI runs both suites on a hosted runner. It uses simulated hardware and a
 
 ## 构建 / Build
 
-使用 `global.json` 指定的 .NET 10 SDK（10.0.405）与 Python 3.10+，从源码根目录执行。macOS 或 Linux 可用 `python3`。常规构建覆盖七个项目，硬件辅助组件由分发脚本单独发布并打包。复现发行版本请使用对应源码 ZIP 或 [v1.0.0](https://github.com/Terry577/CurveAlign/tree/v1.0.0) 标签。
+使用 `global.json` 指定的 .NET 10 SDK（10.0.405）与 Python 3.10+，从源码根目录执行。macOS 或 Linux 可用 `python3`。常规构建覆盖七个项目，硬件辅助组件由分发脚本单独发布并打包。复现发行版本请使用对应源码 ZIP 或 [v1.0.0](https://github.com/Terry577/AMD-Ryzen-CurveAlign/tree/v1.0.0) 标签。
 
 Use the .NET 10 SDK pinned in `global.json` and Python 3.10+ from the source root. Substitute `python3` where appropriate. The solution builds seven projects. Use the packaging script to assemble the hardware components and the full Windows distribution. To reproduce the release, start from its source ZIP or matching tag.
 

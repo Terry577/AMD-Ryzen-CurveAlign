@@ -6,7 +6,7 @@
 
 The engine recognizes **35 model names**. The nominal topology and standard FMax below come from the app's catalog. Physical validation remains limited to [selected tests](Windows-checklist.md) on one single-CCD system. Stop at environment detection if the model, topology or sensor readings are unexpected.
 
-版本 / Revision `2026-08-12.1` · [cpu-profiles.v1.json](https://github.com/Terry577/CurveAlign/blob/main/data/cpu-profiles.v1.json)
+版本 / Revision `2026-08-12.1` · [cpu-profiles.v1.json](https://github.com/Terry577/AMD-Ryzen-CurveAlign/blob/main/data/cpu-profiles.v1.json)
 
 ## Ryzen 9000
 

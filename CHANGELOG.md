@@ -1,6 +1,10 @@
-# CurveAlign 更新日志
+# AMD Ryzen CurveAlign 更新日志
 
 桌面端、计算服务和计算节点的[历代版本、开发日志与提交记录](HISTORY.md)可按项目和版本查阅。
+
+## 未发布
+
+- 项目更名为 AMD Ryzen CurveAlign。保留 `CurveAlign.exe` 文件名、配置路径和报告格式，无需迁移本机数据。已发布的 v1.0.0 保持原样。
 
 ## 1.0.0　2026-12-21
 

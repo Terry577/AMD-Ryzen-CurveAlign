@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Windows;
+using CurveAlign.Core;
 using CurveAlign.Infrastructure.Persistence;
 using CurveAlign.App.Presentation;
 
@@ -42,7 +43,7 @@ public partial class SiliconQualityCurveWindow : SmoothWindow, IDisposable
         if (!_viewModel.AllowExchange || ReferencesBox.SelectedItem is not ImportedReference entry)
             return;
         var confirm = new ConfirmationWindow($"删除只读参考？ / Delete reference?\n{entry.Label}",
-            "CurveAlign", _viewModel.L.Language) { Owner = this };
+            ProductInfo.DisplayName, _viewModel.L.Language) { Owner = this };
         if (confirm.ShowDialog() != true)
             return;
         try
@@ -62,7 +63,7 @@ public partial class SiliconQualityCurveWindow : SmoothWindow, IDisposable
             return;
         if (_viewModel.Data is not { Current: { } latest } data)
         {
-            MessageBox.Show(this, _viewModel.L["silicon_quality_no_current"], "CurveAlign");
+            MessageBox.Show(this, _viewModel.L["silicon_quality_no_current"], ProductInfo.DisplayName);
             return;
         }
         ExchangeDialogs.Export(this, "CurveAlign-reference.json",

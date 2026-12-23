@@ -1,8 +1,8 @@
-# CurveAlign
+# AMD Ryzen CurveAlign
 
-Per-core voltage alignment and Curve Optimizer (CO) tuning for AMD Ryzen.
+An independent tool for per-core voltage alignment and Curve Optimizer (CO) tuning on AMD Ryzen processors.
 
-**[Download for Windows x64](https://github.com/Terry577/CurveAlign/releases/download/v1.0.0/CurveAlign-1.0.0-win-x64.zip)** · [v1.0.0 and SHA-256](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
+**[Download for Windows x64](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/download/v1.0.0/CurveAlign-1.0.0-win-x64.zip)** · [v1.0.0 and SHA-256](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0) · Windows 10/11 x64 · .NET 10 LTS / WPF · 简体中文 / English
 
 [简体中文](README.md) · [Changelog](CHANGELOG.en.md) · [User guide](docs/Guide.en.md) · [CPU catalog](docs/Compatibility.md) · [Architecture (中文)](docs/Architecture.md) · [Contributing](docs/CONTRIBUTING.md)
 
@@ -31,7 +31,7 @@ Cores on the same Ryzen CPU can need different CO offsets to reach similar volta
 ## First run
 
 1. **Prepare a test PC.** Install the [x64 .NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) and the official [PawnIO driver](https://pawnio.eu/). Close other tuning tools. If Windows blocks a driver, stop and leave security features enabled.
-2. **Extract the full ZIP.** Verify its SHA-256 against the [release](https://github.com/Terry577/CurveAlign/releases/tag/v1.0.0). Choose a new directory writable only by administrators. Keep your previous installation and settings. Launch `CurveAlign.exe` as administrator.
+2. **Extract the full ZIP.** Verify its SHA-256 against the [release](https://github.com/Terry577/AMD-Ryzen-CurveAlign/releases/tag/v1.0.0). Choose a new directory writable only by administrators. Keep your previous installation and settings. Launch `CurveAlign.exe` as administrator.
 3. **Select Detect.** Check the CPU model, usable cores, CCD layout, voltage sensor and standard FMax. Stop if the model is unknown, a reading is missing or the layout is wrong. Leave **Startup apply** disabled for the first test.
 
 [User guide](docs/Guide.en.md) · [Windows test results](docs/Verification.en.md) · [Migration and rollback (中文)](docs/Migration.md)
@@ -71,10 +71,12 @@ python scripts/build_windows.py --fetch
 python scripts/check_offline.py dist/CurveAlign-1.0.0-win-x64.zip
 ```
 
-The Windows package, corresponding source and checksums appear in `dist/`. Use the [matching tag](https://github.com/Terry577/CurveAlign/tree/v1.0.0) to rebuild the release. Local builds are unsigned by default. [Development and offline builds](docs/Development.md) · [Verification notes](docs/Verification.en.md) · [Source map](SOURCE-ACCESS.md)
+The Windows package, corresponding source and checksums appear in `dist/`. Use the [matching tag](https://github.com/Terry577/AMD-Ryzen-CurveAlign/tree/v1.0.0) to rebuild the release. Local builds are unsigned by default. [Development and offline builds](docs/Development.md) · [Verification notes](docs/Verification.en.md) · [Source map](SOURCE-ACCESS.md)
 
 ## History and license
 
 [Project history](HISTORY.md) groups early versions, development logs and commits by project. See the [changelog](CHANGELOG.en.md) for current releases.
 
 CurveAlign code is licensed under the [GNU GPLv3](LICENSE), without warranty to the extent permitted by law. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Security](docs/SECURITY.md) · [Documentation](docs/README.md)
+
+AMD and Ryzen are trademarks of Advanced Micro Devices, Inc. This project is independent of AMD and is not endorsed by AMD.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.IO;
 using System.Windows;
+using CurveAlign.Core;
 using CurveAlign.Infrastructure.Persistence;
 using Microsoft.Win32;
 
@@ -33,5 +34,5 @@ internal static class ExchangeDialogs
     }
 
     public static void ShowError(Window parent, Exception error) =>
-        MessageBox.Show(parent, error.Message, "CurveAlign", MessageBoxButton.OK, MessageBoxImage.Warning);
+        MessageBox.Show(parent, error.Message, ProductInfo.DisplayName, MessageBoxButton.OK, MessageBoxImage.Warning);
 }
